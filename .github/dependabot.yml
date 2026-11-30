@@ -15,6 +15,10 @@ updates:
       # extension host of VS Code 1.98.
       - dependency-name: mocha
         update-types: ['version-update:semver-major']
+      # A new TypeScript major has to wait for typescript-eslint to accept it (its peer
+      # range is checked by `npm ci`), and deserves a look at the build of its own.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
       # Typings follow the Node.js version CI and the extension host run on.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.1
+
+### Security
+
+- **DOMPurify 3.5.0.** The library that cleans model output before the chat shows it (replies and `/preview` drawings) is updated to its current security release.
+
 ## v0.8.0
 
 ### Added

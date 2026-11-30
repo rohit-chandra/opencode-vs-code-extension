@@ -12,6 +12,7 @@ import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } 
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
+import { deviceCode } from '../engines/opencode/mappingV2';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
 import { effortLabel, isCostlyEffort, matchEffort, resolveEffort } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
@@ -21,7 +22,7 @@ import { applyMessageEvent, messageText } from '../shared/reducer';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
-import type { AgentInfo, ApprovalMode, Attachment, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
+import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
   label: string;
@@ -90,6 +91,8 @@ export class ChatController {
   private stopRequested = false;
   /** Engine whose sign-in was started in a terminal and is being waited for. */
   private signInPending: EngineId | undefined;
+  /** The browser sign-in of an opencode provider that is being waited for. */
+  private providerSignIn: { engine: Engine; provider: string; attempt: string; abort: AbortController } | undefined;
   private signInTimer: ReturnType<typeof setTimeout> | undefined;
   /** The last pre-filled issue link, so it can be opened where another GitHub account is signed in. */
   private lastFeedbackUrl: string | undefined;
@@ -190,6 +193,8 @@ export class ChatController {
     }
     const status = await engine.start();
     if (run !== this.activation) return;
+    // What an engine can do may depend on the version that turned out to be installed.
+    if (this.state.capabilities !== engine.capabilities) this.set({ capabilities: engine.capabilities });
     if (status.state !== 'ready') {
       this.set({ loading: false, sessions: [], sessionId: undefined, messages: [], providers: [], agents: [], mcp: [], commands: mergeCommands([]), model: undefined, agent: undefined, auth: undefined });
       return;
@@ -219,6 +224,7 @@ export class ChatController {
     this.scheduleTimer = undefined;
     this.disposed = true;
     this.stopSignInWait();
+    this.cancelProviderSignIn();
   }
 
   private debounce(key: string, ms: number, fn: () => void): void {
@@ -643,6 +649,7 @@ export class ChatController {
     const engine = this.engine;
     if ('invalidateModels' in engine && typeof engine.invalidateModels === 'function') (engine.invalidateModels as () => void)();
     this.set({ loading: true });
+    this.cancelProviderSignIn();
     await engine.restart();
     await this.activate();
   }
@@ -1344,14 +1351,17 @@ export class ChatController {
   async manageProviders(): Promise<void> {
     if (this.engine.account) return this.accountMenu();
     if (this.state.engine === 'opencode' && this.engine.status().state === 'ready') {
+      // What is signed in already (a login made with `opencode auth login` counts) is said first.
+      const usable = this.state.providers.filter((p) => p.models.length > 0).map((p) => p.name);
+      const placeholder = usable.length ? `Ready to use: ${listNames(usable)}` : 'opencode has no model provider yet';
       // A subscription first; an API key (billed per token) only as the fallback.
       const choice = await this.host.pick(
         [
           { label: '$(sign-in) Sign in with a subscription…', description: 'recommended', detail: 'ChatGPT Plus/Pro, GitHub Copilot, GitLab Duo and other plans opencode supports. No per-token charges.', value: 'login' as const },
-          { label: '$(key) Use an API key instead…', description: 'billed per token', detail: 'For providers without a subscription sign-in. Stored by opencode (auth.json).', value: 'key' as const },
+          { label: '$(key) Use an API key instead…', description: 'billed per token', detail: 'For providers without a subscription sign-in. Stored by opencode on this computer.', value: 'key' as const },
           { label: '$(settings-gear) Manage Direct BYOK providers (no opencode needed)…', value: 'direct' as const },
         ],
-        { title: 'OpenCode Hub: Connect opencode to a model provider' },
+        { title: 'OpenCode Hub: Connect opencode to a model provider', placeholder },
       );
       if (choice === 'login') return this.signInOpencode();
       if (choice === 'key') return this.connectOpencodeProvider();
@@ -1362,33 +1372,142 @@ export class ChatController {
 
   /** Providers opencode can connect, with their sign-in methods (subscriptions are `oauth`). */
   private async opencodeProviders(): Promise<ProviderInfo[] | undefined> {
-    const engine = this.engine as Engine & { listConnectableProviders?: () => Promise<ProviderInfo[]> };
+    const engine = this.engine;
     if (!engine.listConnectableProviders) return undefined;
     return this.guard('Could not list providers', () => engine.listConnectableProviders!());
   }
 
-  /** Run `opencode auth login` in a terminal, straight to one provider's subscription sign-in when chosen. */
-  private runOpencodeLogin(target?: { provider: string; method: string }): void {
+  /** Run `opencode auth login` in a terminal, straight to one provider's sign-in when chosen. */
+  private runOpencodeLogin(target?: { provider: string; methodId?: string; methodLabel?: string; answers?: Record<string, unknown> }): void {
     const exe = quoteIfNeeded(this.host.config<string>('opencode.path', '') || 'opencode');
-    const args = target ? ` -p ${target.provider} -m "${target.method.replace(/"/g, '')}"` : '';
-    this.host.runInTerminal('opencode auth', `${exe} auth login${args}`);
+    const args = this.engine.terminalLoginArgs?.(target) ?? ['auth', 'login'];
+    this.host.runInTerminal('opencode auth', [exe, ...args.map(shellArg)].join(' '));
     this.notify('info', 'Finish signing in in the terminal. The new models show up here by themselves.');
   }
 
-  /** Pick a subscription sign-in (ChatGPT, Copilot, …) and run it in a terminal. */
+  /** Pick a subscription sign-in (ChatGPT, Copilot, …) and run it: in the browser where opencode can, else in a terminal. */
   private async signInOpencode(): Promise<void> {
     const providers = (await this.opencodeProviders()) ?? [];
-    type Target = { provider: string; method: string } | 'other';
-    const order = ['openai', 'github-copilot', 'anthropic', 'google', 'gitlab'];
+    type Target = { provider: ProviderInfo; method: AuthMethod } | 'other';
+    const order = ['openai', 'github-copilot', 'opencode', 'anthropic', 'claude-agent', 'google', 'gitlab', 'xai'];
     const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
     const items: PickItem<Target>[] = providers
-      .flatMap((p) => (p.authMethods ?? []).filter((m) => m.type === 'oauth').map((m) => ({ p, m })))
+      .flatMap((p) => (p.authMethods ?? []).filter((m) => m.type !== 'api').map((m) => ({ p, m })))
       .sort((x, y) => rank(x.p.id) - rank(y.p.id) || x.p.name.localeCompare(y.p.name))
-      .map(({ p, m }) => ({ label: `$(sign-in) ${p.name}`, description: p.connected ? `${m.label} · signed in` : m.label, value: { provider: p.id, method: m.label } }));
+      .map(({ p, m }) => ({
+        label: `${p.connected ? '$(check)' : '$(sign-in)'} ${p.name}`,
+        description: [m.label, p.connected ? `signed in${p.account && p.account !== p.name ? ` as ${p.account}` : ''}` : '', p.problem ? 'needs a new sign-in' : ''].filter(Boolean).join(' · '),
+        detail: p.problem,
+        value: { provider: p, method: m },
+      }));
     items.push({ label: '$(terminal) Another provider…', detail: 'Choose in the terminal from everything opencode supports.', value: 'other' });
     const target = await this.host.pick(items, { title: 'Sign in to opencode with a subscription', placeholder: 'Your plan is used: no API key, no per-token charges' });
     if (!target) return;
-    this.runOpencodeLogin(target === 'other' ? undefined : target);
+    if (target === 'other') return this.runOpencodeLogin();
+    await this.connectWith(target.provider, target.method);
+  }
+
+  /** Connect one provider the chosen way. OpenCode 2 does it from here; OpenCode 1 needs its CLI in a terminal. */
+  private async connectWith(provider: ProviderInfo, method: AuthMethod): Promise<void> {
+    const engine = this.engine;
+    if (!engine.directSignIn || !method.id || !engine.beginProviderSignIn || !engine.finishProviderSignIn) {
+      return this.runOpencodeLogin({ provider: provider.id, methodId: method.id, methodLabel: method.label });
+    }
+    const answers = await this.askAuthFields(provider, method);
+    if (!answers) return;
+    if (method.type === 'external') {
+      if (!engine.connectProviderExternal) return;
+      const ok = await this.guard(`Could not connect ${provider.name}`, () => engine.connectProviderExternal!(provider.id, method.id!, answers).then(() => true));
+      if (ok) this.signedIn(provider);
+      return;
+    }
+    this.cancelProviderSignIn();
+    const attempt = await engine.beginProviderSignIn(provider.id, method.id, answers).catch((err) => {
+      this.notify('error', `Could not start the ${provider.name} sign-in: ${errorMessage(err)} You can also sign in from a terminal: /providers, "Sign in with a subscription", "Another provider".`);
+      return undefined;
+    });
+    if (!attempt) return;
+    const abort = new AbortController();
+    this.providerSignIn = { engine, provider: provider.id, attempt: attempt.id, abort };
+    // A device code ("enter ABCD-1234 on that page") goes to the clipboard, so it only has to be pasted.
+    const code = deviceCode(attempt.instructions);
+    if (code) await this.host.copy(code).catch(() => undefined);
+    const opened = await this.host.openExternal(attempt.url).then(
+      () => true,
+      () => false,
+    );
+    const steps = [opened ? `Finish signing in to ${provider.name} in your browser.` : `Open ${attempt.url} to sign in to ${provider.name}.`];
+    if (code) steps.push(`Enter the code ${code} there (it is on the clipboard).`);
+    else if (attempt.instructions) steps.push(attempt.instructions);
+    if (attempt.mode === 'auto') steps.push('The models show up here when it is done.');
+    this.notify('info', steps.join(' '));
+    let pasted: string | undefined;
+    if (attempt.mode === 'code') {
+      pasted = (await this.host.input({ title: `${provider.name}: paste the code the page shows after signing in`, placeholder: 'Authorization code', password: true }))?.trim();
+      if (!pasted) {
+        if (this.providerSignIn?.attempt === attempt.id) this.cancelProviderSignIn();
+        return;
+      }
+    }
+    // The browser part takes as long as the person takes; do not hold up the chat for it.
+    void engine.finishProviderSignIn(provider.id, attempt, pasted, abort.signal).then(
+      () => {
+        if (this.providerSignIn?.attempt === attempt.id) this.providerSignIn = undefined;
+        this.signedIn(provider);
+      },
+      (err) => {
+        const current = this.providerSignIn?.attempt === attempt.id;
+        if (current) this.providerSignIn = undefined;
+        if (!abort.signal.aborted && current) this.notify('error', `${provider.name} sign-in did not finish: ${errorMessage(err)}`);
+      },
+    );
+  }
+
+  private signedIn(provider: ProviderInfo): void {
+    this.notify('info', `Signed in to ${provider.name}. Pick one of its models with the model button.`);
+    this.debounce('catalog', 300, () => void this.refreshCatalog());
+  }
+
+  /** Stop waiting for a browser sign-in (a new one was started, or the engine went away). */
+  private cancelProviderSignIn(): void {
+    const pending = this.providerSignIn;
+    if (!pending) return;
+    this.providerSignIn = undefined;
+    pending.abort.abort();
+    void pending.engine.cancelProviderSignIn?.(pending.provider, pending.attempt).catch(() => undefined);
+  }
+
+  /** Ask what a sign-in needs first (which GitHub, an Azure resource name). `undefined`: cancelled. */
+  private async askAuthFields(provider: ProviderInfo, method: AuthMethod): Promise<Record<string, unknown> | undefined> {
+    const answers: Record<string, unknown> = {};
+    for (const field of method.fields ?? []) {
+      if (field.hidden) {
+        if (field.default !== undefined) answers[field.key] = field.default;
+        continue;
+      }
+      if (!(field.when ?? []).every((w) => (w.op === 'neq' ? answers[w.key] !== w.value : answers[w.key] === w.value))) continue;
+      const title = `${provider.name}: ${field.title}`;
+      let value: unknown;
+      if (field.type === 'boolean') {
+        value = await this.host.pick([{ label: 'Yes', value: true }, { label: 'No', value: false }], { title, placeholder: field.description });
+      } else if (field.options?.length) {
+        // One choice that is the usual one needs no question.
+        value = field.options.length === 1 ? field.options[0].value : await this.host.pick(field.options.map((o) => ({ label: o.label, description: o.description, value: o.value })), { title, placeholder: field.description });
+      } else {
+        const text = await this.host.input({ title, prompt: field.description, placeholder: field.placeholder, value: field.default === undefined ? undefined : String(field.default) });
+        value = text === undefined ? undefined : field.type === 'number' ? Number(text) : text.trim();
+      }
+      if (value === undefined) return undefined;
+      if (value === '' || (typeof value === 'number' && Number.isNaN(value))) {
+        if (field.required) {
+          this.notify('warn', `${field.title} is needed to sign in to ${provider.name}.`);
+          return undefined;
+        }
+        continue;
+      }
+      answers[field.key] = value;
+    }
+    return answers;
   }
 
 
@@ -1570,25 +1689,28 @@ export class ChatController {
     if (!engine.setProviderApiKey) return;
     const providers = await this.opencodeProviders();
     if (!providers) return;
-    const hasPlan = (p: ProviderInfo) => (p.authMethods ?? []).some((m) => m.type === 'oauth');
-    const provider = await this.host.pick(providers.map((p) => ({ label: p.name, description: [p.connected ? 'connected' : p.id, hasPlan(p) ? 'subscription sign-in available' : ''].filter(Boolean).join(' · '), value: p })), { title: 'Connect provider', placeholder: 'Search 75+ providers…' });
+    const planOf = (p: ProviderInfo) => (p.authMethods ?? []).find((m) => m.type === 'oauth');
+    const provider = await this.host.pick(providers.map((p) => ({ label: p.name, description: [p.connected ? 'connected' : p.id, planOf(p) ? 'subscription sign-in available' : ''].filter(Boolean).join(' · '), value: p })), { title: 'Connect provider', placeholder: `Search ${providers.length > 80 ? `${Math.floor(providers.length / 10) * 10}+` : providers.length} providers…` });
     if (!provider) return;
     // The provider has a subscription sign-in: offer it before the key.
-    const plan = (provider.authMethods ?? []).find((m) => m.type === 'oauth');
+    const plan = planOf(provider);
+    const keyMethod = (provider.authMethods ?? []).find((m) => m.type === 'api');
     if (plan) {
       const how = await this.host.pick(
         [
-          { label: `$(sign-in) ${plan.label}`, description: 'recommended', detail: 'Uses your plan. No per-token charges. Opens a terminal and the browser.', value: 'plan' as const },
-          { label: '$(key) Paste an API key', description: 'billed per token', value: 'key' as const },
+          { label: `$(sign-in) ${plan.label}`, description: 'recommended', detail: engine.directSignIn ? 'Uses your plan. No per-token charges. Opens the browser.' : 'Uses your plan. No per-token charges. Opens a terminal and the browser.', value: 'plan' as const },
+          ...(keyMethod || !engine.directSignIn ? [{ label: '$(key) Paste an API key', description: 'billed per token', value: 'key' as const }] : []),
         ],
         { title: `Connect ${provider.name}` },
       );
       if (!how) return;
-      if (how === 'plan') return this.runOpencodeLogin({ provider: provider.id, method: plan.label });
+      if (how === 'plan') return this.connectWith(provider, plan);
     }
     const key = await this.host.input({ title: `API key for ${provider.name}`, password: true, placeholder: 'Paste the API key' });
     if (!key) return;
-    await this.guard('Could not store the key', () => engine.setProviderApiKey!(provider.id, key.trim()));
+    const answers = keyMethod?.fields?.length ? await this.askAuthFields(provider, keyMethod) : {};
+    if (!answers) return;
+    if ((await this.guard('Could not store the key', () => engine.setProviderApiKey!(provider.id, key.trim(), answers).then(() => true))) !== true) return;
     this.notify('info', `${provider.name} connected.`);
     this.debounce('catalog', 800, () => void this.refreshCatalog());
   }
@@ -1876,4 +1998,13 @@ function safeId(url: string): string {
 
 function quoteIfNeeded(p: string): string {
   return /\s/.test(p) ? `"${p}"` : p;
+}
+
+/** One argument of a command typed into a terminal; double quotes work in PowerShell, cmd and POSIX shells. */
+function shellArg(arg: string): string {
+  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '')}"`;
+}
+
+function listNames(names: string[], max = 4): string {
+  return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
 }

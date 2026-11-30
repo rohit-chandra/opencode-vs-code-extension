@@ -38,6 +38,7 @@ Run lint, typecheck and unit tests before every commit. Run `test:e2e` after tou
 - `src/core`, `src/engines/{opencode,direct,cli}`, `src/mcp`, `src/shared` and `src/ui/controller.ts` must not import `vscode`. They get what they need through `EngineContext` and `ControllerHost`, so the tests run without an editor. ESLint enforces it.
 - The webview and the host share only `src/shared`, and `src/shared` imports neither `vscode` nor Node modules.
 - A new field in `ViewState` needs a default in three places: the controller's constructor, `webview/src/store.ts` and `test/ui/fixtures.mjs`. A new `ControllerHost` method needs an implementation in `src/extension.ts` and in `test/helpers/fakeHost.ts`.
+- opencode has two server APIs and both are supported: OpenCode 1 (`src/engines/opencode/engine.ts`, `mapping.ts`) and OpenCode 2 (`v2.ts`, `mappingV2.ts`, everything under `/api/`). `server.ts` detects which one runs. A change to what the opencode engine does needs both, and both e2e suites (`opencode.test.ts`, `opencodeV2.test.ts`; set `OPENCODE2_BIN` to an `@opencode/cli` install, see the README).
 - Every engine maps its backend onto `src/shared/types.ts`. The UI and the usage ledger never look at engine-specific data.
 - Secrets go through `SecretStore` (VS Code Secret Storage). Nothing sensitive goes into settings, logs or diagnostics.
 - Privacy is a feature: no telemetry, and no network request other than to the engine and model the user chose. Do not add either. Feedback opens a pre-filled GitHub issue in the user's browser and sends nothing by itself.

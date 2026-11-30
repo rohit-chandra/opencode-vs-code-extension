@@ -66,3 +66,65 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
     },
   };
 }
+
+/**
+ * The same throw-away project in OpenCode 2's configuration format (`providers`, `permissions`,
+ * `mcp.servers`, `commands`).
+ */
+export function makeOpencodeV2Project(mockPort: number): { dir: string; env: NodeJS.ProcessEnv; cleanup(): void } {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'ochub-oc2-'));
+  const dir = path.join(root, 'project');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, 'opencode.json'),
+    JSON.stringify(
+      {
+        $schema: 'https://opencode.ai/config.json',
+        model: 'mock/mock-small',
+        update: 'disable',
+        share: 'disabled',
+        permissions: [{ action: 'shell', resource: '*', effect: 'ask' }],
+        providers: {
+          mock: {
+            name: 'Mock Provider',
+            package: '@opencode/ai/providers/openai-compatible',
+            settings: { baseURL: `http://127.0.0.1:${mockPort}/v1`, apiKey: 'sk-from-config' },
+            models: {
+              'mock-small': { name: 'Mock Small' },
+              'mock-large': { name: 'Mock Large', variants: [{ id: 'low', body: { reasoning_effort: 'low' } }, { id: 'high', body: { reasoning_effort: 'high' } }] },
+            },
+          },
+        },
+        mcp: { servers: { mockmcp: { type: 'local', command: [process.execPath, path.resolve('test/fixtures/mock-mcp.mjs')] } } },
+        commands: { greet: { description: 'Greet someone', template: 'Say hello to $ARGUMENTS' } },
+      },
+      null,
+      2,
+    ),
+  );
+  writeFileSync(path.join(dir, 'hello.txt'), 'the secret word is pineapple\nsecond line\nthird line\n');
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+  } catch {
+    /* git is optional */
+  }
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    XDG_DATA_HOME: path.join(root, 'data'),
+    XDG_CONFIG_HOME: path.join(root, 'config'),
+    XDG_CACHE_HOME: path.join(root, 'cache'),
+    XDG_STATE_HOME: path.join(root, 'state'),
+  };
+  for (const k of Object.keys(env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|COPILOT_|GOOGLE_|GEMINI_|OPENROUTER_|OPENCODE_)/.test(k)) delete env[k];
+  return {
+    dir,
+    env,
+    cleanup: () => {
+      try {
+        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        /* best effort: it is a temp directory */
+      }
+    },
+  };
+}

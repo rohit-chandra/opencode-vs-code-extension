@@ -81,13 +81,57 @@ export interface ModelInfo extends ModelRef {
   pricing?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
 }
 
+/** Something a sign-in asks first, e.g. "GitHub.com or GitHub Enterprise?" or an Azure resource name. */
+export interface AuthField {
+  key: string;
+  title: string;
+  description?: string;
+  type: 'string' | 'boolean' | 'number';
+  required?: boolean;
+  /** Not asked: its `default` is sent as it is. */
+  hidden?: boolean;
+  placeholder?: string;
+  default?: string | number | boolean;
+  options?: { value: string; label: string; description?: string }[];
+  /** Asked only when these other answers hold. */
+  when?: { key: string; op: string; value: unknown }[];
+}
+
+/**
+ * One way to connect a provider: `oauth` signs in with an account or subscription in the
+ * browser, `external` reuses a login another tool holds (AWS profile, gcloud, Claude Code),
+ * `api` is an API key.
+ */
+export interface AuthMethod {
+  type: 'api' | 'oauth' | 'external';
+  label: string;
+  /** The engine's id of the method (OpenCode 2). */
+  id?: string;
+  fields?: AuthField[];
+}
+
 export interface ProviderInfo {
   id: string;
   name: string;
   connected: boolean;
   models: ModelInfo[];
   /** How this provider can be connected from the UI (opencode engine). */
-  authMethods?: { type: 'api' | 'oauth'; label: string }[];
+  authMethods?: AuthMethod[];
+  /** Name of the stored login, when the engine tells. */
+  account?: string;
+  /** Why a stored login does not work right now (expired, revoked). */
+  problem?: string;
+}
+
+/** A browser sign-in the engine has started: open `url`, then wait or paste a code. */
+export interface SignInAttempt {
+  id: string;
+  url: string;
+  /** What to do on that page, in the provider's words (often a device code to type in). */
+  instructions?: string;
+  /** `auto`: the engine notices when the browser is done. `code`: the page shows a code to paste back. */
+  mode: 'auto' | 'code';
+  expiresAt?: number;
 }
 
 export interface AgentInfo {

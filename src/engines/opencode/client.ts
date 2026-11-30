@@ -47,6 +47,8 @@ export class OpencodeClient {
     try {
       return JSON.parse(text) as T;
     } catch {
+      // OpenCode 2 answers unknown routes with its web app. That is not data.
+      if (/^\s*<!doctype html|^\s*<html/i.test(text)) throw new EngineError(`opencode has no ${method} ${pathname} (this opencode version uses a different API).`);
       return text as unknown as T;
     }
   }
@@ -54,7 +56,7 @@ export class OpencodeClient {
   get<T>(pathname: string, query?: Record<string, string | number | boolean | undefined>): Promise<T> {
     return this.request<T>('GET', pathname, { query });
   }
-  post<T>(pathname: string, body?: unknown, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
+  post<T>(pathname: string, body?: unknown, options: { timeoutMs?: number; signal?: AbortSignal; query?: Record<string, string | number | boolean | undefined> } = {}): Promise<T> {
     return this.request<T>('POST', pathname, { body: body ?? {}, ...options });
   }
 }
@@ -63,11 +65,12 @@ function describeError(status: number, text: string, method: string, pathname: s
   let detail = text.slice(0, 500);
   try {
     const j = JSON.parse(text);
-    detail = j?.data?.message ?? j?.message ?? j?.error?.message ?? j?.name ?? detail;
+    detail = j?.data?.message ?? j?.message ?? j?.error?.message ?? j?.name ?? j?._tag ?? detail;
     if (typeof detail !== 'string') detail = JSON.stringify(detail);
   } catch {
     /* plain text */
   }
+  if (typeof detail === 'string' && /^\s*<!doctype html|^\s*<html/i.test(detail)) detail = 'this opencode version has no such route';
   if (status === 401) return 'opencode server rejected the credentials (check OPENCODE_SERVER_PASSWORD / opencodeHub.opencode.serverPassword).';
   return `opencode ${method} ${pathname} failed (${status}): ${detail}`;
 }

@@ -36,7 +36,7 @@ Works on **Windows, macOS and Linux**, including remote windows (SSH, WSL, dev c
 
 | Engine | What it uses | Sign-in |
 |---|---|---|
-| **opencode** (default) | Your installed `opencode` CLI, started as a local server | Any opencode provider: API keys, or subscription logins such as ChatGPT Plus/Pro and GitHub Copilot through `opencode auth login` |
+| **opencode** (default) | Your installed `opencode` CLI, started as a local server | Any opencode provider: subscription logins such as ChatGPT Plus/Pro and GitHub Copilot, signed in from the chat (or with `opencode auth login`), or API keys. Works with OpenCode 2 and OpenCode 1 |
 | **Direct BYOK** | OpenAI-compatible and Anthropic APIs called directly | Your API keys, kept in VS Code Secret Storage. Local servers (Ollama, LM Studio, vLLM, llama.cpp) need no key |
 | **Claude Code** | Your installed `claude` CLI | Your Claude account (Pro / Max) by default; an Anthropic API key if you choose it |
 | **Codex** | Your installed `codex` CLI | Your ChatGPT account (Plus / Pro / Team) by default; an OpenAI API key if you choose it |
@@ -116,21 +116,25 @@ You need one of these. The chat tells you when the selected engine is missing an
 <details open>
 <summary><b>opencode</b> (the default)</summary>
 
-1. Install the CLI:
+1. Install the CLI. Any of the install methods on [opencode.ai](https://opencode.ai) works, for example:
 
    ```bash
-   npm install -g opencode-ai
+   npm install -g @opencode/cli
    ```
 
-   Other install methods are listed on [opencode.ai](https://opencode.ai).
+   That is OpenCode 2. OpenCode 1 (`npm install -g opencode-ai`) works too; the extension finds out which one is installed and talks to it accordingly.
 2. Check that it runs: `opencode --version`
-3. Connect a model provider. Type `/providers` in the chat and choose **Sign in with a subscription**, then your plan: ChatGPT Plus/Pro, GitHub Copilot, GitLab Duo or another one opencode supports. A terminal opens straight at that sign-in and your browser asks you to confirm. Or run it yourself in any terminal:
+3. Connect a model provider. **If you already signed in with `opencode auth login`, there is nothing to do:** the chat lists the models of every provider opencode is signed in to (GitHub Copilot, ChatGPT, your OpenCode account, …) as soon as it opens.
+
+   Otherwise type `/providers` in the chat and choose **Sign in with a subscription**, then your plan: GitHub Copilot, ChatGPT Plus/Pro, an OpenCode account, GitLab Duo or another one opencode supports. Your browser opens at the provider's sign-in page; when the page asks for a code, it is already on your clipboard. The models appear in the chat as soon as you are done, with no restart and no terminal. `/providers` also shows which providers are signed in.
+
+   With OpenCode 1 the same menu opens a terminal at that sign-in instead. You can also sign in yourself in any terminal, with either version:
 
    ```bash
    opencode auth login
    ```
 
-   The models appear in the chat as soon as the sign-in finishes, wherever you started it; no restart is needed. An API key (billed per token) is the last option in the same menu, for providers without a subscription sign-in.
+   An API key (billed per token) is the last option in the same menu, for providers without a subscription sign-in.
 4. Choose a model with the model button under the message box.
 
 The extension looks for the CLIs on your `PATH` and in the usual install locations (Homebrew, nvm, Volta, fnm, asdf, mise, pnpm, bun, `~/.local/bin`, npm's global folder on Windows, and more), so an editor started from the macOS Dock or a Linux launcher finds them too. If `opencode` is installed somewhere else, set `opencodeHub.opencode.path` to the full path of the executable. `/doctor` shows what was found.
@@ -608,11 +612,11 @@ npm run stats          # installs and downloads on the Marketplace, Open VSX and
 | Command | What runs |
 |---|---|
 | `npm test` | Unit tests |
-| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode`, `claude` and `codex` CLIs, each pointed at a local mock model server. Suites skip when a CLI is not installed |
+| `npm run test:e2e` | Engines and the chat controller against the **real** `opencode` (1.x and 2.x), `claude` and `codex` CLIs, each pointed at a local mock model server. Suites skip when a CLI is not installed |
 | `npm run test:ui` | The real webview bundle in headless Chrome, with screenshots in `test-results/ui/` |
 | `npm run test:integration` | The extension inside a real VS Code (Linux: `xvfb-run -a npm run test:integration`) |
 
-To run everything locally: `npm i -g opencode-ai @anthropic-ai/claude-code @openai/codex`. No account is needed for any of the tests.
+To run everything locally: `npm i -g opencode-ai @anthropic-ai/claude-code @openai/codex`. OpenCode 2 installs the same `opencode` command as OpenCode 1, so put it in a folder of its own and point the tests at it: `npm i --prefix ~/opencode2 @opencode/cli`, then `OPENCODE2_BIN=~/opencode2/node_modules/.bin/opencode2 npm run test:e2e`. No account is needed for any of the tests.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and [CONTRIBUTING.md](CONTRIBUTING.md) for how to add an engine.
 

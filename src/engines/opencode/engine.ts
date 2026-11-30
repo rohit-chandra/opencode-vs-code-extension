@@ -21,11 +21,13 @@ import type {
   ProviderInfo,
   SessionActivity,
   SessionInfo,
+  SignInAttempt,
   SlashCommand,
 } from '../../shared/types';
 import { OpencodeClient } from './client';
 import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage } from './mapping';
 import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from './mapping';
+import { OpencodeV2 } from './v2';
 import { startOpencodeServer } from './server';
 import type { RunningServer } from './server';
 
@@ -42,25 +44,22 @@ interface OcEvent {
 /** How often the credentials file is checked for a sign-in made outside the extension. */
 const CREDENTIAL_POLL_MS = 1500;
 
+const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true };
+/** OpenCode 2 has no share links in its API. */
+const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false };
+
 export class OpencodeEngine implements Engine {
   readonly id = 'opencode' as const;
-  readonly capabilities: EngineCapabilities = {
-    agents: true,
-    fork: true,
-    share: true,
-    undo: true,
-    compact: true,
-    images: true,
-    mcpToggle: true,
-    permissions: true,
-    providerAuth: true,
-    remoteSessions: true,
-  };
+  get capabilities(): EngineCapabilities {
+    return this.v2 ? CAPABILITIES_V2 : CAPABILITIES;
+  }
 
   private emitter = new Emitter<EngineEvent>();
   private state: EngineStatus = { engine: 'opencode', state: 'idle' };
   private server: RunningServer | undefined;
   private client: OpencodeClient | undefined;
+  /** Set when the server is OpenCode 2: every call below goes through its API instead. */
+  private v2: OpencodeV2 | undefined;
   private starting: Promise<EngineStatus> | undefined;
   private sseAbort: AbortController | undefined;
   private disposed = false;
@@ -98,6 +97,10 @@ export class OpencodeEngine implements Engine {
       const directory = this.ctx.cwd() ?? this.ctx.storageDir;
       this.server = await startOpencodeServer(this.ctx, directory);
       this.client = new OpencodeClient(this.server.connection);
+      if (this.server.api === 'v2') {
+        this.v2 = new OpencodeV2(this.server.connection, this.server.owned, (event) => this.emitter.fire(event), this.ctx.log);
+        await this.v2.init();
+      }
       this.server.onExit((reason) => {
         if (this.disposed || !this.client) return;
         this.ctx.log.warn(reason);
@@ -160,13 +163,17 @@ export class OpencodeEngine implements Engine {
     let lastFiles = await files();
     let lastConnections = await this.connections();
     let busy = false;
+    let ticks = 0;
     const timer = setInterval(() => {
       if (busy) return;
       busy = true;
       void (async () => {
         const now = await files();
-        if (JSON.stringify(now) === JSON.stringify(lastFiles) || timer !== this.credentialWatch) return;
-        const authChanged = authKey(now) !== authKey(lastFiles);
+        // Where the data folder is not the one we watch (it differs between opencode versions
+        // and platforms), there is nothing to compare: ask the server now and then instead.
+        const blind = Object.keys(now).length === 0 && ++ticks % 6 === 0;
+        if ((JSON.stringify(now) === JSON.stringify(lastFiles) && !blind) || timer !== this.credentialWatch) return;
+        const authChanged = !this.v2 && authKey(now) !== authKey(lastFiles);
         lastFiles = now;
         const connections = await this.connections();
         const integrationsChanged = connections !== lastConnections;
@@ -185,6 +192,7 @@ export class OpencodeEngine implements Engine {
   /** Connected integrations, as a comparable string. Empty on opencode versions without integrations. */
   private async connections(): Promise<string> {
     if (!this.client) return '';
+    if (this.v2) return this.v2.connections();
     const res = await this.client.get<{ data?: { id: string; connections?: unknown[] }[] }>('api/integration').catch(() => undefined);
     return (res?.data ?? [])
       .filter((i) => Array.isArray(i.connections) && i.connections.length > 0)
@@ -201,6 +209,8 @@ export class OpencodeEngine implements Engine {
   /** Make the running server read its credentials again, then have the chat list models again. */
   async reloadProviders(): Promise<void> {
     if (!this.client) return;
+    // OpenCode 2 reads credentials live.
+    if (this.v2) return this.emitter.fire({ type: 'catalog.changed' });
     await this.api()
       .post('instance/dispose')
       .catch((err) => this.ctx.log.warn(`opencode could not reload its providers: ${errorMessage(err)}`));
@@ -214,6 +224,7 @@ export class OpencodeEngine implements Engine {
     this.server?.stop();
     this.server = undefined;
     this.client = undefined;
+    this.v2 = undefined;
   }
 
   async dispose(): Promise<void> {
@@ -238,7 +249,7 @@ export class OpencodeEngine implements Engine {
       let first = true;
       while (!abort.signal.aborted) {
         try {
-          const res = await fetch(client.url('event'), { headers: client.headers({ accept: 'text/event-stream' }), signal: abort.signal });
+          const res = await fetch(this.v2 ? this.v2.eventsUrl() : client.url('event'), { headers: client.headers({ accept: 'text/event-stream' }), signal: abort.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           delay = 500;
           if (!first) this.setStatus('ready'); // tells the controller to re-sync after a reconnect
@@ -254,7 +265,8 @@ export class OpencodeEngine implements Engine {
             // `/global/event` style envelopes wrap the event in `payload`.
             const payload = (event as unknown as { payload?: OcEvent }).payload;
             try {
-              this.handleEvent(payload?.type ? payload : event);
+              if (this.v2) this.v2.handleEvent(event);
+              else this.handleEvent(payload?.type ? payload : event);
             } catch (err) {
               this.ctx.log.warn(`Failed to handle opencode event ${event.type}: ${errorMessage(err)}`);
             }
@@ -364,6 +376,7 @@ export class OpencodeEngine implements Engine {
   /* ---------------------------------------------------------------- sessions */
 
   async listSessions(): Promise<SessionInfo[]> {
+    if (this.v2) return this.v2.listSessions();
     const sessions = await this.api().get<OcSession[]>('session', { roots: true });
     return sessions
       .filter((s) => !s.parentID)
@@ -372,18 +385,22 @@ export class OpencodeEngine implements Engine {
   }
 
   async createSession(title?: string): Promise<SessionInfo> {
+    if (this.v2) return this.v2.createSession(title);
     return mapSession(await this.api().post<OcSession>('session', title ? { title } : {}));
   }
 
   async deleteSession(sessionId: string): Promise<void> {
+    if (this.v2) return this.v2.deleteSession(sessionId);
     await this.api().request('DELETE', `session/${sessionId}`);
   }
 
   async renameSession(sessionId: string, title: string): Promise<void> {
+    if (this.v2) return this.v2.renameSession(sessionId, title);
     await this.api().request('PATCH', `session/${sessionId}`, { body: { title } });
   }
 
   async getMessages(sessionId: string): Promise<ChatMessage[]> {
+    if (this.v2) return this.v2.getMessages(sessionId);
     const raw = await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${sessionId}/message`);
     const messages = raw.map((m) => mapMessage(m.info, m.parts));
     for (const m of raw) {
@@ -413,6 +430,7 @@ export class OpencodeEngine implements Engine {
   /* ------------------------------------------------------------- catalog */
 
   async listProviders(): Promise<ProviderInfo[]> {
+    if (this.v2) return this.v2.listProviders();
     const api = this.api();
     const [{ providers }, models, names] = await Promise.all([
       api.get<{ providers: OcProvider[] }>('config/providers'),
@@ -429,6 +447,7 @@ export class OpencodeEngine implements Engine {
 
   /** Every provider opencode knows (connected or not) with the ways to sign in. Used by the connect flow. */
   async listConnectableProviders(): Promise<ProviderInfo[]> {
+    if (this.v2) return this.v2.listConnectableProviders();
     const [all, auth] = await Promise.all([
       this.api().get<{ all: OcProvider[]; connected: string[] }>('provider'),
       this.api()
@@ -439,13 +458,61 @@ export class OpencodeEngine implements Engine {
     return (all.all ?? []).map((p) => mapProvider(p, connected.has(p.id), auth[p.id] ?? [{ type: 'api', label: 'API key' }])).sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
   }
 
-  async setProviderApiKey(providerId: string, apiKey: string): Promise<void> {
+  async setProviderApiKey(providerId: string, apiKey: string, answers?: Record<string, unknown>): Promise<void> {
+    if (this.v2) return this.v2.setProviderApiKey(providerId, apiKey, answers);
     await this.api().request('PUT', `auth/${encodeURIComponent(providerId)}`, { body: { type: 'api', key: apiKey } });
     // Make the running instance pick up the new credential.
     await this.reloadProviders();
   }
 
+  /* --------------------------------------------------------------- sign-in */
+
+  /** OpenCode 2 signs in through its server, so the browser opens from here and no terminal is needed. */
+  get directSignIn(): boolean {
+    return !!this.v2;
+  }
+
+  private needV2(): OpencodeV2 {
+    if (!this.v2) throw new EngineError('This opencode version signs in from a terminal.', 'Run `opencode auth login`, or update opencode.');
+    return this.v2;
+  }
+
+  beginProviderSignIn(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<SignInAttempt> {
+    return this.needV2().beginSignIn(providerId, methodId, answers);
+  }
+
+  finishProviderSignIn(providerId: string, attempt: SignInAttempt, code?: string, signal?: AbortSignal): Promise<void> {
+    return this.needV2().finishSignIn(providerId, attempt, code, signal);
+  }
+
+  async cancelProviderSignIn(providerId: string, attemptId: string): Promise<void> {
+    await this.v2?.cancelSignIn(providerId, attemptId);
+  }
+
+  connectProviderExternal(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<void> {
+    return this.needV2().connectExternal(providerId, methodId, answers);
+  }
+
+  /**
+   * `opencode auth login ...` for a terminal. The two major versions take different
+   * arguments: 1.x `-p <provider> -m "<method label>"`, 2.x `<provider> --method <id>`.
+   */
+  terminalLoginArgs(target?: { provider: string; methodId?: string; methodLabel?: string; answers?: Record<string, unknown> }): string[] {
+    const args = ['auth', 'login'];
+    if (!target) return args;
+    if (this.v2) {
+      args.push(target.provider);
+      if (target.methodId) args.push('--method', target.methodId);
+      for (const [key, value] of Object.entries(target.answers ?? {})) args.push('--answer', `${key}=${String(value)}`);
+    } else {
+      args.push('-p', target.provider);
+      if (target.methodLabel) args.push('-m', target.methodLabel);
+    }
+    return args;
+  }
+
   async defaultModel(): Promise<ModelRef | undefined> {
+    if (this.v2) return this.v2.defaultModel();
     const api = this.api();
     const [config, catalog] = await Promise.all([api.get<{ model?: string }>('config').catch(() => ({}) as { model?: string }), api.get<{ providers: OcProvider[]; default: Record<string, string> }>('config/providers')]);
     if (config.model?.includes('/')) {
@@ -460,11 +527,13 @@ export class OpencodeEngine implements Engine {
   }
 
   async listAgents(): Promise<AgentInfo[]> {
+    if (this.v2) return this.v2.listAgents();
     const agents = await this.api().get<{ name: string; description?: string; mode?: string; hidden?: boolean }[]>('agent');
     return agents.filter((a) => a.mode !== 'subagent' && !a.hidden).map((a) => ({ name: a.name, description: a.description }));
   }
 
   async listCommands(): Promise<SlashCommand[]> {
+    if (this.v2) return this.v2.listCommands();
     try {
       return (await this.api().get<{ name: string; description?: string; source?: string; hints?: string[] }[]>('command')).map(mapCommand);
     } catch {
@@ -475,6 +544,7 @@ export class OpencodeEngine implements Engine {
   /* ------------------------------------------------------------- prompting */
 
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
+    if (this.v2) return this.v2.sendPrompt(sessionId, input);
     const parts: unknown[] = [];
     if (input.text) parts.push({ type: 'text', text: input.text });
     parts.push(...input.attachments.map(toFilePart));
@@ -489,6 +559,7 @@ export class OpencodeEngine implements Engine {
   }
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
+    if (this.v2) return this.v2.runCommand(sessionId, name, args, input);
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
     // progress arrives through the event stream.
@@ -512,10 +583,12 @@ export class OpencodeEngine implements Engine {
   }
 
   async abort(sessionId: string): Promise<void> {
+    if (this.v2) return this.v2.abort(sessionId);
     await this.api().post(`session/${sessionId}/abort`);
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {
+    if (this.v2) return this.v2.sessionActivity(sessionId);
     const all = await this.api()
       .get<Record<string, { type?: string }>>('session/status')
       .catch(() => ({}) as Record<string, { type?: string }>);
@@ -524,6 +597,7 @@ export class OpencodeEngine implements Engine {
   }
 
   async replyPermission(sessionId: string, requestId: string, reply: PermissionReply): Promise<void> {
+    if (this.v2) return this.v2.replyPermission(sessionId, requestId, reply);
     try {
       await this.api().post(`permission/${requestId}/reply`, { reply });
     } catch (err) {
@@ -538,21 +612,25 @@ export class OpencodeEngine implements Engine {
   }
 
   async replyQuestion(sessionId: string, requestId: string, answers: string[][] | null): Promise<void> {
+    if (this.v2) return this.v2.replyQuestion(sessionId, requestId, answers);
     if (answers === null) await this.api().post(`question/${requestId}/reject`);
     else await this.api().post(`question/${requestId}/reply`, { answers });
     this.emitter.fire({ type: 'question.resolved', sessionId, requestId });
   }
 
   async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
+    if (this.v2) return this.v2.forkSession(sessionId, messageId);
     return mapSession(await this.api().post<OcSession>(`session/${sessionId}/fork`, messageId ? { messageID: messageId } : {}));
   }
 
   async shareSession(sessionId: string, share: boolean): Promise<SessionInfo> {
+    if (this.v2) throw new EngineError('This opencode version has no share links.');
     const s = share ? await this.api().post<OcSession>(`session/${sessionId}/share`) : await this.api().request<OcSession>('DELETE', `session/${sessionId}/share`);
     return mapSession(s);
   }
 
   async compactSession(sessionId: string, model?: ModelRef): Promise<void> {
+    if (this.v2) return this.v2.compactSession(sessionId);
     const m = model ?? (await this.defaultModel());
     if (!m) throw new EngineError('Pick a model before compacting.');
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
@@ -563,6 +641,7 @@ export class OpencodeEngine implements Engine {
   }
 
   async undo(sessionId: string): Promise<void> {
+    if (this.v2) return this.v2.undo(sessionId);
     let messageId = this.lastUserMessage.get(sessionId);
     if (!messageId) {
       await this.getMessages(sessionId);
@@ -573,17 +652,20 @@ export class OpencodeEngine implements Engine {
   }
 
   async redo(sessionId: string): Promise<void> {
+    if (this.v2) return this.v2.redo(sessionId);
     await this.api().post(`session/${sessionId}/unrevert`);
   }
 
   /* ------------------------------------------------------------------- mcp */
 
   async listMcp(): Promise<McpServerInfo[]> {
+    if (this.v2) return this.v2.listMcp();
     // opencode reports connection status per server; it does not expose per-server tool lists.
     return mapMcp((await this.api().get<Record<string, { status?: string; error?: string }>>('mcp')) ?? {});
   }
 
   async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
+    if (this.v2) return this.v2.setMcpEnabled(name, enabled);
     await this.api().post(`mcp/${encodeURIComponent(name)}/${enabled ? 'connect' : 'disconnect'}`);
     this.emitter.fire({ type: 'mcp.changed' });
   }

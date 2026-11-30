@@ -12,7 +12,7 @@ All engines implement `Engine` and emit the same `EngineEvent`s.
 
 | Engine | File | Transport |
 |---|---|---|
-| opencode | `src/engines/opencode/` | Spawns `opencode serve` (or attaches to one), HTTP for requests, SSE (`/event`) for streaming. opencode owns sessions, tools, permissions, MCP and credentials |
+| opencode | `src/engines/opencode/` | Spawns `opencode serve` (or attaches to one), HTTP for requests, SSE for streaming. opencode owns sessions, tools, permissions, MCP and credentials. Two APIs are spoken: OpenCode 1 (`engine.ts`, `mapping.ts`: `/session`, `/config/providers`, `/event`) and OpenCode 2 (`v2.ts`, `mappingV2.ts`: everything under `/api/`). `server.ts` asks the server which one it is (`probe`) and `OpencodeEngine` hands every call to `OpencodeV2` when it is 2.x |
 | Direct BYOK | `src/engines/direct/` | `fetch` to `/chat/completions` or `/v1/messages`, SSE streaming, a tool loop over MCP tools |
 | Claude Code | `src/engines/cli/claudeCode.ts` | One `claude -p --output-format stream-json` process per turn, `--resume` for continuity |
 | Codex | `src/engines/cli/codex.ts` | One `codex exec --json` process per turn, `exec resume` for continuity |
@@ -77,7 +77,7 @@ The view is contributed to an activity bar container (`opencodeHub`) and a secon
 | Layer | Location | Notes |
 |---|---|---|
 | Unit | `test/unit` | Parsers, reducers, mapping, ledger, translators, feedback links, list prices, context trimming |
-| End to end | `test/e2e` | Real `opencode`, `claude`, `codex` processes against `test/fixtures/mock-llm.mjs` and `mock-mcp.mjs` |
+| End to end | `test/e2e` | Real `opencode` (1.x in `opencode.test.ts`, 2.x in `opencodeV2.test.ts`), `claude`, `codex` processes against `test/fixtures/mock-llm.mjs` and `mock-mcp.mjs`. Signing in to a provider needs an account, so `opencodeSignIn.test.ts` runs the chat against `test/fixtures/fake-opencode2.mjs`, which answers OpenCode 2's sign-in routes |
 | UI | `test/ui` | Real webview bundle in headless Chrome with a mocked `acquireVsCodeApi` |
 | Integration | `test/integration` | Inside VS Code through `@vscode/test-electron`, on Linux, macOS and Windows in CI |
 

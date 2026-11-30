@@ -10,9 +10,13 @@ export interface RunningServer {
   /** True when we spawned the process (and must stop it). */
   owned: boolean;
   version?: string;
+  /** Which API the server speaks: OpenCode 1 (`/session`, `/config/providers`) or OpenCode 2 (`/api/*`). */
+  api: OpencodeApi;
   stop(): void;
   onExit(listener: (reason: string) => void): void;
 }
+
+export type OpencodeApi = 'v1' | 'v2';
 
 const START_TIMEOUT_MS = 45_000;
 
@@ -22,9 +26,9 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
   if (attachUrl) {
     const password = ctx.config<string>('opencode.serverPassword', '') || (ctx.env ?? process.env).OPENCODE_SERVER_PASSWORD || undefined;
     const connection: OpencodeConnection = { baseUrl: attachUrl, directory, password, username: (ctx.env ?? process.env).OPENCODE_SERVER_USERNAME };
-    const version = await probe(connection);
-    ctx.log.info(`Attached to opencode server ${attachUrl} (v${version ?? '?'})`);
-    return { connection, owned: false, version, stop: () => undefined, onExit: () => undefined };
+    const { version, api } = await probe(connection);
+    ctx.log.info(`Attached to opencode server ${attachUrl} (v${version ?? '?'}, ${api} API)`);
+    return { connection, owned: false, version, api, stop: () => undefined, onExit: () => undefined };
   }
 
   const env = { ...(ctx.env ?? process.env) };
@@ -32,7 +36,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
   if (!exe) {
     throw new EngineError(
       'opencode is not installed (or not on PATH).',
-      'Install it with `npm i -g opencode-ai` or from https://opencode.ai, or set "opencodeHub.opencode.path". You can also switch to another engine with /engine.',
+      'Install it from https://opencode.ai (or `npm i -g @opencode/cli`; `npm i -g opencode-ai` for OpenCode 1), or set "opencodeHub.opencode.path". You can also switch to another engine with /engine.',
     );
   }
   // Protect the local server: it can run tools in the workspace, so do not leave it open to other local processes.
@@ -87,17 +91,19 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
 
   const connection: OpencodeConnection = { baseUrl, directory, username: 'opencode', password };
   let version: string | undefined;
+  let api: OpencodeApi;
   try {
-    version = await probe(connection);
+    ({ version, api } = await probe(connection));
   } catch (err) {
     killTree(child as ChildProcessWithoutNullStreams);
     throw err;
   }
-  ctx.log.info(`opencode server ready at ${baseUrl} (v${version ?? '?'})`);
+  ctx.log.info(`opencode server ready at ${baseUrl} (v${version ?? '?'}, ${api} API)`);
   return {
     connection,
     owned: true,
     version,
+    api,
     stop: () => {
       if (!exited) killTree(child as ChildProcessWithoutNullStreams);
     },
@@ -105,23 +111,35 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
   };
 }
 
-async function probe(conn: OpencodeConnection): Promise<string | undefined> {
+/** JSON of a response, or undefined when it is something else (OpenCode 2 answers unknown routes with its web app). */
+async function jsonOf(res: Response): Promise<Record<string, unknown> | undefined> {
+  if (!res.ok || !/json/i.test(res.headers.get('content-type') ?? '')) return undefined;
+  const j: unknown = await res.json().catch(() => undefined);
+  return j && typeof j === 'object' ? (j as Record<string, unknown>) : undefined;
+}
+
+/** Wait for the server to answer, and find out which opencode it is. */
+export async function probe(conn: OpencodeConnection): Promise<{ version: string | undefined; api: OpencodeApi }> {
   const headers: Record<string, string> = {};
   if (conn.password) headers.authorization = 'Basic ' + Buffer.from(`${conn.username ?? 'opencode'}:${conn.password}`).toString('base64');
   const base = conn.baseUrl.endsWith('/') ? conn.baseUrl : conn.baseUrl + '/';
+  const get = (pathname: string) => fetch(new URL(pathname, base), { headers, signal: AbortSignal.timeout(3000) });
   let lastError = 'no response';
   for (let attempt = 0; attempt < 20; attempt++) {
     try {
-      const res = await fetch(new URL('global/health', base), { headers, signal: AbortSignal.timeout(3000) });
-      if (res.status === 401) throw new EngineError('opencode server rejected the credentials (set opencodeHub.opencode.serverPassword).');
-      if (res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { version?: string };
-        return j.version;
-      }
-      // Older servers have no /global/health; any answer from /config proves the server is up.
-      const cfg = await fetch(new URL('config', base), { headers, signal: AbortSignal.timeout(3000) });
-      if (cfg.ok) return undefined;
-      lastError = `HTTP ${res.status}`;
+      // OpenCode 2.
+      const info = await get('api/info');
+      if (info.status === 401) throw new EngineError('opencode server rejected the credentials (set opencodeHub.opencode.serverPassword).');
+      const v2 = await jsonOf(info);
+      if (typeof v2?.version === 'string') return { version: v2.version, api: majorOf(v2.version) >= 2 ? 'v2' : 'v1' };
+      // OpenCode 1.
+      const health = await get('global/health');
+      if (health.status === 401) throw new EngineError('opencode server rejected the credentials (set opencodeHub.opencode.serverPassword).');
+      const v1 = await jsonOf(health);
+      if (v1) return { version: typeof v1.version === 'string' ? v1.version : undefined, api: 'v1' };
+      // Older servers have no /global/health; a JSON answer from /config proves the server is up.
+      if (await jsonOf(await get('config'))) return { version: undefined, api: 'v1' };
+      lastError = `HTTP ${health.status}`;
     } catch (err) {
       if (err instanceof EngineError) throw err;
       lastError = err instanceof Error ? err.message : String(err);
@@ -129,4 +147,9 @@ async function probe(conn: OpencodeConnection): Promise<string | undefined> {
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new EngineError(`Could not reach the opencode server at ${conn.baseUrl}: ${lastError}`);
+}
+
+function majorOf(version: string): number {
+  const n = Number.parseInt(version.replace(/^v/i, ''), 10);
+  return Number.isFinite(n) ? n : 0;
 }

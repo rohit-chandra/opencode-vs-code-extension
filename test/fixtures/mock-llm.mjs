@@ -54,7 +54,7 @@ function plan(body, messages, toolNames) {
   // `[[tool:...]]` only fires when the tool was offered; `[[tool!:...]]` fires regardless
   // (for clients that defer tool definitions, such as Claude Code's tool search).
   if (m && (m[1] === '!' || toolNames.includes(m[2]))) return { kind: 'tool', name: m[2], args: m[3] || '{}' };
-  const isTitle = /title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator/i.test(JSON.stringify(body).slice(0, 3000));
+  const isTitle = /title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator|You name conversations/i.test(JSON.stringify(body).slice(0, 3000));
   if (isTitle) return { kind: 'text', text: 'Mock session title' };
   return { kind: 'text', text: `MOCK[${body.model}]: ${text.replace(/\[\[\w+\]\]/g, '').trim()}`, think: text.includes('[[think]]') };
 }

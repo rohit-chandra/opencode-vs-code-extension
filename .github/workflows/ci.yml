@@ -69,7 +69,17 @@ jobs:
       - run: npm ci
       - name: Install the CLIs under test
         run: npm install -g opencode-ai @anthropic-ai/claude-code @openai/codex
+      # OpenCode 2 installs the same `opencode` command as OpenCode 1. Both major versions
+      # are supported, so it goes into a folder of its own and the tests are told where.
+      - name: Install OpenCode 2 next to OpenCode 1
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/opencode2" @opencode/cli
+          node -e "const p=require('path');console.log('OPENCODE2_BIN='+p.join(process.env.RUNNER_TEMP,'opencode2','node_modules','.bin',process.platform==='win32'?'opencode2.cmd':'opencode2'))" >> "$GITHUB_ENV"
       - run: npm run test:e2e
+        env:
+          # A missing OpenCode 2 fails the run here instead of skipping its tests.
+          OCHUB_REQUIRE_OPENCODE2: '1'
 
   ui:
     name: Webview UI tests (headless Chrome)

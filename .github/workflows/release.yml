@@ -121,6 +121,8 @@ jobs:
           npm run typecheck
           npm test
           npm install -g opencode-ai @anthropic-ai/claude-code @openai/codex
+          npm install --prefix "$RUNNER_TEMP/opencode2" @opencode/cli
+          export OPENCODE2_BIN="$RUNNER_TEMP/opencode2/node_modules/.bin/opencode2"
           npm run test:e2e
       - name: Package
         if: steps.plan.outputs.build == 'true'

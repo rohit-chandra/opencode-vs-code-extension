@@ -13,6 +13,7 @@ import type {
   PromptInput,
   ProviderInfo,
   SessionActivity,
+  SignInAttempt,
   SessionInfo,
   SlashCommand,
 } from '../shared/types';
@@ -90,8 +91,24 @@ export interface Engine {
   compactSession?(sessionId: string, model?: ModelRef): Promise<void>;
   undo?(sessionId: string): Promise<void>;
   redo?(sessionId: string): Promise<void>;
-  /** opencode only: store an API key for one of its providers. */
-  setProviderApiKey?(providerId: string, apiKey: string): Promise<void>;
+  /** opencode only: store an API key for one of its providers. `answers`: what the key method's fields asked. */
+  setProviderApiKey?(providerId: string, apiKey: string, answers?: Record<string, unknown>): Promise<void>;
+  /** opencode only: everything that can be connected, with the ways to sign in. */
+  listConnectableProviders?(): Promise<ProviderInfo[]>;
+  /**
+   * opencode only: true when sign-ins run through the engine itself (`beginProviderSignIn`
+   * and friends), so no terminal is needed. False on OpenCode 1, which signs in with its CLI.
+   */
+  readonly directSignIn?: boolean;
+  /** Start a browser sign-in for one provider. */
+  beginProviderSignIn?(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<SignInAttempt>;
+  /** Resolves when the sign-in is done: at once with the pasted `code`, otherwise when the browser finished. Rejects when it failed, expired or `signal` fired. */
+  finishProviderSignIn?(providerId: string, attempt: SignInAttempt, code?: string, signal?: AbortSignal): Promise<void>;
+  cancelProviderSignIn?(providerId: string, attemptId: string): Promise<void>;
+  /** Use a login another tool already holds (an AWS profile, gcloud, Claude Code). */
+  connectProviderExternal?(providerId: string, methodId: string, answers?: Record<string, unknown>): Promise<void>;
+  /** Arguments for the engine's CLI to sign in in a terminal, for what cannot be done in the editor. */
+  terminalLoginArgs?(target?: { provider: string; methodId?: string; methodLabel?: string; answers?: Record<string, unknown> }): string[];
   /** Engines whose CLI has its own account (Claude Code, Codex). */
   account?: EngineAccount;
 }

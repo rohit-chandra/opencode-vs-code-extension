@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.8.0
+
+### Added
+
+- **OpenCode 2 is supported.** OpenCode 2 (`@opencode/cli`, the version `opencode.ai` installs today) replaced the server API the extension talks to and the arguments of `opencode auth login`. The extension now asks the installed opencode which version it is and speaks its API: sessions, streaming replies, thinking levels, attachments, slash commands, agents, permissions, the agent's questions, MCP servers, fork, undo and redo, compact and stop all work on OpenCode 2. OpenCode 1 keeps working as before.
+- **Sign in to a provider from the chat, without a terminal (OpenCode 2).** `/providers`, **Sign in with a subscription**, then GitHub Copilot, ChatGPT, your OpenCode account, GitLab Duo, xAI or another plan. The browser opens at the provider's page; when it asks for a code, the code is already on your clipboard, and the chat says what to do. The models appear when you are done. A sign-in that is refused or runs out says so. Providers that reuse a login another tool holds (Claude Code, an AWS profile, gcloud) connect with one click. An API key stays the last option and asks for what the provider needs with it (an Azure resource name, a Cloudflare account id).
+- **`/providers` shows what is already signed in.** The menu starts with the providers that are ready to use, and the sign-in list marks the ones that are signed in, with the account name when opencode knows it and a note when a stored login needs to be renewed.
+
+### Fixed
+
+- **With OpenCode 2 installed, opencode looked ready but had no models, and its sign-in button did nothing useful.** A GitHub Copilot or ChatGPT login made with `opencode auth login` was not shown, and **Sign in with a subscription** ran `opencode auth login -p … -m …`, which OpenCode 2 does not accept. Every address the extension asked no longer exists on OpenCode 2, which answers such requests with a web page instead of an error, so nothing was reported. Logins that are already stored are now picked up when the chat opens: the models of every signed-in provider are listed straight away, including the free models OpenCode 2 offers without an account.
+- When opencode answers a request with a web page instead of data, the chat now says that this opencode version uses a different API instead of showing an empty list.
+- The message for a missing opencode names the current install command (`npm i -g @opencode/cli`, or the installer on opencode.ai).
+
+### Changed
+
+- OpenCode 2 has no share links, so `/share` is not offered there.
+- On OpenCode 2, undo hides the last exchange and rolls its file changes back until your next message; `/redo` brings it back until then.
+
 ## v0.7.0
 
 ### Added

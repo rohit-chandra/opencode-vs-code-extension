@@ -336,7 +336,9 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
       document.querySelector(on).dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...extra }));
     }, { type, on, extra });
   const hint = () => t.page.$('.drop-hint');
-  const hintGone = () => t.page.waitForFunction(() => !document.querySelector('.drop-hint'), { timeout: 3000 });
+  const hintGone = (timeout = 3000) => t.page.waitForFunction(() => !document.querySelector('.drop-hint'), { timeout });
+  // Sooner than a drag that merely stopped reporting itself would clear it.
+  const hintGoneNow = () => hintGone(400);
   await dragFiles('dragover');
   await t.page.waitForSelector('.drop-hint');
   // Leaving the view is reported on the element under the pointer, not on the app itself.
@@ -350,11 +352,11 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await dragFiles('dragover');
   await t.page.waitForSelector('.drop-hint');
   await t.page.click('textarea');
-  assert.equal(await hint(), null, 'a click dismisses the drop hint');
+  await hintGoneNow();
   await dragFiles('dragover');
   await t.page.waitForSelector('.drop-hint');
   await t.page.keyboard.press('Escape');
-  assert.equal(await hint(), null, 'Escape dismisses the drop hint');
+  await hintGoneNow();
   // Moving between parts of the chat keeps it; dragging text (nothing to attach) never shows it.
   await dragFiles('dragover');
   await t.page.evaluate(() => {
@@ -363,11 +365,13 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   });
   assert.ok(await hint(), 'the hint stays while the drag is still over the chat');
   await t.page.click('textarea');
+  await hintGoneNow();
   await t.page.evaluate(() => {
     const dt = new DataTransfer();
     dt.setData('text/plain', 'some selected text');
     document.querySelector('.app').dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
+  await new Promise((r) => setTimeout(r, 150));
   assert.equal(await hint(), null, 'dragging text does not offer to attach');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();

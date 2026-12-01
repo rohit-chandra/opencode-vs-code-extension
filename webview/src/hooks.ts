@@ -52,8 +52,9 @@ export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: 
     const to = e.relatedTarget as Node | null;
     if (!to || !(e.currentTarget as Node).contains(to)) end();
   };
+  // Always listening, not only while the hint is up: an effect that starts with the hint runs a
+  // moment after it is drawn, and a click in that moment would be missed.
   useEffect(() => {
-    if (!dragging) return;
     const key = (e: KeyboardEvent) => e.key === 'Escape' && end();
     const events = ['drop', 'dragend', 'pointerdown', 'blur'] as const;
     for (const name of events) window.addEventListener(name, end, true);
@@ -61,10 +62,10 @@ export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: 
     return () => {
       for (const name of events) window.removeEventListener(name, end, true);
       window.removeEventListener('keydown', key, true);
+      clearTimeout(timer.current);
     };
-  }, [dragging]);
+  }, []);
   useEffect(end, [resetKey]);
-  useEffect(() => () => clearTimeout(timer.current), []);
   return { dragging, over, leave, end };
 }
 

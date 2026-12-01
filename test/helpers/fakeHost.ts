@@ -119,7 +119,11 @@ export class FakeHost implements ControllerHost {
     const start = Date.now();
     for (;;) {
       if (this.view && pred(this.view)) return this.view;
-      if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}. activity=${this.view?.activity} messages=${this.view?.messages.length} notice=${this.view?.notice?.text}`);
+      if (Date.now() - start > timeoutMs) {
+        // What the engines logged last: without it a timeout in CI says nothing about its cause.
+        console.error(`Timed out waiting for ${what}. Last engine log lines:\n${this.ctx.logs.slice(-80).join('\n')}`);
+        throw new Error(`Timed out waiting for ${what}. activity=${this.view?.activity} messages=${this.view?.messages.length} notice=${this.view?.notice?.text}`);
+      }
       await new Promise((r) => setTimeout(r, 25));
     }
   }

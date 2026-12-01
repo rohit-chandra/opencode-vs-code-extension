@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../src/shared/protocol';
 import type { Mood, Reaction, WorkKind } from './avatar/face';
 import { store } from './store';
@@ -17,6 +17,55 @@ export function useTick(active: boolean, ms: number): void {
     const id = setInterval(() => force((n) => n + 1), ms);
     return () => clearInterval(id);
   }, [active, ms]);
+}
+
+/** What a drag has to carry for a drop to attach something: files, or the paths VS Code sends. */
+const DROP_TYPES = ['Files', 'text/uri-list', 'resourceurls', 'codefiles'];
+/** A drag over the page reports itself at least every 350 ms; silence for longer means it is gone. */
+const DRAG_SILENCE_MS = 800;
+
+/**
+ * Whether files are being dragged over the chat, for the "Drop to attach" hint.
+ *
+ * The end of a drag is not reliably reported: `dragleave` arrives on whichever child the pointer
+ * was over, and a drag cancelled with Escape, dropped outside the view or interrupted by a native
+ * dialog may report nothing at all. So the hint never depends on one event to go away: it ends
+ * when the pointer leaves the chat, on a drop, when dragovers stop coming, and on the first click
+ * or key press (neither can happen while a drag is still in progress).
+ */
+export function useFileDrag(resetKey?: unknown): { dragging: boolean; over: (e: DragEvent) => void; leave: (e: DragEvent) => void; end: () => void } {
+  const [dragging, setDragging] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const end = () => {
+    clearTimeout(timer.current);
+    setDragging(false);
+  };
+  const over = (e: DragEvent) => {
+    const types = e.dataTransfer?.types;
+    if (!types || !DROP_TYPES.some((t) => types.includes(t))) return;
+    e.preventDefault();
+    clearTimeout(timer.current);
+    timer.current = setTimeout(end, DRAG_SILENCE_MS);
+    setDragging(true);
+  };
+  const leave = (e: DragEvent) => {
+    const to = e.relatedTarget as Node | null;
+    if (!to || !(e.currentTarget as Node).contains(to)) end();
+  };
+  useEffect(() => {
+    if (!dragging) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && end();
+    const events = ['drop', 'dragend', 'pointerdown', 'blur'] as const;
+    for (const name of events) window.addEventListener(name, end, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      for (const name of events) window.removeEventListener(name, end, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [dragging]);
+  useEffect(end, [resetKey]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { dragging, over, leave, end };
 }
 
 export interface MoodInfo {

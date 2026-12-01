@@ -327,6 +327,48 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
     document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['file:///work/app/README.md', 'file:///work/app/package.json'] }]);
+
+  // The "Drop to attach" hint shows only while files are dragged over the chat, and always goes away.
+  const dragFiles = (type, on = '.app', extra = {}) =>
+    t.page.evaluate(({ type, on, extra }) => {
+      const dt = new DataTransfer();
+      dt.setData('text/uri-list', 'file:///work/app/README.md');
+      document.querySelector(on).dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...extra }));
+    }, { type, on, extra });
+  const hint = () => t.page.$('.drop-hint');
+  const hintGone = () => t.page.waitForFunction(() => !document.querySelector('.drop-hint'), { timeout: 3000 });
+  await dragFiles('dragover');
+  await t.page.waitForSelector('.drop-hint');
+  // Leaving the view is reported on the element under the pointer, not on the app itself.
+  await dragFiles('dragleave', 'textarea');
+  await hintGone();
+  // A drag that ends without any event (cancelled, or dropped elsewhere) stops reporting itself.
+  await dragFiles('dragover');
+  await t.page.waitForSelector('.drop-hint');
+  await hintGone();
+  // A click anywhere dismisses a hint that is still up, and Escape does too.
+  await dragFiles('dragover');
+  await t.page.waitForSelector('.drop-hint');
+  await t.page.click('textarea');
+  assert.equal(await hint(), null, 'a click dismisses the drop hint');
+  await dragFiles('dragover');
+  await t.page.waitForSelector('.drop-hint');
+  await t.page.keyboard.press('Escape');
+  assert.equal(await hint(), null, 'Escape dismisses the drop hint');
+  // Moving between parts of the chat keeps it; dragging text (nothing to attach) never shows it.
+  await dragFiles('dragover');
+  await t.page.evaluate(() => {
+    const app = document.querySelector('.app');
+    document.querySelector('textarea').dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: app }));
+  });
+  assert.ok(await hint(), 'the hint stays while the drag is still over the chat');
+  await t.page.click('textarea');
+  await t.page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'some selected text');
+    document.querySelector('.app').dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  assert.equal(await hint(), null, 'dragging text does not offer to attach');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

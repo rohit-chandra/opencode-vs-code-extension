@@ -9,7 +9,7 @@ import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
 import { Scheduled } from './components/Scheduled';
 import { money, tokensAll, usageDetail } from './format';
-import { deriveMood, moodDeadline, useStore, useTick } from './hooks';
+import { deriveMood, moodDeadline, useFileDrag, useStore, useTick } from './hooks';
 import { IconChart, IconChevron, IconClose, IconEye, IconHistory, IconKey, IconPlug, IconPlus, IconRefresh, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import { setPreviews } from './markdown';
@@ -91,7 +91,6 @@ export function App() {
   const s = useStore();
   const [panel, setPanel] = useState<PanelName>('none');
   const [toast, setToast] = useState<typeof s.notice>();
-  const [dragging, setDragging] = useState(false);
   const busy = s.activity !== 'idle';
   // Moods such as "speaking" depend on elapsed time, so re-evaluate while they can change.
   useTick(busy || s.loading, 300);
@@ -134,11 +133,12 @@ export function App() {
   const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
   const mcpBad = s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
   const sessionTokens = s.sessionUsage ? tokensAll(s.sessionUsage.usage) : 0;
+  const drag = useFileDrag(s.sessionId);
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
-    setDragging(false);
+    drag.end();
     const dt = e.dataTransfer;
     if (!dt) return;
     const paths = droppedPaths(dt);
@@ -158,11 +158,8 @@ export function App() {
     <div
       class={`app ${empty ? 'is-empty' : 'has-messages'} ${s.avatar.enabled ? 'with-avatar' : 'no-avatar'} ${brand ? 'branded' : ''}`}
       data-provider={brand?.id}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+      onDragOver={drag.over}
+      onDragLeave={drag.leave}
       onDrop={onDrop}
     >
       <header class="topbar">
@@ -302,7 +299,7 @@ export function App() {
             </button>
           </div>
         )}
-        {dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
+        {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
       <Requests permissions={s.permissions} questions={s.questions} />

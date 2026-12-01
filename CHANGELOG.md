@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.2
+
+### Fixed
+
+- **The "Drop to attach" overlay no longer gets stuck over the chat.** It could stay on screen after a drag ended without a drop (cancelled, moved out of the view, or interrupted by the file picker), covering the conversation even in a new session. It now goes away when the pointer leaves the chat, when the drag stops, and on any click or Escape, and it only appears when files are being dragged.
+
 ## v0.8.1
 
 ### Security

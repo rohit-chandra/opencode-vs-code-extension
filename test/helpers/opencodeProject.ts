@@ -50,6 +50,9 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
     XDG_CACHE_HOME: path.join(root, 'cache'),
     XDG_STATE_HOME: path.join(root, 'state'),
     OPENCODE_DISABLE_AUTOUPDATE: '1',
+    // The tests bring their own models. Without this the server downloads the public model catalogue
+    // while it runs, and stops answering for as long as that host is slow.
+    OPENCODE_DISABLE_MODELS_FETCH: '1',
   };
   // Keep provider credentials of the host machine out of the test server.
   for (const k of Object.keys(env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|GOOGLE_|GEMINI_|OPENROUTER_)/.test(k)) delete env[k];

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import type { Attachment } from '../../src/shared/types';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
@@ -121,7 +123,7 @@ export class FakeHost implements ControllerHost {
       if (this.view && pred(this.view)) return this.view;
       if (Date.now() - start > timeoutMs) {
         // What the engines logged last: without it a timeout in CI says nothing about its cause.
-        console.error(`Timed out waiting for ${what}. Last engine log lines:\n${this.ctx.logs.slice(-80).join('\n')}`);
+        console.error(`Timed out waiting for ${what}. Last engine log lines:\n${this.ctx.logs.slice(-80).join('\n')}\n${opencodeLogTail(this.ctx.env?.XDG_DATA_HOME)}`);
         throw new Error(`Timed out waiting for ${what}. activity=${this.view?.activity} messages=${this.view?.messages.length} notice=${this.view?.notice?.text}`);
       }
       await new Promise((r) => setTimeout(r, 25));
@@ -134,5 +136,18 @@ export class FakeHost implements ControllerHost {
       if (!hit) throw new Error(`No pick item matches ${pattern}: ${items.map((i) => i.label).join(' | ')}`);
       return hit.value;
     });
+  }
+}
+
+/** The end of the opencode server's own log, when the test gave it a data folder of its own. */
+function opencodeLogTail(dataHome: string | undefined, lines = 80): string {
+  if (!dataHome) return '';
+  try {
+    const dir = path.join(dataHome, 'opencode', 'log');
+    const newest = readdirSync(dir).sort().at(-1);
+    if (!newest) return '';
+    return `Last lines of opencode's log (${newest}):\n${readFileSync(path.join(dir, newest), 'utf8').split('\n').slice(-lines).join('\n')}`;
+  } catch {
+    return '';
   }
 }

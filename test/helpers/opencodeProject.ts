@@ -56,6 +56,7 @@ export function makeOpencodeProject(mockPort: number): { dir: string; env: NodeJ
   };
   // Keep provider credentials of the host machine out of the test server.
   for (const k of Object.keys(env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|GOOGLE_|GEMINI_|OPENROUTER_)/.test(k)) delete env[k];
+  offline(env);
   return {
     dir,
     env,
@@ -119,6 +120,7 @@ export function makeOpencodeV2Project(mockPort: number): { dir: string; env: Nod
     XDG_STATE_HOME: path.join(root, 'state'),
   };
   for (const k of Object.keys(env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|COPILOT_|GOOGLE_|GEMINI_|OPENROUTER_|OPENCODE_)/.test(k)) delete env[k];
+  offline(env);
   return {
     dir,
     env,
@@ -130,4 +132,16 @@ export function makeOpencodeV2Project(mockPort: number): { dir: string; env: Nod
       }
     },
   };
+}
+
+/**
+ * Keeps the opencode under test off the internet: everything but this machine goes to a proxy
+ * address nothing listens on, so it fails at once. The tests bring their own model server, and an
+ * opencode that can reach the internet stops answering whenever one of the hosts it contacts in
+ * the background is slow, which fails whatever test happens to be running.
+ */
+function offline(env: NodeJS.ProcessEnv): void {
+  for (const k of Object.keys(env)) if (/^(https?|all|no)_proxy$/i.test(k)) delete env[k];
+  env.HTTP_PROXY = env.HTTPS_PROXY = env.http_proxy = env.https_proxy = 'http://127.0.0.1:9';
+  env.NO_PROXY = env.no_proxy = 'localhost,127.0.0.1,::1';
 }

@@ -35,7 +35,11 @@ function lastUserText(messages) {
 }
 
 function lastToolResult(messages) {
-  const m = messages[messages.length - 1];
+  // Claude Code puts notes of its own (`role: system`) into the conversation, sometimes after a
+  // tool result. They are not a turn: the result before them is still what the model answers.
+  let end = messages.length - 1;
+  while (end >= 0 && messages[end].role === 'system') end--;
+  const m = messages[end];
   if (!m) return undefined;
   if (m.role === 'tool') return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
   if (m.role === 'user' && Array.isArray(m.content)) {

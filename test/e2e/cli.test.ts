@@ -151,7 +151,11 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     const find = `[[tool!:Agent {"description":"Find the word","prompt":"read it [[tool!:Read {\\"file_path\\":${file}}]]","subagent_type":"general-purpose"}]]`;
     const hi = '[[tool!:Agent {"description":"Say hi","prompt":"just say hi","subagent_type":"Explore"}]]';
     await engine.sendPrompt(session.id, { text: `two agents ${find} ${hi}`, attachments: [], model: { providerId: 'claude-code', modelId: 'sonnet' } });
-    await rec.waitIdle(session.id, 100_000);
+    await rec.waitIdle(session.id, 100_000).catch((err: Error) => {
+      // Say where the reply was when it got stuck: which agents and tool calls were still open.
+      const parts = (rec.messages(session.id)[1]?.parts ?? []).filter((p): p is ToolPart => p.type === 'tool');
+      throw new Error(`${err.message.slice(0, 80)}\nTool calls: ${parts.map((p) => `${p.tool}[${p.status}${p.sub ? `, agent ${p.sub.status}, ${p.sub.toolCount ?? 0} calls` : ''}${p.error ? `, ${p.error.slice(0, 120)}` : ''}]`).join(' ')}\n${ctx.logs.slice(-15).join('\n')}`);
+    });
 
     const assistant = rec.messages(session.id)[1];
     expect(assistant.error).toBeUndefined();
@@ -162,9 +166,8 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     ]);
     const [word, greeting] = turn.agents;
     // The agent's own tool call is shown under it, with its tokens and what it reported.
-    expect(word.tools.length).toBeGreaterThanOrEqual(1);
-    expect(word.tools.every((t) => t.tool === 'Read' && t.status === 'completed' && /hello\.txt$/.test(t.title ?? ''))).toBe(true);
-    expect(word.toolCount).toBe(word.tools.length);
+    expect(word.tools).toMatchObject([{ tool: 'Read', status: 'completed', title: expect.stringMatching(/hello\.txt$/) }]);
+    expect(word.toolCount).toBe(1);
     expect(word.tokens).toBeGreaterThan(0);
     expect(word.prompt).toContain('read it');
     expect(word.result).toContain('the secret word is pineapple');

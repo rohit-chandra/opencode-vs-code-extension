@@ -1,12 +1,15 @@
-import type { TokenUsage, ToolStatus } from '../../shared/types';
+import type { SubAgentRun, TokenUsage } from '../../shared/types';
+import type { ToolPatch } from '../../core/localEngine';
 
 /** The part of `AssistantWriter` the CLI translators need. Kept as an interface so they can be unit-tested. */
 export interface TurnSink {
   text(delta: string): void;
   reasoning(delta: string): void;
   breakText(): void;
-  tool(callId: string, patch: { tool?: string; status?: ToolStatus; title?: string; input?: unknown; output?: string; error?: string }): void;
+  tool(callId: string, patch: ToolPatch): void;
   hasTool(callId: string): boolean;
+  /** The sub-agent a tool call started, if it started one. Optional so test sinks can leave it out. */
+  subAgent?(callId: string): SubAgentRun | undefined;
   notice(level: 'info' | 'warn' | 'error', text: string): void;
   setUsage(usage: TokenUsage): void;
   /** One model call finished: the tokens it read plus the tokens it wrote. Optional so test sinks can leave it out. */
@@ -61,6 +64,14 @@ export class ClaudeStreamTranslator {
    * resumed session reports what every turn so far has cost, not only this one.
    */
   costTotal: number | undefined;
+  /** Sub-agents launched in the background: the call that starts one returns at once, the agent reports later. */
+  private background = new Set<string>();
+  /** Claude Code's task id of each sub-agent, for the events that carry only that. */
+  private taskCalls = new Map<string, string>();
+  /** Tool calls each sub-agent has made, by the call that started it. */
+  private subToolCounts = new Map<string, number>();
+  /** Tokens of the results seen so far in this turn (see `onResult`). */
+  private turnUsage: TokenUsage | undefined;
 
   /**
    * @param costBefore What the conversation had cost before this turn (the `costTotal` of
@@ -85,6 +96,8 @@ export class ClaudeStreamTranslator {
           };
         } else if (ev.subtype === 'compact_boundary') {
           this.sink.notice('info', 'Conversation compacted');
+        } else if (typeof ev.subtype === 'string' && ev.subtype.startsWith('task_')) {
+          this.onTask(ev.subtype, ev);
         }
         return;
       case 'stream_event':
@@ -136,14 +149,23 @@ export class ClaudeStreamTranslator {
   }
 
   private onAssistant(ev: Record<string, unknown>): void {
-    const message = ev.message as { id?: string; model?: string; content?: ContentBlock[] } | undefined;
+    const message = ev.message as { id?: string; model?: string; content?: ContentBlock[]; usage?: CallUsage } | undefined;
     if (!message) return;
     const sub = !!ev.parent_tool_use_id;
     if (!sub && message.model && message.model !== '<synthetic>') this.init.model = message.model;
     const wasStreamed = !!message.id && (this.streamed.has(message.id) || message.id === this.currentMessageId);
+    const parent = typeof ev.parent_tool_use_id === 'string' ? ev.parent_tool_use_id : undefined;
+    if (parent && this.sink.subAgent?.(parent)) this.onSubAgentCall(parent, message);
     for (const block of message.content ?? []) {
       if (block.type === 'tool_use' && block.id) {
-        this.sink.tool(block.id, { tool: block.name ?? 'tool', status: 'running', input: block.input, title: toolTitle(block.name, block.input) });
+        this.sink.tool(block.id, {
+          tool: block.name ?? 'tool',
+          status: 'running',
+          input: block.input,
+          title: toolTitle(block.name, block.input),
+          parentCallId: parent,
+          sub: isAgentTool(block.name) ? { status: 'running', ...agentInput(block.input) } : undefined,
+        });
       } else if (!sub && !wasStreamed) {
         if (block.type === 'text' && block.text) {
           this.sawText = true;
@@ -163,7 +185,60 @@ export class ClaudeStreamTranslator {
     for (const block of content as ContentBlock[]) {
       if (block.type !== 'tool_result' || !block.tool_use_id || !this.sink.hasTool(block.tool_use_id)) continue;
       const text = flatten(block.content);
-      this.sink.tool(block.tool_use_id, block.is_error ? { status: 'error', error: text } : { status: 'completed', output: text });
+      const agent = this.sink.subAgent?.(block.tool_use_id);
+      // A background agent's call returns as soon as the agent is launched, with a note meant for
+      // the model. The agent is still working: its report arrives as a task notification.
+      if (agent && !block.is_error && (this.background.has(block.tool_use_id) || /^Async agent launched/.test(text))) {
+        this.background.add(block.tool_use_id);
+        continue;
+      }
+      const done = block.is_error ? ({ status: 'error', error: text } as const) : ({ status: 'completed', output: text } as const);
+      this.sink.tool(block.tool_use_id, agent ? { ...done, sub: { status: done.status } } : done);
+    }
+  }
+
+  /** One model call of a sub-agent: its context so far, and the tools it asked for. */
+  private onSubAgentCall(parent: string, message: { content?: ContentBlock[]; usage?: CallUsage }): void {
+    const calls = (message.content ?? []).filter((b) => b.type === 'tool_use').length;
+    const count = (this.subToolCounts.get(parent) ?? 0) + calls;
+    this.subToolCounts.set(parent, count);
+    const u = message.usage;
+    const tokens = u ? (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0) : 0;
+    const before = this.sink.subAgent?.(parent);
+    this.sink.tool(parent, { sub: { toolCount: Math.max(count, before?.toolCount ?? 0), ...(tokens > 0 ? { tokens } : {}) } });
+  }
+
+  /**
+   * `system` events about sub-agents (Claude Code 2.1.x): `task_started` when one is launched,
+   * `task_progress` while it works, `task_updated` and `task_notification` when it ends.
+   */
+  private onTask(subtype: string, ev: Record<string, unknown>): void {
+    const taskId = typeof ev.task_id === 'string' ? ev.task_id : undefined;
+    let callId = typeof ev.tool_use_id === 'string' ? ev.tool_use_id : undefined;
+    if (callId && taskId) this.taskCalls.set(taskId, callId);
+    callId ??= taskId ? this.taskCalls.get(taskId) : undefined;
+    // Only for calls that started an agent: background shell commands are tasks too.
+    if (!callId || !this.sink.subAgent?.(callId)) return;
+    const usage = ev.usage as { total_tokens?: number; tool_uses?: number; duration_ms?: number } | undefined;
+    const stats = { ...(usage?.total_tokens ? { tokens: usage.total_tokens } : {}), ...(usage?.tool_uses !== undefined ? { toolCount: usage.tool_uses } : {}) };
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+    if (subtype === 'task_started') {
+      if (ev.is_backgrounded) this.background.add(callId);
+      this.sink.tool(callId, { sub: { status: 'running', type: text(ev.subagent_type), description: text(ev.description), prompt: text(ev.prompt) } });
+    } else if (subtype === 'task_progress') {
+      // Here `description` is what the agent is doing right now ("Reading hello.txt").
+      this.sink.tool(callId, { sub: { activity: text(ev.description), ...stats } });
+    } else if (subtype === 'task_updated') {
+      const status = (ev.patch as { status?: string } | undefined)?.status;
+      if (status && status !== 'running' && status !== 'pending') this.sink.tool(callId, { sub: { status: status === 'completed' ? 'completed' : 'error' } });
+    } else if (subtype === 'task_notification') {
+      const ok = ev.status === 'completed';
+      const report = text(ev.summary);
+      this.sink.tool(callId, {
+        status: ok ? 'completed' : 'error',
+        ...(ok ? { output: report ?? '' } : { error: report ?? `The agent ended: ${String(ev.status ?? 'unknown')}` }),
+        sub: { status: ok ? 'completed' : 'error', result: report, ...stats },
+      });
     }
   }
 
@@ -176,14 +251,19 @@ export class ClaudeStreamTranslator {
       const total = typeof ev.total_cost_usd === 'number' && ev.total_cost_usd >= 0 ? ev.total_cost_usd : undefined;
       this.costTotal = total;
       const cumulative = total !== undefined && this.costBefore > 0 && total >= this.costBefore && coversEarlierTurns(ev.modelUsage, u);
-      this.sink.setUsage({
-        input: u.input_tokens ?? 0,
-        output: u.output_tokens ?? 0,
+      // A reply that launched background agents ends in several results: one when the model first
+      // stops, then one for each time an agent's report woke it up again. Each counts its own
+      // model calls, so the reply's tokens are all of them together; the cost is a running total.
+      const t = this.turnUsage;
+      this.turnUsage = {
+        input: (t?.input ?? 0) + (u.input_tokens ?? 0),
+        output: (t?.output ?? 0) + (u.output_tokens ?? 0),
         reasoning: 0,
-        cacheRead: u.cache_read_input_tokens ?? 0,
-        cacheWrite: u.cache_creation_input_tokens ?? 0,
-        cost: total === undefined ? 0 : cumulative ? total - this.costBefore : total,
-      });
+        cacheRead: (t?.cacheRead ?? 0) + (u.cache_read_input_tokens ?? 0),
+        cacheWrite: (t?.cacheWrite ?? 0) + (u.cache_creation_input_tokens ?? 0),
+        cost: total === undefined ? (t?.cost ?? 0) : cumulative ? total - this.costBefore : total,
+      };
+      this.sink.setUsage(this.turnUsage);
     }
     const resultText = typeof ev.result === 'string' ? ev.result : '';
     if (ev.is_error || (typeof ev.subtype === 'string' && ev.subtype !== 'success')) {
@@ -221,6 +301,17 @@ function flatten(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.map((c: { type?: string; text?: string }) => (c?.type === 'text' ? (c.text ?? '') : `[${c?.type ?? 'content'}]`)).join('\n');
   return content === undefined || content === null ? '' : JSON.stringify(content);
+}
+
+/** Claude Code's tool for starting a sub-agent: `Task`, renamed `Agent` in later versions. */
+export function isAgentTool(name: string | undefined): boolean {
+  return name === 'Task' || name === 'Agent';
+}
+
+function agentInput(input: unknown): { type?: string; description?: string; prompt?: string } {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+  return { type: text(i.subagent_type), description: text(i.description), prompt: text(i.prompt) };
 }
 
 /** One-line summary of a tool call for the tool card header. */

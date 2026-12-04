@@ -19,6 +19,10 @@ interface CodexItem {
   error?: { message?: string } | null;
   query?: string;
   items?: { text: string; completed: boolean }[];
+  // collab_tool_call (sub-agents)
+  prompt?: string | null;
+  receiver_thread_ids?: string[];
+  agents_states?: Record<string, { status?: string; message?: string | null }>;
 }
 
 /**
@@ -37,6 +41,8 @@ export class CodexStreamTranslator {
   /** The thread's token totals after this turn, as Codex reported them. */
   totals: CodexTotals | undefined;
   private done = false;
+  /** The `spawn_agent` call that started each sub-agent thread. */
+  private agentCalls = new Map<string, string>();
 
   constructor(private readonly sink: TurnSink, private readonly before?: CodexTotals) {}
 
@@ -137,11 +143,45 @@ export class CodexStreamTranslator {
           output: (item.items ?? []).map((t) => `${t.completed ? '[x]' : '[ ]'} ${t.text}`).join('\n'),
         });
         return;
+      case 'collab_tool_call':
+        this.onCollab(item, completed, failed);
+        return;
       case 'error':
         if (completed && item.message) this.sink.notice('warn', item.message);
         return;
       default:
         return;
+    }
+  }
+
+  /**
+   * Sub-agents (verified against codex-cli 0.174): `spawn_agent` starts one in a thread of its
+   * own and returns at once; the calls that follow (`wait`, `send_input`, `close_agent`, …) carry
+   * `agents_states`, the state of each agent they touch, which is how an agent's end is learned.
+   */
+  private onCollab(item: CodexItem, completed: boolean, failed: boolean): void {
+    const tool = item.tool ?? 'agent';
+    const receivers = item.receiver_thread_ids ?? [];
+    if (tool === 'spawn_agent') {
+      for (const thread of receivers) this.agentCalls.set(thread, item.id);
+      const started = completed && !failed && receivers.length > 0;
+      this.sink.tool(item.id, {
+        tool,
+        title: oneLine(item.prompt ?? undefined),
+        input: { prompt: item.prompt ?? '' },
+        status: !completed ? 'running' : failed ? 'error' : 'completed',
+        output: started ? 'Agent started.' : undefined,
+        error: completed && !started ? 'The agent could not be started.' : undefined,
+        sub: { status: completed && !started ? 'error' : 'running', prompt: item.prompt ?? undefined, sessionId: receivers[0] },
+      });
+    } else {
+      this.sink.tool(item.id, { tool, title: receivers.length ? `${receivers.length} agent${receivers.length === 1 ? '' : 's'}` : undefined, status: !completed ? 'running' : failed ? 'error' : 'completed', output: completed && !failed ? '' : undefined, error: completed && failed ? 'The call failed.' : undefined });
+    }
+    for (const [thread, state] of Object.entries(item.agents_states ?? {})) {
+      const callId = this.agentCalls.get(thread);
+      if (!callId || callId === item.id) continue;
+      const status = state.status === 'completed' || state.status === 'shutdown' ? 'completed' : state.status === 'errored' || state.status === 'not_found' ? 'error' : undefined;
+      if (status) this.sink.tool(callId, { sub: { status, result: state.message ?? undefined } });
     }
   }
 }

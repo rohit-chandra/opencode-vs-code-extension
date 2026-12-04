@@ -28,6 +28,7 @@ Works on **Windows, macOS and Linux**, including remote windows (SSH, WSL, dev c
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
+|  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
 |  | [Token usage and cost](#token-usage) |  |  |
 |  | [Oki, the companion](#oki-the-companion) |  |  |
@@ -385,6 +386,24 @@ Questions are not approvals, so they are shown in Auto mode too.
 | Claude Code | Claude's `AskUserQuestion` tool, in every permission mode |
 | Direct BYOK, Copilot | A small `ask_user` tool the extension offers to the model. `opencodeHub.chat.askQuestions` turns it off; a model that takes no tools simply goes without it |
 | Codex | No question tool in this mode: it asks in plain text and you answer in the chat |
+
+### Sub-agents
+
+A model can hand parts of a job to sub-agents that work on their own, often several at once. While a reply has any, the row under the message box shows a pill such as **● 2 agents**: how many are still running, or how many the reply used once they are all done. Click it to open the **agent map**.
+
+![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](docs/images/agent-map.png)
+
+- **Who is doing what.** The conversation is on the left with its model and the size of its context. Every sub-agent is a branch: what it is for, how long it has run and how many tokens are in its context. A green dot is running, grey is finished, red has failed.
+- **Click an agent** for its task, what it is doing right now, its tool calls and what it reported back. **Show in chat** goes to the call that started it.
+- **It is live.** Times count up while agents run, and an agent that finishes changes on the map and in the pill at once. A conversation opened again later shows the same map.
+- **In a side bar** the branches hang below the conversation instead of beside it.
+
+| Engine | What you see |
+|---|---|
+| opencode | Agents started with the `task` tool (OpenCode 1) or the `subagent` tool (OpenCode 2). Each runs in a session of its own, which is where its tool calls, tokens and report are read from |
+| Claude Code | Agents started with the `Agent` tool (`Task` in older versions), also the ones Claude Code runs in the background. Their tool calls are also listed in the reply, indented under the call that started them |
+| Codex | Agents started with `spawn_agent`: what each was asked, and how it ended once Codex waits for it. Codex reports neither their tokens nor their tool calls |
+| Direct BYOK, Copilot | These engines have no sub-agents |
 
 ### MCP servers
 

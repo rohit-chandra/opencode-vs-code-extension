@@ -28,14 +28,29 @@ import type {
   SessionActivity,
   SessionInfo,
   SlashCommand,
+  SubAgentRun,
   TokenUsage,
+  ToolPart,
   ToolStatus,
 } from '../shared/types';
+
+/** What a translator may set on a tool call. `sub` is merged into what is already known of the call's sub-agent. */
+export interface ToolPatch {
+  tool?: string;
+  status?: ToolStatus;
+  title?: string;
+  input?: unknown;
+  output?: string;
+  error?: string;
+  /** The call was made by the sub-agent that this other call started. */
+  parentCallId?: string;
+  sub?: Partial<SubAgentRun>;
+}
 
 /** Helper handed to `runTurn` for building the assistant message while streaming. */
 export class AssistantWriter {
   private current: Extract<Part, { type: 'text' | 'reasoning' }> | undefined;
-  private tools = new Map<string, Extract<Part, { type: 'tool' }>>();
+  private tools = new Map<string, ToolPart>();
   usage: TokenUsage = emptyUsage();
   private hasUsage = false;
 
@@ -67,15 +82,19 @@ export class AssistantWriter {
     this.current = undefined;
   }
 
-  tool(callId: string, patch: { tool?: string; status?: ToolStatus; title?: string; input?: unknown; output?: string; error?: string }): void {
+  tool(callId: string, patch: ToolPatch): void {
     this.current = undefined;
     let part = this.tools.get(callId);
     if (!part) {
-      part = { id: newId('prt'), type: 'tool', tool: patch.tool ?? 'tool', callId, status: patch.status ?? 'running' };
+      part = { id: newId('prt'), type: 'tool', tool: patch.tool ?? 'tool', callId, status: patch.status ?? 'running', startedAt: Date.now() };
       this.tools.set(callId, part);
       this.message.parts.push(part);
     }
-    Object.assign(part, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+    const { sub, ...rest } = patch;
+    Object.assign(part, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
+    // A fresh object every time: the copies already handed out must not change under their readers.
+    if (sub) part.sub = { status: 'running', ...part.sub, ...Object.fromEntries(Object.entries(sub).filter(([, v]) => v !== undefined)) };
+    if ((part.status === 'completed' || part.status === 'error') && !part.endedAt) part.endedAt = Date.now();
     this.emit({ type: 'part.updated', sessionId: this.message.sessionId, messageId: this.message.id, part: { ...part } });
   }
 
@@ -83,10 +102,17 @@ export class AssistantWriter {
     return this.tools.has(callId);
   }
 
+  /** The sub-agent a tool call started, if it started one. */
+  subAgent(callId: string): SubAgentRun | undefined {
+    return this.tools.get(callId)?.sub;
+  }
+
   /** Mark tools that never reported a result (aborted turn) so they do not spin forever. */
   finishOpenTools(error: string): void {
     for (const part of this.tools.values()) {
-      if (part.status === 'pending' || part.status === 'running') this.tool(part.callId, { status: 'error', error });
+      const open = part.status === 'pending' || part.status === 'running';
+      const agentOpen = part.sub?.status === 'running';
+      if (open || agentOpen) this.tool(part.callId, { ...(open ? { status: 'error' as const, error } : {}), ...(agentOpen ? { sub: { status: 'error' as const } } : {}) });
     }
   }
 

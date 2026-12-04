@@ -105,6 +105,46 @@ export const conversation = {
   sessionUsage: { engine: 'opencode', sessionId: 'ses_1', title: 'Refactor the auth middleware', updatedAt: now, usage: usage(8240, 612, { cacheRead: 15200, reasoning: 240, cost: 0.0412 }), messages: 1, byModel: [{ engine: 'opencode', providerId: 'anthropic', modelId: 'claude-sonnet-5-5', usage: usage(8240, 612, { cacheRead: 15200, reasoning: 240, cost: 0.0412 }), messages: 1 }] },
 };
 
+/**
+ * A reply that started three sub-agents: one has reported, two are still at work. The first
+ * keeps its tool calls on its own part (opencode), the second in the reply (Claude Code).
+ * The times are relative to `now`, so the state is made when a test needs it.
+ */
+export const agentsState = (now = Date.now()) => ({
+  ...base,
+  engine: 'claude-code',
+  capabilities: { ...base.capabilities, agents: false, share: false, providerAuth: false, remoteSessions: false },
+  agents: [],
+  agent: undefined,
+  sessionId: 'ses_1',
+  activity: 'busy',
+  model: { providerId: 'claude-code', modelId: 'claude-opus-5-5' },
+  providers: [{ id: 'claude-code', name: 'Claude Code', connected: true, models: [{ providerId: 'claude-code', modelId: 'claude-opus-5-5', name: 'Opus 5.5', contextWindow: 1000000 }] }],
+  messages: [
+    { id: 'a1', sessionId: 'ses_1', role: 'user', createdAt: now - 400_000, parts: [{ id: 'a1p', type: 'text', text: 'Read the harness engineering course and write a beginner-friendly primer I can share with my peers.' }] },
+    { id: 'a0', sessionId: 'ses_1', role: 'assistant', createdAt: now - 399_000, completedAt: now - 398_000, model: { providerId: 'claude-code', modelId: 'claude-opus-5-5' }, usage: usage(900, 400, { cacheRead: 97_300 }), contextTokens: 98_600, calls: 1, parts: [{ id: 'a0p', type: 'text', text: 'I will split the reading across three agents and write the pages once their notes are in.' }] },
+    {
+      id: 'a2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 397_000, model: { providerId: 'claude-code', modelId: 'claude-opus-5-5' },
+      parts: [
+        {
+          id: 'ag1', type: 'tool', tool: 'Agent', callId: 'call_ag1', status: 'completed', title: 'Read WalkingLabs lectures 1-7', input: { description: 'Read WalkingLabs lectures 1-7' }, output: 'Notes on lectures 1 to 7.', startedAt: now - 396_000, endedAt: now - 185_000,
+          sub: { status: 'completed', type: 'general-purpose', description: 'Read WalkingLabs lectures 1-7', prompt: 'Read lectures 1 to 7 of the course and take notes on every concept, with one example each.', tokens: 90_800, toolCount: 41, tools: [{ tool: 'WebFetch', title: 'https://walkinglabs.github.io/learn-harness-engineering/en/lecture-6', status: 'completed' }, { tool: 'WebFetch', title: 'https://walkinglabs.github.io/learn-harness-engineering/en/lecture-7', status: 'completed' }, { tool: 'Write', title: 'notes/lectures-1-7.md', status: 'completed' }], result: 'Notes on lectures 1 to 7 are in notes/lectures-1-7.md: 23 concepts, each with one example.' },
+        },
+        {
+          id: 'ag2', type: 'tool', tool: 'Agent', callId: 'call_ag2', status: 'running', title: 'Read WalkingLabs lectures 8-14 and extras', input: { description: 'Read WalkingLabs lectures 8-14 and extras' }, startedAt: now - 224_000,
+          sub: { status: 'running', type: 'general-purpose', description: 'Read WalkingLabs lectures 8-14 and extras', prompt: 'Read lectures 8 to 14 and the extra material, and take notes on every concept.', tokens: 119_600, toolCount: 2, activity: 'Fetching lecture 12', model: 'claude-sonnet-5-5' },
+        },
+        { id: 'ag2t1', type: 'tool', tool: 'WebFetch', callId: 'call_x1', parentCallId: 'call_ag2', status: 'completed', title: 'https://walkinglabs.github.io/learn-harness-engineering/en/lecture-11' },
+        { id: 'ag2t2', type: 'tool', tool: 'WebFetch', callId: 'call_x2', parentCallId: 'call_ag2', status: 'running', title: 'https://walkinglabs.github.io/learn-harness-engineering/en/lecture-12' },
+        {
+          id: 'ag3', type: 'tool', tool: 'Agent', callId: 'call_ag3', status: 'running', title: 'Research external harness engineering sources', input: { description: 'Research external harness engineering sources' }, startedAt: now - 224_000,
+          sub: { status: 'running', type: 'Explore', description: 'Research external harness engineering sources', prompt: 'Find what OpenAI, Anthropic and Google have published on harness engineering.', tokens: 92_500 },
+        },
+      ],
+    },
+  ],
+});
+
 const day = (offset) => {
   const d = new Date(now - offset * 86400_000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -8,7 +8,8 @@ import type { OpencodeConnection } from './client';
 import { mergeProviderLists } from './mapping';
 import type { OcApiModel, OcTokens } from './mapping';
 import { connectionsKey, formAnswer, isAbort, mapV2Form, mapV2Integration, mapV2Mcp, mapV2Messages, mapV2Permission, mapV2Session, mapV2Tool, mapV2Usage, reasoningPartId, textPartId, v2ModelRef } from './mappingV2';
-import type { V2Error, V2File, V2Form, V2Integration, V2Message, V2ModelRef, V2Permission, V2Session, V2ToolContent, V2ToolState } from './mappingV2';
+import type { V2Error, V2File, V2Form, V2Integration, V2Message, V2ModelRef, V2Permission, V2Session, V2ToolContent, V2ToolState, V2ToolTime } from './mappingV2';
+import { SubAgentTracker, callTitle, hydrateAgents } from './subagents';
 
 interface V2Event {
   id?: string;
@@ -49,7 +50,9 @@ export class OpencodeV2 {
   private sessions = new Map<string, SessionInfo>();
   private selections = new Map<string, Selection>();
   private steps = new Map<string, StepInfo>();
-  private tools = new Map<string, { id: string; name: string; state: V2ToolState }>();
+  private tools = new Map<string, { id: string; name: string; state: V2ToolState; time: V2ToolTime }>();
+  /** Follows the child sessions sub-agents run in. */
+  private subagents: SubAgentTracker;
   private startedParts = new Set<string>();
   private forms = new Map<string, V2Form>();
   private compactions = new Map<string, string>();
@@ -64,6 +67,7 @@ export class OpencodeV2 {
     // OpenCode 1 takes `directory` on every call; here it would filter lists by an unnormalized path.
     this.client = new OpencodeClient({ ...conn, directory: undefined });
     this.requested = conn.directory;
+    this.subagents = new SubAgentTracker(emit);
   }
   private readonly requested: string | undefined;
 
@@ -119,9 +123,11 @@ export class OpencodeV2 {
     const sessionId = d.sessionID as string | undefined;
     const mid = d.assistantMessageID as string | undefined;
     const now = event.created ?? Date.now();
+    if (this.subagents.isChild(sessionId)) this.followAgent(event.type, sessionId!, d, now);
     switch (event.type) {
       case 'session.created': {
         if (!sessionId) break;
+        if (d.parentID) this.subagents.child(sessionId);
         const info = mapV2Session({ id: sessionId, parentID: d.parentID as string | undefined, title: d.title as string | undefined, time: { created: now, updated: now } });
         this.sessions.set(sessionId, info);
         this.selections.set(sessionId, { model: d.model as V2ModelRef | undefined, agent: d.agent as string | undefined });
@@ -199,16 +205,22 @@ export class OpencodeV2 {
         break;
       }
       case 'session.tool.input.started':
-        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { name: d.name as string, state: { status: 'streaming' } });
+        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { name: d.name as string, state: { status: 'streaming' } }, now);
         break;
       case 'session.tool.called':
-        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'running', input: d.input } });
+        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'running', input: d.input } }, now);
+        break;
+      case 'session.tool.progress':
+        // What a running tool reports about itself; the `subagent` tool says which session its agent runs in.
+        if (sessionId && mid && d.id && d.metadata && this.tools.get(`${mid}:${d.id as string}`)?.state.status === 'running') {
+          this.tool(sessionId, mid, d.id as string, { state: { status: 'running', metadata: d.metadata as Record<string, unknown> } }, now);
+        }
         break;
       case 'session.tool.success':
-        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'completed', content: d.content as V2ToolContent[] | undefined } });
+        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'completed', content: d.content as V2ToolContent[] | undefined } }, now);
         break;
       case 'session.tool.failed':
-        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'error', error: d.error as V2Error | undefined, content: d.content as V2ToolContent[] | undefined } });
+        if (sessionId && mid && d.id) this.tool(sessionId, mid, d.id as string, { state: { status: 'error', error: d.error as V2Error | undefined, content: d.content as V2ToolContent[] | undefined } }, now);
         break;
       case 'session.step.ended':
       case 'session.step.failed': {
@@ -297,12 +309,48 @@ export class OpencodeV2 {
     return id;
   }
 
-  private tool(sessionId: string, messageId: string, callId: string, patch: { name?: string; state: V2ToolState }): void {
+  private tool(sessionId: string, messageId: string, callId: string, patch: { name?: string; state: V2ToolState }, at: number): void {
     const key = `${messageId}:${callId}`;
     const before = this.tools.get(key);
-    const next = { id: callId, name: patch.name ?? before?.name ?? 'tool', state: { ...patch.state, input: patch.state.input ?? before?.state.input } };
+    const st = patch.state.status;
+    const time: V2ToolTime = { ...before?.time, created: before?.time.created ?? at };
+    if (st === 'running') time.ran ??= at;
+    if (st === 'completed' || st === 'error') time.completed = at;
+    const next = { id: callId, name: patch.name ?? before?.name ?? 'tool', time, state: { ...patch.state, input: patch.state.input ?? before?.state.input, metadata: patch.state.metadata ?? before?.state.metadata } };
     this.tools.set(key, next);
-    this.emit({ type: 'part.updated', sessionId, messageId, part: mapV2Tool(messageId, next) });
+    const part = mapV2Tool(messageId, next);
+    // A call made by a sub-agent is also shown on the call that started the agent.
+    if (this.subagents.isChild(sessionId) && st !== 'streaming') this.subagents.tool(sessionId, { callId: part.id, tool: part.tool, title: callTitle(part.input), status: part.status });
+    this.emit({ type: 'part.updated', sessionId, messageId, part: this.subagents.parent(sessionId, messageId, part) });
+  }
+
+  /**
+   * An event of a child session, where a sub-agent works. The `subagent` call that started
+   * it has long returned, so the session itself says when the agent is busy and when it is done.
+   */
+  private followAgent(type: string, sessionId: string, d: Record<string, unknown>, at: number): void {
+    switch (type) {
+      case 'session.execution.started':
+        this.subagents.status(sessionId, 'running', at);
+        break;
+      case 'session.execution.succeeded':
+        this.subagents.status(sessionId, 'completed', at);
+        break;
+      case 'session.execution.failed':
+      case 'session.execution.interrupted':
+        this.subagents.status(sessionId, 'error', at);
+        break;
+      case 'session.text.ended':
+        if (typeof d.text === 'string') this.subagents.text(sessionId, d.text);
+        break;
+      case 'session.step.ended': {
+        const usage = mapV2Usage(d.tokens as OcTokens | undefined, d.cost as number | undefined);
+        if (usage) this.subagents.tokens(sessionId, usage.input + usage.output + usage.reasoning + usage.cacheRead + usage.cacheWrite);
+        break;
+      }
+      default:
+        break;
+    }
   }
 
   private forgetStep(messageId: string): void {
@@ -384,7 +432,15 @@ export class OpencodeV2 {
     const [session, raw] = await Promise.all([this.client.get<{ data: V2Session }>(`api/session/${sessionId}`).catch(() => undefined), this.rawMessages(sessionId)]);
     if (session?.data) this.remember(session.data);
     void this.replayPending(sessionId);
-    return mapV2Messages(sessionId, raw, session?.data?.revert?.messageID);
+    const messages = mapV2Messages(sessionId, raw, session?.data?.revert?.messageID);
+    // What the sub-agents of this conversation did, and whether they are done, is in their own sessions.
+    await hydrateAgents(messages, async (child) => {
+      const history = await this.rawMessages(child);
+      const end = history[history.length - 1];
+      return { messages: mapV2Messages(child, history), status: end?.type !== 'idle' ? 'running' : end.outcome === 'succeeded' ? 'completed' : 'error' };
+    });
+    this.subagents.adopt(sessionId, messages);
+    return messages;
   }
 
   /** Requests raised before we connected, or while another session was open. */

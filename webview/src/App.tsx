@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
+import { AgentMapPanel } from './components/AgentMap';
 import { Avatar } from './components/Avatar';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
@@ -9,7 +10,7 @@ import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
 import { Scheduled } from './components/Scheduled';
 import { money, tokensAll, usageDetail } from './format';
-import { deriveMood, moodDeadline, useFileDrag, useStore, useTick } from './hooks';
+import { deriveMood, moodDeadline, useAgents, useFileDrag, useStore, useTick } from './hooks';
 import { IconChart, IconChevron, IconClose, IconEye, IconHistory, IconKey, IconPlug, IconPlus, IconRefresh, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import { setPreviews } from './markdown';
@@ -134,6 +135,7 @@ export function App() {
   const mcpBad = s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
   const sessionTokens = s.sessionUsage ? tokensAll(s.sessionUsage.usage) : 0;
   const drag = useFileDrag(s.sessionId);
+  const agents = useAgents(s);
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
 
   const onDrop = (e: DragEvent) => {
@@ -290,6 +292,7 @@ export function App() {
         {panel === 'mcp' && <McpPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'usage' && <UsagePanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'feedback' && <FeedbackPanel key={s.panel.nonce} s={s} onClose={() => setPanel('none')} />}
+        {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
 
         {toast && (
           <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>
@@ -304,7 +307,7 @@ export function App() {
 
       <Requests permissions={s.permissions} questions={s.questions} />
       <Scheduled s={s} />
-      <Composer s={s} onOpenPanel={(p) => setPanel(p)} />
+      <Composer s={s} agents={agents} onOpenPanel={(p) => setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p))} />
     </div>
   );
 }

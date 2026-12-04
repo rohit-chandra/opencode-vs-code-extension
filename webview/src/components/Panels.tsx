@@ -9,9 +9,9 @@ import { compact, contextAfter, dayLabel, money, relativeTime, tokensAll, tokens
 import { IconCheck, IconClock, IconClose, IconLink, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
 import { send } from '../store';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback';
+export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'agents';
 
-function Sheet({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
+export function Sheet({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

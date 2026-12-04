@@ -2211,3 +2211,298 @@ body.vscode-light .when-custom input {
 .scheduled-list:has(.when-menu) {
   overflow: visible;
 }
+
+/* --------------------------------------------------------------- sub-agents */
+/* The pill in the control row: how many sub-agents the reply has, running ones first. */
+.pill.agents-pill {
+  margin-left: auto;
+  flex: none;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.pill.agents-pill.running {
+  color: var(--vscode-foreground);
+}
+/* The pills after it follow it instead of pushing off to the right themselves. */
+.pill.agents-pill ~ .pill.session-tokens,
+.pill.agents-pill ~ .context-meter {
+  margin-left: 0;
+}
+.agent-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oh-muted);
+  opacity: 0.7;
+}
+.agent-dot.running {
+  background: var(--oh-ok);
+  opacity: 1;
+  animation: agent-pulse 1.6s ease-in-out infinite;
+}
+.agent-dot.error {
+  background: var(--oh-bad);
+  opacity: 1;
+}
+.agent-dot.stopped {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--oh-warn);
+  opacity: 1;
+}
+@keyframes agent-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* The map: the conversation on the left, one branch per sub-agent on the right. */
+.agent-summary {
+  margin-bottom: 12px;
+}
+.agent-map {
+  --agent-line: color-mix(in srgb, var(--oh-muted) 55%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 14px;
+}
+.agent-node {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--oh-surface);
+  text-align: left;
+}
+.agent-node .agent-dot {
+  margin-top: 5px;
+}
+button.agent-node:hover {
+  border-color: var(--oh-muted);
+}
+button.agent-node.selected {
+  border-color: var(--oh-accent);
+  box-shadow: inset 0 0 0 1px var(--oh-accent);
+}
+.agent-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.agent-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-meta {
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-root {
+  position: relative;
+  flex: 0 1 42%;
+}
+.agent-branches {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-branches > li {
+  position: relative;
+  padding: 4px 0;
+}
+/* Connectors are drawn by the rows themselves, so they need no measuring: a stub from the
+   conversation, a trunk segment beside every branch, a stub into every branch. */
+.agent-root::after,
+.agent-branches > li::before,
+.agent-branches > li::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.agent-root::after {
+  left: 100%;
+  top: 50%;
+  width: 14px;
+  border-top: 1px solid var(--agent-line);
+}
+.agent-branches > li::before {
+  left: -14px;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--agent-line);
+}
+.agent-branches > li:first-child::before {
+  top: 50%;
+}
+.agent-branches > li:last-child::before {
+  bottom: 50%;
+}
+.agent-branches > li::after {
+  left: -14px;
+  top: 50%;
+  width: 14px;
+  border-top: 1px solid var(--agent-line);
+}
+/* A side bar is too narrow for two columns: the branches hang below the conversation. */
+@media (max-width: 520px) {
+  .agent-map {
+    display: block;
+  }
+  .agent-root::after {
+    left: 14px;
+    top: 100%;
+    width: 0;
+    height: 6px;
+    border-top: 0;
+    border-left: 1px solid var(--agent-line);
+  }
+  .agent-branches {
+    margin: 6px 0 0 28px;
+  }
+  .agent-branches > li:first-child::before {
+    top: 0;
+  }
+}
+
+/* What one agent was asked, did and reported. */
+.agent-hint {
+  margin-top: 4px;
+}
+.agent-detail {
+  padding-top: 12px;
+  border-top: 1px solid var(--oh-border);
+}
+.agent-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.agent-detail-head > .agent-dot {
+  margin-top: 5px;
+}
+.agent-detail-head h3 {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 1em;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-type {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
+.agent-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.agent-state.running {
+  color: var(--oh-ok);
+}
+.agent-state.error {
+  color: var(--oh-bad);
+}
+.agent-state.stopped {
+  color: var(--oh-warn);
+}
+.agent-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 8px 0 2px;
+}
+.agent-facts > div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.agent-facts dt {
+  color: var(--oh-muted);
+}
+.agent-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.agent-now,
+.agent-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  color: var(--oh-muted);
+}
+.agent-detail .fold-label {
+  margin: 12px 0 4px;
+  padding: 0;
+}
+.agent-long {
+  max-height: 220px;
+  border-radius: 4px;
+  background: var(--oh-code-bg);
+}
+.agent-tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-tools > li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.agent-tools .tool-title {
+  flex: 1;
+  min-width: 0;
+}
+.agent-actions {
+  margin-top: 12px;
+}
+/* A call made by a sub-agent sits under the call that started the agent. */
+.fold.tool.by-agent {
+  margin-left: 18px;
+}
+/* A side bar whose control row is already full: the dot and the number say it, and the model name keeps its room. */
+@media (max-width: 460px) {
+  .controls:has(.session-tokens) .agents-word {
+    display: none;
+  }
+  .agent-detail-head {
+    flex-wrap: wrap;
+  }
+  .agent-detail-head h3 {
+    flex: 1 1 calc(100% - 20px);
+    white-space: normal;
+  }
+  .agent-detail-head .agent-type {
+    margin-left: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .agents-word {
+    display: none;
+  }
+}

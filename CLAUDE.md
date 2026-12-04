@@ -13,7 +13,7 @@ npm run typecheck     # extension host and webview
 npm test              # unit tests (vitest), fast, no editor needed
 npm run build         # bundles into dist/
 npm run test:e2e      # real opencode / claude / codex CLIs against a local mock model server; suites skip when a CLI is missing
-npm run test:ui       # the real webview bundle in headless Chrome; needs `npm run build` first and a Chrome install
+npm run test:ui       # the real webview bundle in headless Chrome; needs `npm run build` first and a Chrome install (UI_ONLY=agents runs the tests whose name contains that)
 npm run test:integration   # inside a real VS Code (Linux: xvfb-run -a ...)
 ```
 
@@ -40,6 +40,7 @@ Run lint, typecheck and unit tests before every commit. Run `test:e2e` after tou
 - A new field in `ViewState` needs a default in three places: the controller's constructor, `webview/src/store.ts` and `test/ui/fixtures.mjs`. A new `ControllerHost` method needs an implementation in `src/extension.ts` and in `test/helpers/fakeHost.ts`.
 - opencode has two server APIs and both are supported: OpenCode 1 (`src/engines/opencode/engine.ts`, `mapping.ts`) and OpenCode 2 (`v2.ts`, `mappingV2.ts`, everything under `/api/`). `server.ts` detects which one runs. A change to what the opencode engine does needs both, and both e2e suites (`opencode.test.ts`, `opencodeV2.test.ts`; set `OPENCODE2_BIN` to an `@opencode/cli` install, see the README).
 - Every engine maps its backend onto `src/shared/types.ts`. The UI and the usage ledger never look at engine-specific data.
+- A sub-agent lives on the tool call that started it (`ToolPart.sub`), filled in by the engine; the agent map reads it with `agentTurn` (`src/shared/subagents.ts`). Its `status` is the agent's, not the call's: a background agent runs on after its call has returned. See *Sub-agents* in `docs/ARCHITECTURE.md`.
 - Secrets go through `SecretStore` (VS Code Secret Storage). Nothing sensitive goes into settings, logs or diagnostics.
 - Privacy is a feature: no telemetry, and no network request other than to the engine and model the user chose. Do not add either. Feedback opens a pre-filled GitHub issue in the user's browser and sends nothing by itself.
 - It must work on Windows, macOS and Linux. Spawn CLIs through `spawnCli` and find them with `findExecutable` (`src/core/process.ts`); build paths with `node:path`; never assume a POSIX shell.

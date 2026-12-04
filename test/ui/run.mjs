@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { base, conversation, usageSummary } from './fixtures.mjs';
+import { agentsState, base, conversation, usageSummary } from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -69,7 +69,11 @@ async function open(theme = 'dark', width = 400, height = 760) {
   return { page, host, posted, clearPosted, shot, text, consoleErrors };
 }
 
+/** `UI_ONLY=agents npm run test:ui` runs only the tests whose name contains that text. */
+const only = process.env.UI_ONLY?.toLowerCase();
+
 async function test(name, fn) {
+  if (only && !name.toLowerCase().includes(only)) return;
   const started = Date.now();
   try {
     await fn();
@@ -1647,6 +1651,172 @@ await test('tokens: model calls, context after a reply, and why a first request 
   await t.page.waitForFunction(() => !document.querySelector('.sheet .first-request'));
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
+});
+
+await test('sub-agents: a pill while they work, and a map of who is doing what', async () => {
+  const t = await open('dark', 400, 900);
+  const withAgents = agentsState();
+  await t.host({ type: 'state', state: withAgents });
+  // The pill counts the agents still running.
+  await t.page.waitForSelector('.agents-pill');
+  assert.equal(await t.text('.agents-pill'), '2 agents');
+  assert.match(await t.page.$eval('.agents-pill', (el) => el.title), /^2 of 3 sub-agents running\. Click to see what each one is doing\.$/);
+  assert.ok(await t.page.$('.agents-pill.running .agent-dot.running'));
+  await t.shot('29-agents-pill-dark');
+
+  // The map: the conversation, and a branch for every agent with its time and context size.
+  await t.page.click('.agents-pill');
+  await t.page.waitForSelector('.sheet .agent-map');
+  assert.equal(await t.text('.sheet-head h2'), 'Agent map');
+  assert.equal(await t.text('.agent-summary'), '3 agents · 2 running, 1 finished · click an agent for details');
+  assert.equal(await t.text('.agent-root .agent-name'), 'Refactor the auth middleware');
+  assert.equal(await t.text('.agent-root .agent-meta'), 'claude-opus-5-5 · 99k tokens in context');
+  assert.ok(await t.page.$('.agent-root .agent-dot.running'));
+  const nodes = () => t.page.$$eval('.agent-branches .agent-node', (els) => els.map((e) => [e.querySelector('.agent-name').textContent, e.querySelector('.agent-meta').textContent, e.querySelector('.agent-dot').className.replace('agent-dot ', '')]));
+  const first = await nodes();
+  assert.deepEqual(first[0], ['Read WalkingLabs lectures 1-7', '3m 31s · 91k tokens', 'completed']);
+  assert.equal(first[1][0], 'Read WalkingLabs lectures 8-14 and extras');
+  assert.match(first[1][1], /^3m 4\ds · 120k tokens$/);
+  assert.equal(first[1][2], 'running');
+  assert.match(first[2][1], /^3m 4\ds · 93k tokens$/);
+  assert.equal(await t.text('.agent-hint'), 'Click an agent to see its task, its tool calls and what it reported.');
+  // Every branch is joined to the conversation: the connectors are drawn.
+  const lines = await t.page.$$eval('.agent-branches > li', (els) => els.map((li) => [getComputedStyle(li, '::before').borderLeftWidth, getComputedStyle(li, '::after').borderTopWidth]));
+  assert.deepEqual(lines, [['1px', '1px'], ['1px', '1px'], ['1px', '1px']]);
+  await sleep(250); // the sheet's entrance has finished
+  await t.shot('30-agent-map-dark');
+  // A running agent's time counts up; a finished one's stays.
+  await sleep(1200);
+  const later = await nodes();
+  assert.notEqual(later[1][1], first[1][1]);
+  assert.equal(later[0][1], first[0][1]);
+
+  // Details of a running agent: its task, what it is doing now, its tool calls (kept in the reply).
+  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.waitForSelector('.agent-detail');
+  assert.equal(await t.page.$eval('.agent-branches li:nth-child(2) .agent-node', (el) => el.getAttribute('aria-pressed')), 'true');
+  assert.equal(await t.text('.agent-detail h3'), 'Read WalkingLabs lectures 8-14 and extras');
+  assert.equal(await t.text('.agent-type'), 'general-purpose');
+  assert.equal(await t.text('.agent-state'), 'Running');
+  const facts = () => t.page.$$eval('.agent-facts > div', (els) => els.map((e) => `${e.querySelector('dt').textContent}=${e.querySelector('dd').textContent}`));
+  assert.deepEqual((await facts()).slice(1), ['Context=119,600 tokens', 'Tool calls=2', 'Model=claude-sonnet-5-5']);
+  assert.match((await facts())[0], /^Running for=3m 4\ds$/);
+  assert.equal((await t.text('.agent-now')).trim(), 'Fetching lecture 12');
+  assert.match(await t.text('.agent-detail'), /Task.*Read lectures 8 to 14 and the extra material/s);
+  assert.deepEqual(await t.page.$$eval('.agent-tools li', (els) => els.map((e) => [e.querySelector('.tool-name').textContent, e.querySelector('.tool-state').className.replace('tool-state ', '')])), [['WebFetch', 'completed'], ['WebFetch', 'running']]);
+  assert.doesNotMatch(await t.text('.agent-detail'), /Report/);
+  await t.shot('31-agent-details-running-dark');
+
+  // Details of a finished one: its report, and its latest tool calls out of all it made (kept on its own part).
+  await t.page.click('.agent-branches li:nth-child(1) .agent-node');
+  await t.page.waitForFunction(() => document.querySelector('.agent-state')?.textContent === 'Done');
+  assert.deepEqual(await facts(), ['Ran for=3m 31s', 'Context=90,800 tokens', 'Tool calls=41']);
+  assert.match(await t.text('.agent-detail'), /Tool calls \(latest 3 of 41\)/);
+  assert.match(await t.text('.agent-detail'), /Report.*Notes on lectures 1 to 7 are in notes\/lectures-1-7\.md/s);
+  assert.equal(await t.page.$('.agent-now'), null);
+
+  // It is live: an agent finishing shows on the map and in the pill at once.
+  const ag3 = withAgents.messages[2].parts.find((p) => p.id === 'ag3');
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...ag3, status: 'completed', endedAt: ag3.startedAt + 240_000, output: 'Twelve sources.', sub: { ...ag3.sub, status: 'completed', result: 'Twelve sources, summarised.' } } } });
+  await t.page.waitForFunction(() => document.querySelector('.agent-summary')?.textContent === '3 agents · 1 running, 2 finished · click an agent for details');
+  assert.deepEqual((await nodes())[2].slice(1), ['4m 00s · 93k tokens', 'completed']);
+  assert.equal(await t.text('.agents-pill'), '1 agent');
+  // One that fails says so.
+  const ag2 = withAgents.messages[2].parts.find((p) => p.id === 'ag2');
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...ag2, status: 'error', endedAt: ag2.startedAt + 250_000, error: 'The agent ran out of turns.', sub: { ...ag2.sub, status: 'error' } } } });
+  await t.page.waitForFunction(() => document.querySelector('.agent-branches li:nth-child(2) .agent-dot.error'));
+  assert.equal((await nodes())[1][1], 'Failed · 4m 10s · 120k tokens');
+  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.waitForFunction(() => document.querySelector('.agent-state')?.textContent === 'Failed');
+  assert.match(await t.text('.agent-detail'), /Error.*The agent ran out of turns\./s);
+  // With the reply finished, the pill stays so the map can be opened again; nothing counts as running.
+  await t.host({ type: 'patch', patch: { activity: 'idle' } });
+  await t.page.waitForFunction(() => document.querySelector('.agents-pill')?.textContent === '3 agents');
+  assert.equal(await t.page.$('.agents-pill.running'), null);
+  assert.match(await t.page.$eval('.agents-pill', (el) => el.title), /^3 sub-agents worked on this reply\./);
+  assert.equal(await t.text('.agent-summary'), '3 agents · click an agent for details');
+  assert.ok(await t.page.$('.agent-root .agent-dot.completed'));
+
+  // "Show in chat" closes the map and goes to the call that started the agent.
+  await t.page.click('.agent-actions .btn');
+  await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+  await t.page.waitForFunction(() => document.activeElement?.closest('[data-part]')?.dataset.part === 'ag2');
+  // The pill opens the map and closes it again; so does Escape.
+  await t.page.click('.agents-pill');
+  await t.page.waitForSelector('.sheet .agent-map');
+  await t.page.click('.agents-pill');
+  await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+  await t.page.click('.agents-pill');
+  await t.page.waitForSelector('.sheet .agent-map');
+  // The sheet starts listening for keys once it has been drawn.
+  await t.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+
+  // An agent still marked running when its session is idle was left behind: it is shown as stopped.
+  await t.host({ type: 'state', state: { ...withAgents, activity: 'idle' } });
+  await t.page.waitForFunction(() => document.querySelector('.agents-pill')?.textContent === '3 agents');
+  await t.page.click('.agents-pill');
+  await t.page.waitForSelector('.agent-branches .agent-dot.stopped');
+  assert.match((await nodes())[1][1], /^Stopped · 120k tokens$/);
+  await t.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await t.page.waitForSelector('.agent-note');
+  assert.equal(await t.text('.agent-note'), 'The reply ended while this agent was still running.');
+  // The next message starts a new turn: the map has nothing to show and goes away with the pill.
+  await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'a9', sessionId: 'ses_1', role: 'user', createdAt: Date.now(), parts: [{ id: 'a9p', type: 'text', text: 'Thanks. Now publish it.' }] } } });
+  await t.page.waitForFunction(() => !document.querySelector('.sheet') && !document.querySelector('.agents-pill'));
+  // A reply without sub-agents never shows the pill.
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.msg.assistant');
+  assert.equal(await t.page.$('.agents-pill'), null);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+
+  // An editor tab has room for the two columns of the picture; a side bar stacks them.
+  const wide = await open('dark', 900, 700);
+  await wide.host({ type: 'state', state: agentsState() });
+  await wide.page.waitForSelector('.agents-pill');
+  await wide.page.click('.agents-pill');
+  await wide.page.waitForSelector('.sheet .agent-map');
+  const side = await wide.page.evaluate(() => {
+    const root = document.querySelector('.agent-root').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.agent-branches .agent-node')].map((e) => e.getBoundingClientRect());
+    return { beside: rows.every((r) => r.left > root.right), centred: Math.abs((rows[0].top + rows.at(-1).bottom) / 2 - (root.top + root.bottom) / 2) < 2 };
+  });
+  assert.deepEqual(side, { beside: true, centred: true });
+  await wide.page.click('.agent-branches li:nth-child(1) .agent-node');
+  await wide.page.waitForSelector('.agent-detail');
+  await sleep(250);
+  await wide.shot('32-agent-map-wide-dark');
+  assert.deepEqual(wide.consoleErrors, []);
+  await wide.page.close();
+
+  const narrow = await open('light', 300, 700);
+  await narrow.host({ type: 'state', state: agentsState() });
+  await narrow.page.waitForSelector('.agents-pill');
+  // In a narrow side bar the pill is the dot and the number; nothing in the row is cut off or pushed out.
+  assert.equal(await narrow.page.$eval('.agents-word', (el) => getComputedStyle(el).display), 'none');
+  assert.equal(await narrow.page.$eval('.fold.tool.by-agent', (el) => getComputedStyle(el).marginLeft), '18px');
+  const row = await narrow.page.evaluate(() => {
+    const controls = document.querySelector('.controls').getBoundingClientRect();
+    return [...document.querySelectorAll('.controls > *')].every((el) => el.getBoundingClientRect().right <= controls.right + 0.5);
+  });
+  assert.ok(row, 'the control row fits');
+  await narrow.page.click('.agents-pill');
+  await narrow.page.waitForSelector('.sheet .agent-map');
+  const stacked = await narrow.page.evaluate(() => {
+    const root = document.querySelector('.agent-root').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.agent-branches .agent-node')].map((e) => e.getBoundingClientRect());
+    return rows.every((r) => r.top >= root.bottom && r.right <= document.documentElement.clientWidth);
+  });
+  assert.ok(stacked, 'branches hang below the conversation and stay inside the view');
+  await narrow.page.click('.agent-branches li:nth-child(2) .agent-node');
+  await narrow.page.waitForSelector('.agent-detail');
+  assert.equal(await narrow.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  await sleep(250);
+  await narrow.shot('33-agent-map-narrow-light');
+  assert.deepEqual(narrow.consoleErrors, []);
+  await narrow.page.close();
 });
 
 await browser.close();

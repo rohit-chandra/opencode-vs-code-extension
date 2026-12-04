@@ -1,5 +1,5 @@
 import { totalTokens } from '../../shared/types';
-import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, TokenUsage } from '../../shared/types';
+import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
 import { mapUsage } from './mapping';
 import type { OcTokens } from './mapping';
 
@@ -41,7 +41,12 @@ export interface V2ToolState {
   error?: V2Error;
   metadata?: Record<string, unknown>;
 }
-export type V2Content = { type: 'text'; text: string } | { type: 'reasoning'; text: string } | { type: 'tool'; id: string; name: string; state: V2ToolState };
+export interface V2ToolTime {
+  created?: number;
+  ran?: number;
+  completed?: number;
+}
+export type V2Content = { type: 'text'; text: string } | { type: 'reasoning'; text: string } | { type: 'tool'; id: string; name: string; state: V2ToolState; time?: V2ToolTime };
 export interface V2File {
   mime?: string;
   name?: string;
@@ -103,10 +108,10 @@ export function toolOutput(content: V2ToolContent[] | undefined): string | undef
   return clip(content.map((c) => (c.type === 'text' ? (c.text ?? '') : `[file: ${c.name || c.uri || 'attachment'}]`)).join('\n'));
 }
 
-export function mapV2Tool(messageId: string, tool: { id: string; name: string; state: V2ToolState }): Extract<Part, { type: 'tool' }> {
+export function mapV2Tool(messageId: string, tool: { id: string; name: string; state: V2ToolState; time?: V2ToolTime }): ToolPart {
   const st = tool.state;
   const status = st.status === 'completed' ? 'completed' : st.status === 'error' ? 'error' : st.status === 'running' ? 'running' : 'pending';
-  return {
+  const part: ToolPart = {
     id: toolPartId(messageId, tool.id),
     type: 'tool',
     tool: tool.name,
@@ -116,6 +121,33 @@ export function mapV2Tool(messageId: string, tool: { id: string; name: string; s
     input: st.status === 'streaming' ? undefined : st.input,
     output: toolOutput(st.content),
     error: st.status === 'error' ? (st.error?.message ?? 'Tool failed') : undefined,
+    startedAt: tool.time?.ran ?? tool.time?.created,
+    endedAt: tool.time?.completed,
+  };
+  if (tool.name === 'subagent' && st.status !== 'streaming') {
+    part.sub = subagentRun(st, status);
+    // The call answers at once with a note for the model ("working in the background, do not poll").
+    if (part.sub.sessionId && part.output && /^The subagent is working in the background/.test(part.output)) part.output = undefined;
+  }
+  return part;
+}
+
+/**
+ * The sub-agent a `subagent` call starts. It runs in a child session (`metadata.sessionID`),
+ * in the background: the call returns as soon as the agent is launched, so once there is a
+ * child session only that session says when the agent is done (`SubAgentTracker`).
+ */
+function subagentRun(st: V2ToolState, status: ToolStatus): SubAgentRun {
+  const i = (st.input && typeof st.input === 'object' ? st.input : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+  const sessionId = text(st.metadata?.sessionID) ?? text(i.sessionID);
+  return {
+    status: status === 'error' ? 'error' : status === 'completed' && !sessionId ? 'completed' : 'running',
+    type: text(i.agent),
+    description: text(i.description),
+    prompt: text(i.prompt),
+    sessionId,
+    model: text(i.model),
   };
 }
 

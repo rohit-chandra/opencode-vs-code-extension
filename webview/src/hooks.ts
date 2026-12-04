@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../src/shared/protocol';
+import { agentTurn } from '../../src/shared/subagents';
+import type { AgentTurn } from '../../src/shared/subagents';
 import type { Mood, Reaction, WorkKind } from './avatar/face';
 import { store } from './store';
 
@@ -7,6 +9,12 @@ export function useStore(): ViewState {
   const [, force] = useState(0);
   useEffect(() => store.subscribe(() => force((n) => n + 1)), []);
   return store.state;
+}
+
+/** The sub-agents of the reply on screen. Recomputed only when a message or the activity changes. */
+export function useAgents(s: ViewState): AgentTurn {
+  const busy = s.activity !== 'idle';
+  return useMemo(() => agentTurn(s.messages, busy), [s.messages, busy]);
 }
 
 /** Re-render on an interval while `active` (used for moods that depend on elapsed time). */

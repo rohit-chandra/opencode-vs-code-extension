@@ -5,7 +5,8 @@ import type { Engine } from '../../src/core/engine';
 import { spawnCli } from '../../src/core/process';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
-import type { EngineId, Part } from '../../src/shared/types';
+import { agentTurn } from '../../src/shared/subagents';
+import type { EngineId, Part, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { FakeHost } from '../helpers/fakeHost';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
@@ -254,6 +255,45 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     expect(rec.events.some((e) => e.type === 'permission.resolved' && e.requestId === request.id)).toBe(true);
     const history = (await engine.getMessages(session.id)).flatMap((m) => m.parts).find((p) => p.type === 'tool')!;
     expect(history).toMatchObject({ id: tool.id, status: 'completed' });
+  });
+
+  it('follows the sub-agents a reply starts in the background until each has reported', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const find = '[[tool:subagent {"agent":"general","description":"Find the word","prompt":"read it [[tool:read {\\"path\\":\\"hello.txt\\"}]]"}]]';
+    const hi = '[[tool:subagent {"agent":"explore","description":"Say hi","prompt":"just say hi"}]]';
+    await engine.sendPrompt(session.id, { text: `two agents ${find} ${hi}`, attachments: [], model: MODEL });
+    // The calls return at once; the agents work on in sessions of their own.
+    const done = () => agentTurn(rec.messages(session.id), true).agents.filter((a) => a.state === 'completed').length;
+    for (let i = 0; i < 300 && done() < 2; i++) await sleep(100);
+    for (let i = 0; i < 100 && (await engine.sessionActivity(session.id)) !== 'idle'; i++) await sleep(100);
+
+    const live = agentTurn(rec.messages(session.id), false);
+    expect(live.agents.map((a) => [a.label, a.type, a.state])).toEqual([
+      ['Find the word', 'general', 'completed'],
+      ['Say hi', 'explore', 'completed'],
+    ]);
+    const [word, greeting] = live.agents;
+    expect(word.tools).toMatchObject([{ tool: 'read', title: 'hello.txt', status: 'completed' }]);
+    expect(word.tokens).toBe(150);
+    expect(word.result).toContain('the secret word is pineapple');
+    expect(word.endedAt! - word.startedAt!).toBeGreaterThan(0);
+    expect(greeting.tools).toEqual([]);
+    expect(greeting.result).toContain('just say hi');
+    const updates = rec.events.filter((e) => e.type === 'part.updated' && e.sessionId === session.id && e.part.type === 'tool' && e.part.callId === word.callId).map((e) => (e as { part: ToolPart }).part);
+    // The call showed as running for as long as its agent did, never the note meant for the model.
+    expect(updates.some((p) => p.status === 'running' && p.sub?.status === 'running' && !!p.sub.sessionId)).toBe(true);
+    expect(updates.some((p) => /working in the background/.test(p.output ?? ''))).toBe(false);
+    expect(updates.at(-1)).toMatchObject({ status: 'completed', sub: { status: 'completed' } });
+    expect((await engine.listSessions()).filter((s) => /Find the word|Say hi/.test(s.title))).toEqual([]);
+
+    // Opened again later, the agents are read back from their sessions.
+    const history = agentTurn(await engine.getMessages(session.id), false);
+    expect(history.agents.map((a) => [a.label, a.state, a.toolCount, a.tokens])).toEqual([
+      ['Find the word', 'completed', 1, 150],
+      ['Say hi', 'completed', 0, 150],
+    ]);
+    expect(history.agents[0].result).toContain('the secret word is pineapple');
   });
 
   it('rejecting a permission request fails the tool call without reporting an error', async () => {

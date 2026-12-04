@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.9.0
+
+### Added
+
+- **Agent map: see the sub-agents a reply starts, and what each one is doing.** When the model hands work to sub-agents, the row under the message box shows a pill with how many are running (**● 2 agents**). It opens a map with the conversation on one side and a branch for every agent on the other: what the agent is for, how long it has run and how many tokens are in its context. Click an agent for its task, what it is doing right now, its tool calls and its report; **Show in chat** goes to the call that started it. The map updates while the agents work and is there again when the conversation is opened later. It works with opencode (OpenCode 1's `task` and OpenCode 2's `subagent`), Claude Code (`Agent` / `Task`, background agents included) and Codex (`spawn_agent`; Codex reports no tokens or tool calls for its agents).
+- **Tool calls made by a Claude Code sub-agent are indented** under the call that started the agent, so the reply shows who ran what.
+
+### Fixed
+
+- **Claude Code: a reply with background agents showed the agents as done the moment they were launched.** The card of the `Agent` call turned green at once and showed a note written for the model ("Async agent launched successfully…") as its output. It now keeps running until the agent reports, and then shows the report.
+- **Claude Code: such a reply counted only part of its tokens.** Claude Code reports the reply in several pieces, one for each time an agent's report wakes the model again, and only the last piece was kept. They are added up now.
+- **OpenCode 2: a `subagent` call looked finished while its agent was still working**, with a note written for the model as its output. It is shown as running until the agent is done, with the agent's report as its output.
+
 ## v0.8.2
 
 ### Fixed

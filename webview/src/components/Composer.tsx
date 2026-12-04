@@ -3,9 +3,11 @@ import { filterCommands } from '../../../src/core/slashCommands';
 import { effortHint, effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { providerBrand } from '../../../src/shared/providerColors';
 import type { ViewState } from '../../../src/shared/protocol';
+import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, EngineId, SlashCommand } from '../../../src/shared/types';
 import { IconBrain, IconChart, IconCheck, IconChevron, IconClip, IconClock, IconClose, IconFile, IconImage, IconSend, IconShield, IconStop, IconWarn, IconZap, IconPlus } from '../icons';
+import { AgentsPill } from './AgentMap';
 import { WhenMenu } from './Scheduled';
 import { compact, contextAfter, money, tokensAll, tokensCached, usageDetail } from '../format';
 import { send, store } from '../store';
@@ -47,7 +49,7 @@ export function droppedPaths(dt: DataTransfer): string[] {
   return uris.length ? uris : [...out];
 }
 
-export function Composer({ s, onOpenPanel }: { s: ViewState; onOpenPanel: (p: 'models') => void }) {
+export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: AgentTurn; onOpenPanel: (p: 'models' | 'agents') => void }) {
   const brand = s.providerColors ? providerBrand(s.engine, s.model) : undefined;
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
@@ -425,6 +427,7 @@ export function Composer({ s, onOpenPanel }: { s: ViewState; onOpenPanel: (p: 'm
           )}
         </span>
 
+        <AgentsPill turn={agents} onOpen={() => onOpenPanel('agents')} />
         <SessionTokens s={s} />
         <ContextMeter s={s} limit={modelInfo?.contextWindow} onOpen={() => send({ type: 'send', text: '/usage' })} />
       </div>

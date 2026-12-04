@@ -4,6 +4,8 @@ import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
+import { agentTurn } from '../../src/shared/subagents';
+import type { ToolPart } from '../../src/shared/types';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
 
@@ -147,6 +149,45 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     expect(tool).toMatchObject({ tool: 'mockmcp_add', status: 'completed', input: { a: 40, b: 2 } });
     expect((tool as { output: string }).output).toContain('42');
     expect(assistants.flatMap((m) => m.parts).filter((p) => p.type === 'text').pop()).toMatchObject({ text: expect.stringContaining('TOOL_RESULT:') });
+  });
+
+  it('follows the sub-agents a reply starts: what each is for, its tool calls, tokens and report', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const find = '[[tool:task {"description":"Find the word","prompt":"read it [[tool:read {\\"filePath\\":\\"hello.txt\\"}]]","subagent_type":"general"}]]';
+    const hi = '[[tool:task {"description":"Say hi","prompt":"just say hi","subagent_type":"explore"}]]';
+    await engine.sendPrompt(session.id, { text: `two agents ${find} ${hi}`, attachments: [], model: MODEL, agent: 'build' });
+    await rec.waitIdle(session.id);
+
+    const live = agentTurn(rec.messages(session.id), false);
+    expect(live.agents.map((a) => [a.label, a.type, a.state])).toEqual([
+      ['Find the word', 'general', 'completed'],
+      ['Say hi', 'explore', 'completed'],
+    ]);
+    const [word, greeting] = live.agents;
+    // The agent's own tool call and model calls happened in a child session.
+    expect(word.tools).toMatchObject([{ tool: 'read', status: 'completed' }]);
+    expect(word.toolCount).toBe(1);
+    expect(word.tokens).toBe(150);
+    expect(word.result).toContain('the secret word is pineapple');
+    expect(word.endedAt! - word.startedAt!).toBeGreaterThan(0);
+    expect(greeting.tools).toEqual([]);
+    expect(greeting.result).toContain('MOCK[mock-small]: just say hi');
+    // While it ran, the call that started it said so, and showed the agent's tool call.
+    const updates = rec.events.filter((e) => e.type === 'part.updated' && e.sessionId === session.id && e.part.type === 'tool' && e.part.callId === word.callId).map((e) => (e as { part: ToolPart }).part);
+    expect(updates.some((p) => p.sub?.status === 'running')).toBe(true);
+    expect(updates.some((p) => p.sub?.status === 'running' && p.sub.tools?.some((t) => t.tool === 'read'))).toBe(true);
+    // Nothing of the child sessions leaks into the conversation or the session list.
+    expect(rec.messages(session.id).filter((m) => m.role === 'user')).toHaveLength(1);
+    expect((await engine.listSessions()).filter((s) => /subagent|Find the word|Say hi/.test(s.title))).toEqual([]);
+
+    // Opened again later, the agents are read back from their sessions.
+    const history = agentTurn(await engine.getMessages(session.id), false);
+    expect(history.agents.map((a) => [a.label, a.state, a.toolCount, a.tokens])).toEqual([
+      ['Find the word', 'completed', 1, 150],
+      ['Say hi', 'completed', 0, 150],
+    ]);
+    expect(history.agents[0].tools).toMatchObject([{ tool: 'read', status: 'completed' }]);
   });
 
   it('surfaces permission requests and continues after approval', async () => {

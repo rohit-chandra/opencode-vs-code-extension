@@ -5,7 +5,8 @@ import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
-import type { EngineId } from '../../src/shared/types';
+import { agentTurn } from '../../src/shared/subagents';
+import type { EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { multiAttachments } from '../helpers/attachments';
 import { MemoryStore, findBin, makeContext, record } from '../helpers/context';
@@ -139,6 +140,50 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     expect(assistant.usage!.output).toBe(60);
     // The context is one round trip's worth, not the sum: that is what the context meter shows.
     expect(assistant).toMatchObject({ contextTokens: 150, calls: 2 });
+  });
+
+  it('follows the sub-agents a reply starts, in the background too, until each has reported', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    writeFileSync(path.join(project, 'hello.txt'), 'the secret word is pineapple\n');
+    // Forward slashes: the path travels inside JSON inside JSON, where a Windows separator would need escaping twice.
+    const file = JSON.stringify(path.join(project, 'hello.txt').replace(/\\/g, '/')).replace(/"/g, '\\"');
+    const find = `[[tool!:Agent {"description":"Find the word","prompt":"read it [[tool!:Read {\\"file_path\\":${file}}]]","subagent_type":"general-purpose"}]]`;
+    const hi = '[[tool!:Agent {"description":"Say hi","prompt":"just say hi","subagent_type":"Explore"}]]';
+    await engine.sendPrompt(session.id, { text: `two agents ${find} ${hi}`, attachments: [], model: { providerId: 'claude-code', modelId: 'sonnet' } });
+    await rec.waitIdle(session.id, 100_000);
+
+    const assistant = rec.messages(session.id)[1];
+    expect(assistant.error).toBeUndefined();
+    const turn = agentTurn(rec.messages(session.id), false);
+    expect(turn.agents.map((a) => [a.label, a.type, a.state])).toEqual([
+      ['Find the word', 'general-purpose', 'completed'],
+      ['Say hi', 'Explore', 'completed'],
+    ]);
+    const [word, greeting] = turn.agents;
+    // The agent's own tool call is shown under it, with its tokens and what it reported.
+    expect(word.tools.length).toBeGreaterThanOrEqual(1);
+    expect(word.tools.every((t) => t.tool === 'Read' && t.status === 'completed' && /hello\.txt$/.test(t.title ?? ''))).toBe(true);
+    expect(word.toolCount).toBe(word.tools.length);
+    expect(word.tokens).toBeGreaterThan(0);
+    expect(word.prompt).toContain('read it');
+    expect(word.result).toContain('the secret word is pineapple');
+    expect(word.endedAt! - word.startedAt!).toBeGreaterThan(0);
+    expect(greeting.tools).toEqual([]);
+    expect(greeting.result).toContain('just say hi');
+    // The call kept running while its agent worked, and never showed the note meant for the model.
+    const updates = rec.events.filter((e) => e.type === 'part.updated' && e.part.type === 'tool' && e.part.callId === word.callId).map((e) => (e as { part: ToolPart }).part);
+    expect(updates.some((p) => p.status === 'running' && p.sub?.status === 'running')).toBe(true);
+    expect(updates.some((p) => /Async agent launched/.test(p.output ?? ''))).toBe(false);
+    expect(updates.at(-1)).toMatchObject({ status: 'completed', sub: { status: 'completed' } });
+    // Every model call of the main conversation is counted, also those after an agent reported back.
+    expect(assistant.usage!.output).toBeGreaterThanOrEqual(60);
+    // It is saved with the conversation.
+    const saved = agentTurn(await engine.getMessages(session.id), false);
+    expect(saved.agents.map((a) => [a.label, a.state])).toEqual([
+      ['Find the word', 'completed'],
+      ['Say hi', 'completed'],
+    ]);
   });
 
   it('charges each reply of a resumed conversation its own cost', async () => {
@@ -471,6 +516,21 @@ describe.skipIf(!codexBin)('Codex engine (real `codex` CLI + mock Responses API)
     expect(assistant.error).toBeUndefined();
     expect(assistant.parts.find((p) => p.type === 'text')).toMatchObject({ text: 'MOCK[mock-small]: hello codex' });
     expect(assistant.usage).toMatchObject({ input: 100, output: 30, cacheRead: 20, reasoning: 0 });
+  });
+
+  it('shows a sub-agent Codex starts, with what it was asked to do', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'delegate [[tool:multi_agent_v1.spawn_agent {"message":"just say hi"}]]', attachments: [], model: { providerId: 'codex', modelId: 'mock-small' } });
+    await rec.waitIdle(session.id, 100_000);
+    const assistant = rec.messages(session.id)[1];
+    expect(assistant.error).toBeUndefined();
+    const part = assistant.parts.find((p): p is ToolPart => p.type === 'tool' && p.tool === 'spawn_agent')!;
+    expect(part).toMatchObject({ status: 'completed', title: 'just say hi', sub: { prompt: 'just say hi' } });
+    expect(part.sub!.sessionId).toMatch(/^[0-9a-f-]{20,}$/);
+    // The model never waited for it, so the agent counts as running during the reply and as stopped after it.
+    expect(agentTurn(rec.messages(session.id), true).agents).toMatchObject([{ label: 'just say hi', state: 'running' }]);
+    expect(agentTurn(rec.messages(session.id), false).agents).toMatchObject([{ label: 'just say hi', state: 'stopped' }]);
   });
 
   it('passes several attachments to Codex with the prompt', async () => {

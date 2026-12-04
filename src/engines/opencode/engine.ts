@@ -27,6 +27,7 @@ import type {
 import { OpencodeClient } from './client';
 import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage } from './mapping';
 import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from './mapping';
+import { SubAgentTracker, hydrateAgents } from './subagents';
 import { OpencodeV2 } from './v2';
 import { startOpencodeServer } from './server';
 import type { RunningServer } from './server';
@@ -68,6 +69,8 @@ export class OpencodeEngine implements Engine {
   private lastUserMessage = new Map<string, string>();
   /** Watches opencode's credentials file, so a sign-in made in a terminal shows up here. */
   private credentialWatch: ReturnType<typeof setInterval> | undefined;
+  /** Follows the child sessions sub-agents run in (OpenCode 1; `OpencodeV2` has its own). */
+  private subagents = new SubAgentTracker((event) => this.emitter.fire(event));
 
   constructor(private readonly ctx: EngineContext) {}
 
@@ -288,6 +291,7 @@ export class OpencodeEngine implements Engine {
       case 'session.created':
       case 'session.updated': {
         const info = p.info as OcSession | undefined;
+        if (info?.id && info.parentID) this.subagents.child(info.id);
         if (info?.id) this.emitter.fire({ type: 'session.updated', session: mapSession(info) });
         break;
       }
@@ -302,6 +306,8 @@ export class OpencodeEngine implements Engine {
         this.roles.set(info.id, info.role);
         if (info.role === 'user') this.lastUserMessage.set(info.sessionID, info.id);
         const message = mapMessage(info);
+        // A sub-agent's model call: its tokens are the agent's context so far.
+        if (message.contextTokens && this.subagents.isChild(info.sessionID)) this.subagents.tokens(info.sessionID, message.contextTokens);
         this.emitter.fire({ type: 'message.updated', message, infoOnly: true });
         if (message.usage && message.model) {
           this.emitter.fire({ type: 'usage', sessionId: message.sessionId, messageId: message.id, model: message.model, usage: message.usage });
@@ -315,7 +321,14 @@ export class OpencodeEngine implements Engine {
         const part = p.part as OcPart | undefined;
         if (!part?.id) break;
         const mapped = mapPart(part);
-        if (mapped) this.emitter.fire({ type: 'part.updated', sessionId: part.sessionID, messageId: part.messageID, part: mapped });
+        if (!mapped) break;
+        if (mapped.type !== 'tool') {
+          this.emitter.fire({ type: 'part.updated', sessionId: part.sessionID, messageId: part.messageID, part: mapped });
+          break;
+        }
+        // A call made by a sub-agent is also shown on the call that started the agent.
+        if (this.subagents.isChild(part.sessionID)) this.subagents.tool(part.sessionID, { callId: mapped.id, tool: mapped.tool, title: mapped.title, status: mapped.status });
+        this.emitter.fire({ type: 'part.updated', sessionId: part.sessionID, messageId: part.messageID, part: this.subagents.parent(part.sessionID, part.messageID, mapped) });
         break;
       }
       case 'message.part.delta':
@@ -403,6 +416,9 @@ export class OpencodeEngine implements Engine {
     if (this.v2) return this.v2.getMessages(sessionId);
     const raw = await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${sessionId}/message`);
     const messages = raw.map((m) => mapMessage(m.info, m.parts));
+    // What the sub-agents of this conversation did is in their own sessions.
+    await hydrateAgents(messages, async (child) => ({ messages: (await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${child}/message`)).map((m) => mapMessage(m.info, m.parts)) }));
+    this.subagents.adopt(sessionId, messages);
     for (const m of raw) {
       this.roles.set(m.info.id, m.info.role);
       if (m.info.role === 'user') this.lastUserMessage.set(sessionId, m.info.id);

@@ -76,7 +76,7 @@ function ToolCard({ part }: { part: Extract<Part, { type: 'tool' }> }) {
   const running = part.status === 'running' || part.status === 'pending';
   const input = pretty(part.input);
   return (
-    <div class={`fold tool ${part.status} ${open ? 'open' : ''}`}>
+    <div class={`fold tool ${part.status} ${open ? 'open' : ''} ${part.parentCallId ? 'by-agent' : ''}`} data-part={part.id}>
       <button type="button" class="fold-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span class={`tool-state ${part.status}`} aria-label={part.status}>
           {running ? <span class="spinner" /> : failed ? <IconClose size={12} /> : <IconCheck size={12} />}
@@ -124,7 +124,11 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
   );
 }
 
-function PartView({ part, live }: { part: Part; live: boolean }) {
+/**
+ * Memoized: an update to one part of a reply (a tool finishing, a sub-agent reporting
+ * progress) leaves the other parts' objects as they were, so only that one is drawn again.
+ */
+const PartView = memo(function PartView({ part, live }: { part: Part; live: boolean }) {
   switch (part.type) {
     case 'text':
       return part.text ? <Markdown text={part.text} /> : null;
@@ -144,7 +148,7 @@ function PartView({ part, live }: { part: Part; live: boolean }) {
     default:
       return null;
   }
-}
+});
 
 /** The reply as Markdown: its text parts, without thinking or tool calls. */
 export function replyText(message: ChatMessage): string {

@@ -151,10 +151,71 @@ export interface SessionInfo {
 
 export type ToolStatus = 'pending' | 'running' | 'completed' | 'error';
 
+/** One tool call a sub-agent made, as the agent map lists it. */
+export interface SubAgentTool {
+  tool: string;
+  title?: string;
+  status: ToolStatus;
+}
+
+/**
+ * A sub-agent started by a tool call (Claude Code's `Task` / `Agent`, opencode's `task` /
+ * `subagent`, Codex's `spawn_agent`). It sits on that tool call's part, so it streams and is
+ * saved like any other part. Engines fill in what their backend reports.
+ *
+ * `status` is the agent's, not the tool call's: an agent launched in the background keeps
+ * running after the call that started it has returned.
+ */
+export interface SubAgentRun {
+  status: 'running' | 'completed' | 'error';
+  /** The kind of agent, as the engine names it (`general`, `Explore`). */
+  type?: string;
+  /** Short label of the task, from the model that started it. */
+  description?: string;
+  /** What the agent was asked to do. */
+  prompt?: string;
+  /** Session or thread the agent runs in, when the engine gives it one of its own. */
+  sessionId?: string;
+  /** Model the agent runs on, when it is known. */
+  model?: string;
+  /** Tokens in the agent's context after its last model call. */
+  tokens?: number;
+  /** What it is doing right now, in the engine's words ("Reading hello.txt"). */
+  activity?: string;
+  /** Tool calls the agent has made so far. */
+  toolCount?: number;
+  /** Its latest tool calls (engines that keep the agent's calls outside the reply; at most `MAX_SUBAGENT_TOOLS`). */
+  tools?: SubAgentTool[];
+  /** What the agent reported back. */
+  result?: string;
+}
+
+/** How many of a sub-agent's tool calls are kept on its part. */
+export const MAX_SUBAGENT_TOOLS = 30;
+
+export interface ToolPart {
+  id: string;
+  type: 'tool';
+  tool: string;
+  callId: string;
+  status: ToolStatus;
+  title?: string;
+  input?: unknown;
+  output?: string;
+  error?: string;
+  /** When the call started and ended (epoch ms), when the engine can tell. */
+  startedAt?: number;
+  endedAt?: number;
+  /** Set on a call made by a sub-agent: the `callId` of the call that started that agent. */
+  parentCallId?: string;
+  /** Set on a call that started a sub-agent. */
+  sub?: SubAgentRun;
+}
+
 export type Part =
   | { id: string; type: 'text'; text: string }
   | { id: string; type: 'reasoning'; text: string }
-  | { id: string; type: 'tool'; tool: string; callId: string; status: ToolStatus; title?: string; input?: unknown; output?: string; error?: string }
+  | ToolPart
   | { id: string; type: 'file'; filename: string; mime: string; url?: string }
   | { id: string; type: 'notice'; level: 'info' | 'warn' | 'error'; text: string };
 

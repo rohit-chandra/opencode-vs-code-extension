@@ -1,6 +1,6 @@
 import { toEffortLevels } from '../../shared/effort';
 import { totalTokens } from '../../shared/types';
-import type { ChatMessage, EffortLevel, McpServerInfo, McpStatus, ModelInfo, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SlashCommand, TokenUsage } from '../../shared/types';
+import type { ChatMessage, EffortLevel, McpServerInfo, McpStatus, ModelInfo, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SlashCommand, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
 
 /* Loose shapes of the opencode server payloads we consume (see `GET /doc` on a running server). */
 export interface OcTokens {
@@ -42,7 +42,7 @@ export interface OcPart {
   ignored?: boolean;
   tool?: string;
   callID?: string;
-  state?: { status?: string; title?: string; input?: unknown; output?: string; error?: string; metadata?: Record<string, unknown> };
+  state?: { status?: string; title?: string; input?: unknown; output?: string; error?: string; metadata?: Record<string, unknown>; time?: { start?: number; end?: number } };
   mime?: string;
   filename?: string;
   url?: string;
@@ -95,7 +95,9 @@ export function mapPart(p: OcPart): Part | undefined {
     case 'tool': {
       const st = p.state ?? {};
       const status = st.status === 'completed' ? 'completed' : st.status === 'error' ? 'error' : st.status === 'running' ? 'running' : 'pending';
-      return { id: p.id, type: 'tool', tool: p.tool ?? 'tool', callId: p.callID ?? p.id, status, title: st.title, input: st.input, output: typeof st.output === 'string' ? clip(st.output) : undefined, error: st.error };
+      const part: ToolPart = { id: p.id, type: 'tool', tool: p.tool ?? 'tool', callId: p.callID ?? p.id, status, title: st.title, input: st.input, output: typeof st.output === 'string' ? clip(st.output) : undefined, error: st.error, startedAt: st.time?.start, endedAt: st.time?.end };
+      if (p.tool === 'task') part.sub = taskAgent(st.input, st.metadata, status);
+      return part;
     }
     case 'file':
       return { id: p.id, type: 'file', filename: p.filename ?? fileNameFromUrl(p.url), mime: p.mime ?? 'application/octet-stream', url: p.url?.startsWith('data:') ? undefined : p.url };
@@ -111,6 +113,23 @@ export function mapPart(p: OcPart): Part | undefined {
       // step-start, step-finish, snapshot, patch: bookkeeping only.
       return undefined;
   }
+}
+
+/**
+ * The sub-agent a `task` call starts. The call waits for the agent, so the agent's state is
+ * the call's. `metadata.sessionId` is the child session it runs in.
+ */
+function taskAgent(input: unknown, metadata: Record<string, unknown> | undefined, status: ToolStatus): SubAgentRun {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+  return {
+    status: status === 'completed' ? 'completed' : status === 'error' ? 'error' : 'running',
+    type: text(i.subagent_type),
+    description: text(i.description),
+    prompt: text(i.prompt),
+    sessionId: text(metadata?.sessionId),
+    model: text((metadata?.model as { modelID?: string } | undefined)?.modelID),
+  };
 }
 
 const MAX_TOOL_OUTPUT = 20_000;

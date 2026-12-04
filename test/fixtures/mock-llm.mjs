@@ -46,14 +46,54 @@ function lastToolResult(messages) {
   return undefined;
 }
 
+/**
+ * Every `[[tool:NAME {json}]]` marker of a text, in order. The JSON may hold braces and
+ * markers of its own (a sub-agent's prompt that asks for a tool in turn): those belong to
+ * the argument and are not markers of this text.
+ */
+function toolMarkers(text) {
+  const out = [];
+  const re = /\[\[tool(!?):([\w.-]+)\s*/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let end = re.lastIndex;
+    let args = '{}';
+    if (text[end] === '{') {
+      let depth = 0;
+      let inString = false;
+      let i = end;
+      for (; i < text.length; i++) {
+        const c = text[i];
+        if (inString) {
+          if (c === '\\') i++;
+          else if (c === '"') inString = false;
+        } else if (c === '"') inString = true;
+        else if (c === '{') depth++;
+        else if (c === '}' && --depth === 0) break;
+      }
+      if (depth !== 0) continue;
+      args = text.slice(end, i + 1);
+      end = i + 1;
+    }
+    if (!text.startsWith(']]', end)) continue;
+    out.push({ forced: m[1] === '!', name: m[2], args });
+    re.lastIndex = end + 2;
+  }
+  return out;
+}
+
+/** Tool call ids are unique, as a provider's are: a sub-agent's call must not collide with the call that started it. */
+let callSeq = 0;
+
 function plan(body, messages, toolNames) {
   const toolResult = lastToolResult(messages);
   if (toolResult !== undefined) return { kind: 'text', text: `TOOL_RESULT: ${toolResult}` };
   const text = lastUserText(messages);
-  const m = /\[\[tool(!?):([\w.-]+)\s*(\{.*?\})?\]\]/s.exec(text);
   // `[[tool:...]]` only fires when the tool was offered; `[[tool!:...]]` fires regardless
   // (for clients that defer tool definitions, such as Claude Code's tool search).
-  if (m && (m[1] === '!' || toolNames.includes(m[2]))) return { kind: 'tool', name: m[2], args: m[3] || '{}' };
+  // Several markers in one message become several tool calls in one reply.
+  const calls = toolMarkers(text).filter((c) => c.forced || toolNames.includes(c.name)).map((c, i) => ({ name: c.name, args: c.args, n: i + 1, id: `mock${++callSeq}` }));
+  if (calls.length) return { kind: 'tool', name: calls[0].name, args: calls[0].args, calls };
   const isTitle = /title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator|You name conversations/i.test(JSON.stringify(body).slice(0, 3000));
   if (isTitle) return { kind: 'text', text: 'Mock session title' };
   return { kind: 'text', text: `MOCK[${body.model}]: ${text.replace(/\[\[\w+\]\]/g, '').trim()}`, think: text.includes('[[think]]') };
@@ -127,7 +167,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const id = 'chatcmpl-mock' + Date.now();
       if (!body.stream) {
         const message = pl.kind === 'tool'
-          ? { role: 'assistant', content: null, tool_calls: [{ id: 'call_mock1', type: 'function', function: { name: pl.name, arguments: pl.args } }] }
+          ? { role: 'assistant', content: null, tool_calls: pl.calls.map((c) => ({ id: `call_${c.id}`, type: 'function', function: { name: c.name, arguments: c.args } })) }
           : { role: 'assistant', content: pl.text };
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ id, object: 'chat.completion', model: body.model, choices: [{ index: 0, message, finish_reason: pl.kind === 'tool' ? 'tool_calls' : 'stop' }], usage }));
@@ -137,8 +177,10 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const send = (delta, finish = null, extra = {}) => res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`);
       send({ role: 'assistant', content: '' });
       if (pl.kind === 'tool') {
-        send({ tool_calls: [{ index: 0, id: 'call_mock1', type: 'function', function: { name: pl.name, arguments: '' } }] });
-        for (const c of chunks(pl.args, 6)) { send({ tool_calls: [{ index: 0, function: { arguments: c } }] }); await sleep(slow ? 150 : delayMs); }
+        for (const call of pl.calls) {
+          send({ tool_calls: [{ index: call.n - 1, id: `call_${call.id}`, type: 'function', function: { name: call.name, arguments: '' } }] });
+          for (const c of chunks(call.args, 6)) { send({ tool_calls: [{ index: call.n - 1, function: { arguments: c } }] }); await sleep(slow ? 150 : delayMs); }
+        }
         send({}, 'tool_calls');
       } else {
         if (pl.think) for (const c of chunks('Thinking about it...')) { send({ reasoning_content: c }); await sleep(slow ? 150 : delayMs); }
@@ -161,7 +203,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const usage = { input_tokens: USAGE.prompt - USAGE.cached, output_tokens: USAGE.completion, cache_read_input_tokens: USAGE.cached, cache_creation_input_tokens: 0 };
       const id = 'msg_mock' + Date.now();
       if (!body.stream) {
-        const content = pl.kind === 'tool' ? [{ type: 'tool_use', id: 'toolu_mock1', name: pl.name, input: JSON.parse(pl.args) }] : [{ type: 'text', text: pl.text }];
+        const content = pl.kind === 'tool' ? pl.calls.map((c) => ({ type: 'tool_use', id: `toolu_${c.id}`, name: c.name, input: JSON.parse(c.args) })) : [{ type: 'text', text: pl.text }];
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ id, type: 'message', role: 'assistant', model: body.model, content, stop_reason: pl.kind === 'tool' ? 'tool_use' : 'end_turn', stop_sequence: null, usage }));
         return;
@@ -171,9 +213,12 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       ev('message_start', { message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...usage, output_tokens: 1 } } });
       let idx = 0;
       if (pl.kind === 'tool') {
-        ev('content_block_start', { index: idx, content_block: { type: 'tool_use', id: 'toolu_mock1', name: pl.name, input: {} } });
-        for (const c of chunks(pl.args, 6)) { ev('content_block_delta', { index: idx, delta: { type: 'input_json_delta', partial_json: c } }); await sleep(delayMs); }
-        ev('content_block_stop', { index: idx });
+        for (const call of pl.calls) {
+          ev('content_block_start', { index: idx, content_block: { type: 'tool_use', id: `toolu_${call.id}`, name: call.name, input: {} } });
+          for (const c of chunks(call.args, 6)) { ev('content_block_delta', { index: idx, delta: { type: 'input_json_delta', partial_json: c } }); await sleep(delayMs); }
+          ev('content_block_stop', { index: idx });
+          idx++;
+        }
         ev('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
       } else {
         if (pl.think) {
@@ -195,7 +240,8 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     // ---------------- OpenAI responses ----------------
     if (p === '/responses') {
       const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: String(body.input ?? '') }];
-      const pl = plan(body, input, (body.tools || []).map((t) => t.name));
+      // A namespace tool groups functions (`multi_agent_v1` holds `spawn_agent`): `[[tool:multi_agent_v1.spawn_agent {...}]]` calls one.
+      const pl = plan(body, input, (body.tools || []).flatMap((t) => (t.type === 'namespace' ? (t.tools || []).map((f) => `${t.name}.${f.name}`) : [t.name])));
       const usage = { input_tokens: USAGE.prompt, input_tokens_details: { cached_tokens: USAGE.cached }, output_tokens: USAGE.completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: USAGE.prompt + USAGE.completion };
       const id = 'resp_mock' + Date.now();
       const base = { id, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model, status: 'in_progress', output: [] };
@@ -205,7 +251,9 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       ev('response.created', { response: base });
       let item;
       if (pl.kind === 'tool') {
-        item = { type: 'function_call', id: 'fc_mock1', call_id: 'call_mock1', name: pl.name, arguments: pl.args, status: 'completed' };
+        const dot = pl.name.indexOf('.');
+        const namespaced = dot > 0 && (body.tools || []).some((t) => t.type === 'namespace' && t.name === pl.name.slice(0, dot));
+        item = { type: 'function_call', id: `fc_${pl.calls[0].id}`, call_id: `call_${pl.calls[0].id}`, ...(namespaced ? { namespace: pl.name.slice(0, dot), name: pl.name.slice(dot + 1) } : { name: pl.name }), arguments: pl.args, status: 'completed' };
         ev('response.output_item.added', { output_index: 0, item: { ...item, arguments: '', status: 'in_progress' } });
         ev('response.function_call_arguments.delta', { item_id: item.id, output_index: 0, delta: pl.args });
         ev('response.function_call_arguments.done', { item_id: item.id, output_index: 0, arguments: pl.args });

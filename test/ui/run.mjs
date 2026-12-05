@@ -1853,7 +1853,8 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   assert.equal(await t.page.$eval('.step.running .step-meta', (el) => getComputedStyle(el).color), YELLOW);
   assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
   // The rest of the chat takes the same accent: top line, message box, send button, links.
-  assert.equal(await t.page.$eval('.app', (el) => getComputedStyle(el).borderTopColor), YELLOW);
+  // (The top line fades to its colour over a quarter second.)
+  await t.page.waitForFunction((c) => getComputedStyle(document.querySelector('.app')).borderTopColor === c, {}, YELLOW);
   assert.equal(await t.page.$eval('.md [data-href]', (el) => getComputedStyle(el).color), YELLOW);
   await t.shot('34-steps-timeline-dark');
 

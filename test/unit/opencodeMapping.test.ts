@@ -48,10 +48,12 @@ describe('opencode mapping', () => {
     expect(mapPart({ id: 'p', sessionID: 's', messageID: 'm', type: 'patch' })).toBeUndefined();
   });
 
-  it('clips very large tool output', () => {
-    const part = mapPart({ id: 'p', sessionID: 's', messageID: 'm', type: 'tool', tool: 'read', state: { status: 'completed', output: 'x'.repeat(50_000) } });
-    expect((part as { output: string }).output.length).toBeLessThan(21_000);
-    expect((part as { output: string }).output).toMatch(/30000 more characters/);
+  it('keeps a long tool output whole, and says what was left out of an endless one', () => {
+    const long = mapPart({ id: 'p', sessionID: 's', messageID: 'm', type: 'tool', tool: 'read', state: { status: 'completed', output: 'x'.repeat(50_000) } });
+    expect((long as { output: string }).output).toHaveLength(50_000);
+    const endless = mapPart({ id: 'p', sessionID: 's', messageID: 'm', type: 'tool', tool: 'bash', state: { status: 'completed', output: 'x'.repeat(530_000) } });
+    expect((endless as { output: string }).output.length).toBeLessThan(500_100);
+    expect((endless as { output: string }).output).toMatch(/… \(30,000 more characters were not kept\)$/);
   });
 
   it('treats all-zero token counters as "no usage yet"', () => {

@@ -36,6 +36,11 @@ export interface AvatarHandle {
   react(kind: Reaction): void;
   /** Call when a chunk of text arrives; makes talking livelier for a moment. */
   pulse(): void;
+  /**
+   * The colour of the model's maker (see providerColors.ts), or undefined for the companion's
+   * own teal. The body, the dots and the calm glow take it; moods keep their own glow colours.
+   */
+  setAccent(color: string | undefined): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -53,6 +58,30 @@ const smooth = (lo: number, hi: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
+/** The companion's own colours, used when no provider colour is set. */
+const OWN = { top: '#62e8d5', bottom: '#27bfae', belly: '#f6fffc', emissive: '#0d5f57', stalk: '#1c8f84', ground: '#8fe3d9' };
+
+/** The body's shades for an accent colour: lighter on top, deeper below, as the teal original is. */
+function tones(accent: string | undefined): typeof OWN {
+  if (!accent) return OWN;
+  const hsl = { h: 0, s: 0, l: 0 };
+  new Color(accent).getHSL(hsl);
+  const shade = (s: number, l: number) => `#${new Color().setHSL(hsl.h, clamp(hsl.s * s, 0, 1), clamp(l, 0, 1)).getHexString()}`;
+  return {
+    top: shade(0.95, Math.min(0.74, hsl.l + 0.1)),
+    bottom: shade(1, Math.max(0.3, hsl.l - 0.07)),
+    belly: shade(0.5, 0.97),
+    emissive: shade(0.9, hsl.l * 0.3),
+    stalk: shade(0.85, hsl.l * 0.6),
+    ground: shade(0.6, 0.74),
+  };
+}
+
+/** The glow of a mood. At rest and while answering it is the accent; other moods keep their own colour. */
+function moodHex(mood: Mood, accent: string | undefined): string {
+  return accent && (mood === 'idle' || mood === 'speaking') ? accent : MOOD_COLORS[mood];
+}
+
 const CONFETTI = ['#ff9ad5', '#ffd166', '#7df29a', '#6cc8ff', '#a394ff', '#ffffff'];
 
 /**
@@ -74,6 +103,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     mood: options.mood,
     work: 'build' as WorkKind,
     style: options.style,
+    accent: undefined as string | undefined,
     energy: 0,
     pointerX: 0,
     pointerY: 0,
@@ -182,7 +212,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   camera.position.set(0, 0.4, 7.7);
   camera.lookAt(0, 0.22, 0);
 
-  scene.add(new HemisphereLight(0xffffff, 0x8fe3d9, options.light ? 1.5 : 1.3));
+  const sky = new HemisphereLight(0xffffff, OWN.ground, options.light ? 1.5 : 1.3);
+  scene.add(sky);
   scene.add(new AmbientLight(0xffffff, 0.35));
   const key = new DirectionalLight(0xffffff, 1.7);
   key.position.set(2.2, 4, 5);
@@ -195,8 +226,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const glow = track(new MeshBasicMaterial({ color: moodColor }));
 
   /* ---- buddy ---- */
-  const TOP = new Color('#62e8d5');
-  const BOTTOM = new Color('#27bfae');
+  const TOP = new Color(OWN.top);
+  const BOTTOM = new Color(OWN.bottom);
   const buddy = new Group();
   scene.add(buddy);
   const squish = new Group(); // squash-and-stretch happens here, pivoting at the feet
@@ -206,10 +237,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   torso.position.y = 1;
   squish.add(torso);
 
-  const skin = track(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, emissive: new Color('#0d5f57'), emissiveIntensity: 0.22 }));
-  const limb = track(new MeshStandardMaterial({ color: BOTTOM, roughness: 0.62, emissive: new Color('#0d5f57'), emissiveIntensity: 0.22 }));
+  const skin = track(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
+  const limb = track(new MeshStandardMaterial({ color: BOTTOM, roughness: 0.62, emissive: new Color(OWN.emissive), emissiveIntensity: 0.22 }));
   // The angular range starts at the back so the seam of the surface is never in view.
-  torso.add(new Mesh(track(blobGeometry(Math.PI, Math.PI * 2, 0, Math.PI, 40, 26, 1, { top: TOP, bottom: BOTTOM, belly: new Color('#f6fffc') })), skin));
+  const bodyGeometry = (belly: string) => blobGeometry(Math.PI, Math.PI * 2, 0, Math.PI, 40, 26, 1, { top: TOP, bottom: BOTTOM, belly: new Color(belly) });
+  const body = new Mesh(bodyGeometry(OWN.belly), skin);
+  torso.add(body);
 
   const faceCanvas = document.createElement('canvas');
   faceCanvas.width = 384;
@@ -235,7 +268,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const antenna = new Group();
   antenna.position.set(0, 0.93, 0);
   torso.add(antenna);
-  const stalk = new Mesh(track(new CylinderGeometry(0.022, 0.03, 0.5, 8)), track(new MeshStandardMaterial({ color: 0x1c8f84, roughness: 0.6 })));
+  const stalkMat = track(new MeshStandardMaterial({ color: OWN.stalk, roughness: 0.6 }));
+  const stalk = new Mesh(track(new CylinderGeometry(0.022, 0.03, 0.5, 8)), stalkMat);
   stalk.position.y = 0.25;
   antenna.add(stalk);
   const bulb = new Mesh(track(new SphereGeometry(0.105, 16, 12)), glow);
@@ -393,7 +427,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     const rSince = s.reaction ? (now - s.reactionAt) / 1000 : 99;
     if (s.reaction && rSince > 1.1) s.reaction = undefined;
 
-    targetColor.set(MOOD_COLORS[mood]);
+    targetColor.set(moodHex(mood, s.accent));
     moodColor.lerp(targetColor, 0.12);
     glow.color.copy(moodColor);
     dotMat.color.copy(moodColor);
@@ -744,10 +778,27 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     pulse() {
       s.energy = Math.min(1, s.energy + 0.35);
     },
+    setAccent(color) {
+      if (color === s.accent) return;
+      s.accent = color;
+      const c = tones(color);
+      TOP.set(c.top);
+      BOTTOM.set(c.bottom);
+      // The body's gradient is baked into its vertex colours, so the surface is made again.
+      body.geometry.dispose();
+      body.geometry = bodyGeometry(c.belly);
+      limb.color.copy(BOTTOM);
+      skin.emissive.set(c.emissive);
+      limb.emissive.set(c.emissive);
+      stalkMat.color.set(c.stalk);
+      sky.groundColor.set(c.ground);
+      canvas.dataset.accent = color ?? '';
+    },
     dispose() {
       cancelAnimationFrame(raf);
       cleanup();
       ro.disconnect();
+      body.geometry.dispose();
       particles.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
@@ -784,7 +835,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     const cy = h * 0.56 - (hopping ? Math.abs(Math.sin(since * 6.4)) * r * 0.3 : 0) + Math.sin(t * 2) * r * 0.02;
     g.clearRect(0, 0, w, h);
     if (s.style === 'dots') {
-      g.fillStyle = MOOD_COLORS[s.mood];
+      g.fillStyle = moodHex(s.mood, s.accent);
       for (let i = 0; i < 5; i++) {
         g.beginPath();
         g.arc(w / 2 + (i - 2) * r * 0.5, cy + Math.sin(t * 3 + i) * r * 0.12, r * 0.17, 0, Math.PI * 2);
@@ -793,8 +844,9 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       return;
     }
     const grad = g.createLinearGradient(0, cy - r, 0, cy + r);
-    grad.addColorStop(0, '#62e8d5');
-    grad.addColorStop(1, '#27bfae');
+    const c = tones(s.accent);
+    grad.addColorStop(0, c.top);
+    grad.addColorStop(1, c.bottom);
     g.fillStyle = grad;
     g.beginPath();
     g.ellipse(w / 2, cy, r * 1.08, r * (s.mood === 'sad' ? 0.9 : 0.97), 0, 0, Math.PI * 2);
@@ -823,6 +875,10 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     pulse() {
       s.energy = Math.min(1, s.energy + 0.35);
+    },
+    setAccent(color) {
+      s.accent = color;
+      canvas.dataset.accent = color ?? '';
     },
     dispose() {
       cancelAnimationFrame(raf);

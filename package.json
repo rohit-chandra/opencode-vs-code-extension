@@ -2,7 +2,7 @@
   "name": "opencode-hub",
   "displayName": "OpenCode Hub — BYOK AI Chat",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -719,7 +719,7 @@
         "opencodeHub.chat.providerColors": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Tint the chat with the colour of the model's maker, so you can see at a glance who you are talking to: Claude orange, OpenAI green, Gemini blue, Copilot purple, local models grey. Shown as a strip along the top of the chat, the message box's border and a dot under the companion."
+          "markdownDescription": "Use the colour of the model's maker as the chat's accent, so you can see at a glance who you are talking to: Claude orange, OpenAI green, opencode yellow, Gemini blue, Copilot purple, local models grey. The strip along the top, the message box, the send button, links, step icons and the companion take it. Failed steps stay red."
         }
       }
     },

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { agentsState, base, conversation, usageSummary } from './fixtures.mjs';
+import { agentsState, base, conversation, stepsState, usageSummary } from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -133,8 +133,8 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.text('.msg.user .bubble'), 'Why is every request so slow after the auth change?');
   assert.equal(await t.text('.stage-caption'), 'Ready');
   assert.match(await t.text('.stage-sub'), /opencode, claude-sonnet-5-5/);
-  assert.equal(await t.page.$$eval('.fold.tool', (els) => els.length), 2);
-  assert.equal(await t.page.$eval('.fold.tool.error .tool-name', (el) => el.textContent), 'bash');
+  assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 2);
+  assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Bash');
   assert.ok(await t.page.$('.code .hljs-keyword'), 'code is syntax highlighted');
   assert.equal(await t.text('.code-lang'), 'ts');
   // Under the reply: the model that answered, then what it used. Input read back from the prompt
@@ -145,9 +145,9 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.match(await t.page.$eval('.usage-btn', (el) => el.title), /8,240 new input tokens, 15,200 read back from the prompt cache.*612 output tokens, 240 thinking tokens, \$0\.04/);
   assert.ok(await t.page.$('.md table'), 'tables render');
 
-  // Tool card expands to show input and output.
-  await t.page.click('.fold.tool .fold-head');
-  assert.match(await t.text('.fold.tool.open .tool-io'), /verify/);
+  // A step opens to show its input and output.
+  await t.page.click('.step.tool .step-head');
+  assert.match(await t.text('.step.tool.open .tool-io'), /verify/);
   // Copy and insert buttons on code blocks go through the host.
   await t.clearPosted();
   await t.page.click('.code [data-action="copy"]');
@@ -1266,7 +1266,7 @@ await test('model output is sanitized: no script execution, no remote requests',
   const evil = 'Hello <img src="x" onerror="window.__xss=1"> <script>window.__xss=2</script> <iframe src="https://evil.example"></iframe>\n\n![t](https://tracker.example/pixel.png)\n\n[click](javascript:window.__xss=3) <a href="https://ok.example" onclick="window.__xss=4">ok</a>\n\n<style>body{display:none}</style><form action="https://evil.example"><input name="a"></form>';
   await t.host({ type: 'state', state: { ...conversation, messages: [{ id: 'x1', sessionId: 'ses_1', role: 'assistant', createdAt: 1, completedAt: 2, parts: [{ id: 'xp', type: 'text', text: evil }, { id: 'xt', type: 'tool', tool: '<b>t</b>', callId: 'c', status: 'completed', title: '<img src=x onerror=window.__xss=5>', output: '<script>window.__xss=6</script>' }] }] } });
   await t.page.waitForSelector('.msg.assistant .md');
-  await t.page.click('.fold.tool .fold-head');
+  await t.page.click('.step.tool .step-head');
   for (const link of await t.page.$$('.md [data-href]')) await link.click();
   await sleep(400);
   assert.equal(await t.page.evaluate(() => window.__xss), undefined);
@@ -1276,7 +1276,7 @@ await test('model output is sanitized: no script execution, no remote requests',
   // javascript: links are dropped by the sanitizer and never reach the host as navigations.
   const opened = [...(await t.posted('openExternal')), ...(await t.posted('openFile'))].map((m) => m.url ?? m.path);
   assert.deepEqual(opened, ['https://ok.example']);
-  assert.equal(await t.text('.fold.tool .tool-name'), '<b>t</b>');
+  assert.equal(await t.text('.step.tool .step-label'), '<b>t</b>');
   await t.page.close();
 });
 
@@ -1796,7 +1796,7 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await narrow.page.waitForSelector('.agents-pill');
   // In a narrow side bar the pill is the dot and the number; nothing in the row is cut off or pushed out.
   assert.equal(await narrow.page.$eval('.agents-word', (el) => getComputedStyle(el).display), 'none');
-  assert.equal(await narrow.page.$eval('.fold.tool.by-agent', (el) => getComputedStyle(el).marginLeft), '18px');
+  assert.equal(await narrow.page.$eval('.step.by-agent', (el) => getComputedStyle(el).marginLeft), '18px');
   const row = await narrow.page.evaluate(() => {
     const controls = document.querySelector('.controls').getBoundingClientRect();
     return [...document.querySelectorAll('.controls > *')].every((el) => el.getBoundingClientRect().right <= controls.right + 0.5);
@@ -1817,6 +1817,140 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await narrow.shot('33-agent-map-narrow-light');
   assert.deepEqual(narrow.consoleErrors, []);
   await narrow.page.close();
+});
+
+await test('steps: a timeline of one-line steps with an icon each, complete output on click, a box only for commands', async () => {
+  const t = await open('dark', 440, 900);
+  const state = stepsState();
+  await t.host({ type: 'state', state });
+  await t.page.waitForSelector('.step');
+  const YELLOW = 'rgb(232, 197, 71)';
+  const RED = 'rgb(255, 107, 107)';
+  // One line per step: what it was, on what, and how it went.
+  const rows = () => t.page.$$eval('.step', (els) => els.map((e) => [[...e.classList].find((c) => c.startsWith('k-')).slice(2), e.querySelector('.step-label').textContent, e.querySelector('.step-title')?.textContent ?? '', e.querySelector('.step-meta')?.textContent ?? '']));
+  assert.deepEqual(await rows(), [
+    ['think', 'Thought', '', ''],
+    ['read', 'Read', 'src/middleware/auth.ts', '0.4s'],
+    ['run', 'Bash', 'Measure request latency', '4.1s'],
+    ['run', 'Bash', 'Print the build log', '38s'],
+    ['edit', 'Edit', 'src/middleware/auth.ts', ''],
+    ['mcp', 'docs › search', 'token caching', ''],
+    ['run', 'Bash', 'Run the linter', 'failed'],
+    ['web', 'Webfetch', 'https://expressjs.com/en/guide/using-middleware.html', 'running'],
+  ]);
+  // Steps that follow one another share a timeline; the text between them stands on its own.
+  assert.deepEqual(await t.page.$$eval('.steps', (els) => els.map((e) => e.children.length)), [7, 1]);
+  // Nothing is boxed: a step is a line on a rail, and the rail joins it to the next.
+  const look = await t.page.$$eval('.step', (els) => els.map((e) => ({ border: getComputedStyle(e).borderTopWidth, rail: getComputedStyle(e, '::before').display !== 'none' && getComputedStyle(e, '::before').width === '1px', icon: !!e.querySelector('.step-icon svg') })));
+  assert.ok(look.every((l) => l.border === '0px' && l.icon));
+  assert.deepEqual(look.map((l) => l.rail), [true, true, true, true, true, true, false, false]);
+  // Icons take the accent of the model's maker (opencode: yellow); a failed step is red, a running one sits in a ring.
+  const colours = await t.page.$$eval('.step', (els) => els.map((e) => getComputedStyle(e.querySelector('.step-icon')).color));
+  assert.deepEqual([...new Set(colours.filter((_, i) => i !== 6))], [YELLOW]);
+  assert.equal(colours[6], RED);
+  assert.equal(await t.page.$eval('.step.failed .step-meta', (el) => getComputedStyle(el).color), RED);
+  assert.equal(await t.page.$eval('.step.running .step-icon', (el) => getComputedStyle(el, '::after').borderTopColor), YELLOW);
+  assert.equal(await t.page.$eval('.step.running .step-meta', (el) => getComputedStyle(el).color), YELLOW);
+  assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
+  // The rest of the chat takes the same accent: top line, message box, send button, links.
+  assert.equal(await t.page.$eval('.app', (el) => getComputedStyle(el).borderTopColor), YELLOW);
+  assert.equal(await t.page.$eval('.md [data-href]', (el) => getComputedStyle(el).color), YELLOW);
+  await t.shot('34-steps-timeline-dark');
+
+  const step = (n) => `.step:nth-child(${n})`;
+  const head = (n) => `.steps:first-of-type ${step(n)} .step-head`;
+  // Thinking opens to the thought.
+  await t.page.click(head(1));
+  assert.equal(await t.page.$eval(head(1), (el) => el.getAttribute('aria-expanded')), 'true');
+  assert.match(await t.text(`${step(1)} .reasoning-text`), /the middleware is the first place to look/);
+  await t.page.click(head(1));
+  assert.equal(await t.page.$(`${step(1)} .step-body`), null);
+  // A file read opens to its input and output, without a box.
+  await t.page.click(head(2));
+  assert.deepEqual(await t.page.$$eval(`${step(2)} .fold-label`, (els) => els.map((e) => e.textContent)), ['Input', 'Output']);
+  assert.match(await t.text(`${step(2)} .step-text:last-of-type .tool-io`), /req\.auth = verify/);
+  assert.equal(await t.page.$(`${step(2)} .io-box`), null);
+  // A command keeps a box: IN is the command alone, OUT what it printed.
+  await t.page.click(head(3));
+  assert.deepEqual(await t.page.$$eval(`${step(3)} .io-box .io-label`, (els) => els.map((e) => e.textContent)), ['IN', 'OUT']);
+  assert.deepEqual(await t.page.$$eval(`${step(3)} .io-box .tool-io`, (els) => els.map((e) => e.textContent)), ['npm run bench -- --route /health', 'GET /health  1000 requests\np50 212 ms   p95 388 ms']);
+  assert.notEqual(await t.page.$eval(`${step(3)} .io-box`, (el) => getComputedStyle(el).borderTopWidth), '0px');
+  await t.shot('35-steps-command-open-dark');
+  await t.page.click(head(3));
+
+  // A very long output: the first 200 lines at once, all 5,000 on request. Nothing is left out.
+  const before = Date.now();
+  await t.page.click(head(4));
+  await t.page.waitForSelector(`${step(4)} .step-more`);
+  assert.ok(Date.now() - before < 1500, 'opening a step with a long output is quick');
+  const lines = () => t.page.$eval(`${step(4)} .io-row:last-child .tool-io`, (el) => el.textContent.split('\n'));
+  assert.equal((await lines()).length, 200);
+  assert.equal(await t.text(`${step(4)} .step-more`), 'Show all 5,000 lines');
+  // The block scrolls inside itself instead of making the chat endless.
+  assert.ok(await t.page.$eval(`${step(4)} .io-row:last-child .tool-io`, (el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 360));
+  // Copy takes the whole output, shown or not.
+  await t.clearPosted();
+  await t.page.hover(`${step(4)} .io-row:last-child .step-text`);
+  await t.page.click(`${step(4)} .io-row:last-child .step-copy`);
+  assert.equal((await t.posted('copy'))[0].text, state.messages[1].parts[3].output);
+  await t.page.click(`${step(4)} .step-more`);
+  await t.page.waitForFunction((sel) => !document.querySelector(sel), {}, `${step(4)} .step-more`);
+  const all = await lines();
+  assert.equal(all.length, 5000);
+  assert.equal(all.at(-1), 'build line 5000');
+  await t.page.click(head(4));
+
+  // A failed command shows what it printed and why it failed, in red.
+  await t.page.click(head(7));
+  assert.deepEqual(await t.page.$$eval(`${step(7)} .io-row:last-child .tool-io`, (els) => els.map((e) => [e.textContent.includes('14:3  error') || e.textContent, e.classList.contains('error')])), [[true, false], ['Command exited with 1', true]]);
+  assert.equal(await t.page.$eval(`${step(7)} .tool-io.error`, (el) => getComputedStyle(el).color), RED);
+  // A step that is still running says so.
+  await t.page.click('.steps:last-of-type .step-head');
+  assert.match(await t.text('.steps:last-of-type .step-body'), /Still running/);
+  // It finishing updates the line in place, and it stays open.
+  const part = state.messages[1].parts[8];
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 's2', part: { ...part, status: 'completed', output: 'Using middleware', endedAt: part.startedAt + 2600 } } });
+  await t.page.waitForFunction(() => document.querySelector('.steps:last-of-type .step-meta')?.textContent === '2.6s');
+  assert.ok(await t.page.$('.steps:last-of-type .step.done.open'));
+  assert.match(await t.text('.steps:last-of-type .step-body'), /Using middleware/);
+  assert.deepEqual(t.consoleErrors, []);
+
+  // The companion takes the accent too, and follows a change of model.
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.accent === '#e8c547', { timeout: 15000 });
+  await t.host({ type: 'patch', patch: { model: { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' } } });
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.accent === '#d97757');
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.step-icon')).color === 'rgb(217, 119, 87)');
+  // With provider colours off, everything is the extension's own teal again.
+  await t.host({ type: 'patch', patch: { providerColors: false } });
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki').dataset.accent === '');
+  assert.equal(await t.page.$eval('.step-icon', (el) => getComputedStyle(el).color), 'rgb(66, 224, 207)');
+  await t.page.close();
+
+  // On a light theme the accent is darkened until icons and links in it can be read.
+  const light = await open('light', 320, 760);
+  await light.host({ type: 'state', state: stepsState() });
+  await light.page.waitForSelector('.step');
+  const contrast = await light.page.evaluate(() => {
+    const lum = (c) => {
+      const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const probe = document.createElement('span');
+    probe.style.color = getComputedStyle(document.querySelector('.step-icon')).color;
+    document.body.appendChild(probe);
+    const fg = lum(getComputedStyle(probe).color);
+    probe.remove();
+    return 1.05 / (fg + 0.05);
+  });
+  assert.ok(contrast >= 4.5, `accent on a light theme has a contrast of ${contrast.toFixed(2)}`);
+  // In a narrow side bar a long title is cut short, and the state stays in view.
+  const fit = await light.page.$$eval('.step', (els) => els.every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth && (!e.querySelector('.step-meta') || e.querySelector('.step-meta').getBoundingClientRect().right <= document.documentElement.clientWidth)));
+  assert.ok(fit);
+  assert.equal(await light.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  await light.page.click('.steps:first-of-type .step:nth-child(3) .step-head');
+  await light.shot('36-steps-light-narrow');
+  assert.deepEqual(light.consoleErrors, []);
+  await light.page.close();
 });
 
 await browser.close();

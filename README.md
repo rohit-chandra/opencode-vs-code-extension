@@ -28,6 +28,7 @@ Works on **Windows, macOS and Linux**, including remote windows (SSH, WSL, dev c
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
+|  | [Steps of a reply](#steps-of-a-reply) |  |  |
 |  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
 |  | [Token usage and cost](#token-usage) |  |  |
@@ -43,7 +44,7 @@ Works on **Windows, macOS and Linux**, including remote windows (SSH, WSL, dev c
 | **Codex** | Your installed `codex` CLI | Your ChatGPT account (Plus / Pro / Team) by default; an OpenAI API key if you choose it |
 | **Copilot / VS Code models** | VS Code's Language Model API | Your GitHub Copilot subscription, plus models other extensions register |
 
-The chat takes the colour of the model's maker, so you always see who you are talking to: a strip along the top of the chat, the message box's border and a dot under the companion turn **orange for Claude**, green for OpenAI, blue for Gemini, purple for Copilot, grey for local models, and so on. It follows the model, not the route: Claude through Copilot or OpenRouter is still orange. `opencodeHub.chat.providerColors` turns it off.
+The chat takes the colour of the model's maker as its accent, so you always see who you are talking to: **orange for Claude**, green for OpenAI, yellow for opencode's own models, blue for Gemini, purple for Copilot, grey for local models, and so on. The strip along the top of the chat, the message box, the send button, links, the icons of a reply's steps and the companion all take it. It follows the model, not the route: Claude through Copilot or OpenRouter is still orange. A step that failed is red whatever the colour. `opencodeHub.chat.providerColors` turns it off.
 
 **Your subscription comes first.** Every engine that can sign in with a plan (opencode, Claude Code, Codex, Copilot) offers that before an API key, which is billed per token and is always the last option. Direct BYOK is for API keys and local models only, so its menu starts by pointing you to the engines that use your plan.
 
@@ -386,6 +387,17 @@ Questions are not approvals, so they are shown in Auto mode too.
 | Claude Code | Claude's `AskUserQuestion` tool, in every permission mode |
 | Direct BYOK, Copilot | A small `ask_user` tool the extension offers to the model. `opencodeHub.chat.askQuestions` turns it off; a model that takes no tools simply goes without it |
 | Codex | No question tool in this mode: it asks in plain text and you answer in the chat |
+
+### Steps of a reply
+
+What the agent does on the way to its answer is a timeline: one line per step, with an icon for the kind of action (thinking, reading a file, searching, running a command, editing, fetching a page, a sub-agent, a to-do list, an MCP tool), what it acted on, and how long it took.
+
+![A reply's steps as a timeline: thinking, a file read opened to its input and output, a command opened to its IN and OUT box, and a failed command in red](docs/images/steps.png)
+
+- **Click a step** to open it, and again to close it. It shows the step's complete input and output; a block that gets tall scrolls inside itself, and a copy button takes the whole text.
+- **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
+- **A very long output** draws its first 200 lines at once and offers the rest with **Show all**. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
+- **Running** steps show their icon in a ring; a **failed** step is red, whatever the accent.
 
 ### Sub-agents
 

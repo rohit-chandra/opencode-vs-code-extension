@@ -697,30 +697,214 @@ kbd {
   color: #c62f2f;
 }
 
-/* folds: reasoning + tool cards */
-.fold {
-  border: 1px solid var(--oh-border);
-  border-radius: var(--oh-radius);
-  min-width: 0;
-}
-.fold-head {
+/* steps: thinking and tool calls, one line each on a rail */
+.steps {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 4px 8px;
-  text-align: left;
+  flex-direction: column;
   min-width: 0;
 }
-.fold-head:hover {
+.step {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 4px;
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+/* The rail: a hairline from under this step's icon down to the next one. */
+.step::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 25px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--oh-border);
+}
+.step:last-child::before {
+  display: none;
+}
+.step-icon {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin-top: 3px;
+  border-radius: 50%;
+  color: var(--oh-accent);
+}
+/* Running: the same icon in a ring. Failed: red, whoever the provider is. */
+.step.running .step-icon {
+  background: color-mix(in srgb, var(--oh-accent) 16%, transparent);
+}
+.step.running .step-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oh-accent);
+  border-radius: 50%;
+  animation: agent-pulse 1.6s ease-in-out infinite;
+}
+.step.failed .step-icon {
+  color: var(--oh-bad);
+}
+.step-main {
+  flex: 1;
+  min-width: 0;
+}
+.step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: calc(100% + 5px);
+  min-width: 0;
+  min-height: 25px;
+  margin-left: -5px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  text-align: left;
+}
+.step-head:hover {
   background: var(--oh-hover);
 }
-.fold-title,
+.step-label {
+  flex: none;
+  max-width: 60%;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step.reasoning .step-label {
+  font-weight: 400;
+  color: var(--oh-muted);
+}
+.step-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--oh-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-title.mono {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.93em;
+}
+.step-meta {
+  flex: none;
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.step.running .step-meta {
+  color: var(--oh-accent);
+}
+.step.failed .step-meta {
+  color: var(--oh-bad);
+}
+.step-head .chev {
+  flex: none;
+  align-self: center;
+  color: var(--oh-muted);
+  transform: rotate(180deg);
+}
+.step-title + .chev,
+.step-label + .chev {
+  margin-left: auto;
+}
+.step-body {
+  padding: 3px 0 7px;
+  min-width: 0;
+}
+.step-body .fold-label {
+  padding: 4px 0 3px;
+}
+.step-note {
+  padding: 4px 0;
+  color: var(--oh-muted);
+}
+/* Input and output: complete, in a block that scrolls once it gets tall. */
+.step-text {
+  position: relative;
+  min-width: 0;
+}
+.step-text .tool-io {
+  border-radius: 4px;
+  background: var(--oh-code-bg);
+}
+.step-copy {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--oh-surface);
+  opacity: 0;
+}
+.step-text:hover .step-copy,
+.step-copy:focus-visible {
+  opacity: 1;
+}
+.step-more {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  border-radius: 0 0 4px 4px;
+  background: var(--oh-code-bg);
+  color: var(--oh-accent);
+  text-align: left;
+  font-size: 0.92em;
+}
+.step-more:hover {
+  text-decoration: underline;
+}
+/* A command keeps a box: what went in, what came out. */
+.io-box {
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--oh-code-bg);
+  overflow: hidden;
+}
+.io-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  min-width: 0;
+}
+.io-row + .io-row {
+  border-top: 1px solid var(--oh-border);
+}
+.io-label {
+  padding: 10px 0 0 10px;
+  color: var(--oh-muted);
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+}
+.io-out {
+  min-width: 0;
+}
+.io-box .tool-io,
+.io-box .step-more {
+  background: none;
+}
+.io-box .step-note {
+  padding: 8px 10px;
+}
+.fold-label {
+  padding: 5px 10px 0;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
 .tool-name {
   flex: none;
   font-weight: 600;
-}
-.tool-name {
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 0.93em;
   max-width: 60%;
@@ -736,25 +920,8 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fold-head .chev {
-  margin-left: auto;
-  flex: none;
-  color: var(--oh-muted);
-  transition: transform 0.15s;
-}
-.fold.open .chev {
-  transform: rotate(180deg);
-}
-.fold-body {
-  border-top: 1px solid var(--oh-border);
-}
-.fold-label {
-  padding: 5px 10px 0;
-  color: var(--oh-muted);
-  font-size: 0.85em;
-}
 .tool-io {
-  max-height: 260px;
+  max-height: 360px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -762,12 +929,8 @@ kbd {
 .tool-io.error {
   color: var(--oh-bad);
 }
-.reasoning {
-  border-style: dashed;
-  color: var(--oh-muted);
-}
 .reasoning-text {
-  padding: 8px 10px;
+  color: var(--oh-muted);
   white-space: pre-wrap;
   font-style: italic;
 }
@@ -1934,9 +2097,33 @@ kbd {
 
 /* Provider colour: a strip along the top of the chat, the message box's border, and a dot
    by the model name. --oh-provider is set from the model in use (Claude orange, OpenAI green…). */
+/*
+ * The accent is the colour of whoever makes the model in use (see providerColors.ts): the
+ * top line, the message box, the send button, links, step icons and running states all take
+ * it, so the colour alone says who is answering. Failures stay red and warnings amber.
+ * On a light theme the colour is darkened until text and icons in it are readable.
+ */
 .app.branded {
+  --oh-accent: var(--oh-provider);
+  --oh-accent-ink: #15171a;
   border-top: 2px solid var(--oh-provider);
   transition: border-color 0.25s ease;
+}
+body.vscode-light .app.branded,
+body.vscode-high-contrast-light .app.branded {
+  --oh-accent: color-mix(in srgb, var(--oh-provider) 55%, #000);
+  --oh-accent-ink: #ffffff;
+}
+.app.branded .md a,
+.app.branded .link {
+  color: var(--oh-accent);
+}
+.app.branded .btn.primary {
+  background: var(--oh-accent);
+  color: var(--oh-accent-ink);
+}
+.app.branded .btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--oh-accent) 86%, var(--vscode-foreground));
 }
 .app.branded .input-box {
   border-color: color-mix(in srgb, var(--oh-provider) 55%, var(--vscode-input-border, var(--oh-border)));
@@ -2237,7 +2424,7 @@ body.vscode-light .when-custom input {
   opacity: 0.7;
 }
 .agent-dot.running {
-  background: var(--oh-ok);
+  background: var(--oh-accent);
   opacity: 1;
   animation: agent-pulse 1.6s ease-in-out infinite;
 }
@@ -2418,7 +2605,7 @@ button.agent-node.selected {
   font-size: 0.92em;
 }
 .agent-state.running {
-  color: var(--oh-ok);
+  color: var(--oh-accent);
 }
 .agent-state.error {
   color: var(--oh-bad);
@@ -2482,7 +2669,7 @@ button.agent-node.selected {
   margin-top: 12px;
 }
 /* A call made by a sub-agent sits under the call that started the agent. */
-.fold.tool.by-agent {
+.step.by-agent {
   margin-left: 18px;
 }
 /* A side bar whose control row is already full: the dot and the number say it, and the model name keeps its room. */

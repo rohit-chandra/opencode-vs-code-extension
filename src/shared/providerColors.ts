@@ -28,7 +28,8 @@ const BRANDS: Record<string, ProviderBrand> = {
   zhipu: { id: 'zhipu', label: 'Z.ai (GLM)', color: '#3b82f6' },
   huggingface: { id: 'huggingface', label: 'Hugging Face', color: '#ffd21e' },
   copilot: { id: 'copilot', label: 'GitHub Copilot', color: '#a371f7' },
-  opencode: { id: 'opencode', label: 'opencode', color: '#42e0cf' },
+  // Yellow: opencode's teal read as the same colour as OpenAI's green at a glance.
+  opencode: { id: 'opencode', label: 'opencode', color: '#e8c547' },
   local: { id: 'local', label: 'Local model', color: '#8b949e' },
 };
 

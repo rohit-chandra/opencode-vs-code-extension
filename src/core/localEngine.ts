@@ -6,6 +6,7 @@ import { newId } from './ids';
 import type { Pricing } from './listPrices';
 import { LocalSessionStore } from './localSessions';
 import type { StoredSession } from './localSessions';
+import { clipOutput } from '../shared/steps';
 import { truncate } from './slashCommands';
 import { estimateCost } from './usageLedger';
 import { QUESTIONS_SKIPPED, answersAsText, parseQuestions } from '../shared/questions';
@@ -92,6 +93,7 @@ export class AssistantWriter {
     }
     const { sub, ...rest } = patch;
     Object.assign(part, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
+    if (rest.output) part.output = clipOutput(rest.output);
     // A fresh object every time: the copies already handed out must not change under their readers.
     if (sub) part.sub = { status: 'running', ...part.sub, ...Object.fromEntries(Object.entries(sub).filter(([, v]) => v !== undefined)) };
     if ((part.status === 'completed' || part.status === 'error') && !part.endedAt) part.endedAt = Date.now();

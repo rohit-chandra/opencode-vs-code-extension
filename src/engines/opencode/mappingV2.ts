@@ -1,3 +1,4 @@
+import { clipOutput } from '../../shared/steps';
 import { totalTokens } from '../../shared/types';
 import type { AuthField, AuthMethod, ChatMessage, McpServerInfo, McpStatus, ModelRef, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
 import { mapUsage } from './mapping';
@@ -98,10 +99,8 @@ export const textPartId = (messageId: string, ordinal: number) => `${messageId}:
 export const reasoningPartId = (messageId: string, ordinal: number) => `${messageId}:reasoning:${ordinal}`;
 export const toolPartId = (messageId: string, callId: string) => `${messageId}:tool:${callId}`;
 
-const MAX_TOOL_OUTPUT = 20_000;
-function clip(text: string): string {
-  return text.length > MAX_TOOL_OUTPUT ? text.slice(0, MAX_TOOL_OUTPUT) + `\n… (${text.length - MAX_TOOL_OUTPUT} more characters)` : text;
-}
+/** Tool output is kept up to a generous limit; see `clipOutput`. */
+const clip = clipOutput;
 
 export function toolOutput(content: V2ToolContent[] | undefined): string | undefined {
   if (!content?.length) return undefined;

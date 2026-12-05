@@ -1,3 +1,4 @@
+import { clipOutput } from '../../shared/steps';
 import { toEffortLevels } from '../../shared/effort';
 import { totalTokens } from '../../shared/types';
 import type { ChatMessage, EffortLevel, McpServerInfo, McpStatus, ModelInfo, Part, PermissionRequest, ProviderInfo, QuestionRequest, SessionInfo, SlashCommand, SubAgentRun, TokenUsage, ToolPart, ToolStatus } from '../../shared/types';
@@ -132,10 +133,8 @@ function taskAgent(input: unknown, metadata: Record<string, unknown> | undefined
   };
 }
 
-const MAX_TOOL_OUTPUT = 20_000;
-function clip(text: string): string {
-  return text.length > MAX_TOOL_OUTPUT ? text.slice(0, MAX_TOOL_OUTPUT) + `\n… (${text.length - MAX_TOOL_OUTPUT} more characters)` : text;
-}
+/** Tool output is kept up to a generous limit; see `clipOutput`. */
+const clip = clipOutput;
 
 function fileNameFromUrl(url: string | undefined): string {
   if (!url || url.startsWith('data:')) return 'attachment';

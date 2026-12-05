@@ -24,12 +24,13 @@ function loadAvatarBundle(): Promise<void> {
   return loading;
 }
 
-export function Avatar({ mood, work, style, poke }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number }) {
+/** `accent`: the colour of the model's maker, which the companion takes; undefined keeps its own teal. */
+export function Avatar({ mood, work, style, poke, accent }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<AvatarHandle | undefined>(undefined);
   // The bundle loads asynchronously; keep the latest props so the avatar starts in the right state.
-  const latest = useRef({ mood, style, work });
-  latest.current = { mood, style, work };
+  const latest = useRef({ mood, style, work, accent });
+  latest.current = { mood, style, work, accent };
 
   useEffect(() => {
     let cancelled = false;
@@ -42,6 +43,7 @@ export function Avatar({ mood, work, style, poke }: { mood: Mood; work: WorkKind
           const light = document.body.classList.contains('vscode-light') || document.body.classList.contains('vscode-high-contrast-light');
           handle.current = window.OkiAvatar.mount(canvas.current, { style: latest.current.style, mood: latest.current.mood, light });
           handle.current.setWork(latest.current.work);
+          handle.current.setAccent(latest.current.accent);
           send({ type: 'avatarReady', renderer: handle.current.renderer });
         })
         .catch((err) => send({ type: 'log', level: 'warn', message: String(err) }));
@@ -65,6 +67,7 @@ export function Avatar({ mood, work, style, poke }: { mood: Mood; work: WorkKind
   useEffect(() => handle.current?.setMood(mood), [mood]);
   useEffect(() => handle.current?.setWork(work), [work]);
   useEffect(() => handle.current?.setStyle(style), [style]);
+  useEffect(() => handle.current?.setAccent(accent), [accent]);
   useEffect(() => {
     if (poke) handle.current?.react('poke');
   }, [poke]);

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.10.0
+
+### Changed
+
+- **A reply's steps are a timeline, not a stack of boxes.** Thinking and every tool call is one line on a thin rail, with an icon for the kind of action (read, search, run, edit, web, sub-agent, to-do, MCP tool), what it acted on, and how long it took. Click a line to open the step and again to close it. A running step shows its icon in a ring; a failed one is red.
+- **A step shows its complete output.** Opening a step shows all of its input and output, in a block that scrolls once it gets tall, with a copy button for the whole text. A very long output draws its first 200 lines at once and offers the rest with **Show all**. opencode's tool output was cut at 20,000 characters; up to 500,000 are kept now (about 7,000 lines), for every engine, and a step says how much was left out if a command prints more.
+- **Commands keep a box**, with what went **IN** and what came **OUT**, like a terminal.
+- **The colour of the model's maker is the accent of the whole chat.** Until now it coloured the top strip, the message box and a dot. Now the send button, links, step icons, running states, the agent map and the companion take it too, so the colour alone says who is answering. Failed steps stay red and warnings amber. On a light theme the colour is darkened until text in it can be read.
+- **opencode's own models are yellow.** Their teal was too close to OpenAI's green to tell apart at a glance. Claude stays orange and OpenAI green.
+- **The companion takes the accent**: orange with Claude, green with OpenAI, yellow with opencode, in both the buddy and the dots style. With `opencodeHub.chat.providerColors` off it is teal as before.
+
 ## v0.9.0
 
 ### Added

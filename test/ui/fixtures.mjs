@@ -145,6 +145,35 @@ export const agentsState = (now = Date.now()) => ({
   ],
 });
 
+/**
+ * A reply with one step of every kind, drawn as a timeline: thinking, a file read, commands
+ * (one short, one with a very long output, one that failed), an edit, an MCP tool and a
+ * step that is still running. The model is opencode's own, so the accent is opencode's.
+ */
+export const stepsState = (now = Date.now()) => ({
+  ...base,
+  sessionId: 'ses_1',
+  activity: 'busy',
+  model: { providerId: 'opencode', modelId: 'big-pickle' },
+  messages: [
+    { id: 's1', sessionId: 'ses_1', role: 'user', createdAt: now - 60_000, parts: [{ id: 's1p', type: 'text', text: 'Why is every request so slow after the auth change?' }] },
+    {
+      id: 's2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 59_000, model: { providerId: 'opencode', modelId: 'big-pickle' },
+      parts: [
+        { id: 'st1', type: 'reasoning', text: 'The slowdown started with the auth change, so the middleware is the first place to look.' },
+        { id: 'st2', type: 'tool', tool: 'read', callId: 'k2', status: 'completed', title: 'src/middleware/auth.ts', input: { filePath: 'src/middleware/auth.ts' }, output: '14  req.auth = verify(req.headers.authorization);', startedAt: now - 50_000, endedAt: now - 49_600 },
+        { id: 'st3', type: 'tool', tool: 'bash', callId: 'k3', status: 'completed', title: 'Measure request latency', input: { command: 'npm run bench -- --route /health', description: 'Measure request latency' }, output: 'GET /health  1000 requests\np50 212 ms   p95 388 ms', startedAt: now - 49_000, endedAt: now - 44_900 },
+        { id: 'st4', type: 'tool', tool: 'bash', callId: 'k4', status: 'completed', title: 'Print the build log', input: { command: 'cat build.log' }, output: Array.from({ length: 5000 }, (_, i) => `build line ${i + 1}`).join('\n'), startedAt: now - 44_000, endedAt: now - 6_000 },
+        { id: 'st5', type: 'tool', tool: 'edit', callId: 'k5', status: 'completed', title: 'src/middleware/auth.ts', input: { filePath: 'src/middleware/auth.ts', oldString: 'req.auth = verify(', newString: 'req.auth ??= verify(' }, output: 'Edit applied.', startedAt: now - 5_900, endedAt: now - 5_880 },
+        { id: 'st6', type: 'tool', tool: 'mcp__docs__search', callId: 'k6', status: 'completed', title: 'token caching', input: { query: 'token caching' }, output: '2 pages found.' },
+        { id: 'st7', type: 'tool', tool: 'bash', callId: 'k7', status: 'error', title: 'Run the linter', input: { command: 'npm run lint' }, output: 'src/middleware/auth.ts\n  14:3  error', error: 'Command exited with 1' },
+        { id: 'st8', type: 'text', text: 'The middleware verified the token on every request. See [the docs](https://expressjs.com/en/guide/using-middleware.html).' },
+        { id: 'st9', type: 'tool', tool: 'webfetch', callId: 'k9', status: 'running', title: 'https://expressjs.com/en/guide/using-middleware.html', input: { url: 'https://expressjs.com/en/guide/using-middleware.html' }, startedAt: now - 2_000 },
+      ],
+    },
+  ],
+});
+
 const day = (offset) => {
   const d = new Date(now - offset * 86400_000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

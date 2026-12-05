@@ -106,3 +106,25 @@ export const IconEye = svg(
     <circle cx="8" cy="8" r="1.8" />
   </>,
 );
+/** A terminal window with a prompt: a command is run. */
+export const IconTerminal = svg(
+  <>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+    <path d="m5 6.5 2 1.5-2 1.5M8.5 10H11" />
+  </>,
+);
+export const IconGlobe = svg(
+  <>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M2.5 8h11M8 2.5c1.8 1.6 2.6 3.4 2.6 5.5S9.8 11.9 8 13.5C6.2 11.9 5.4 10.1 5.4 8S6.2 4.1 8 2.5Z" />
+  </>,
+);
+/** A checklist: the agent's plan or to-do list. */
+export const IconList = svg(<path d="m2.5 4.5 1 1 1.8-2M2.5 9.5l1 1 1.8-2M8 4.5h5.5M8 9.5h5.5M8 13h5.5" />);
+/** A head and shoulders with a spark: work handed to a sub-agent. */
+export const IconAgent = svg(
+  <>
+    <circle cx="7" cy="5.5" r="2.5" />
+    <path d="M2.5 13.5c.6-2.4 2.3-3.6 4.5-3.6s3.9 1.2 4.5 3.6M12.5 2v3M11 3.5h3" />
+  </>,
+);

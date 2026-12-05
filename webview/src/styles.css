@@ -2114,6 +2114,25 @@ body.vscode-high-contrast-light .app.branded {
   --oh-accent: color-mix(in srgb, var(--oh-provider) 55%, #000);
   --oh-accent-ink: #ffffff;
 }
+/* Focus rings, input borders and checkboxes ask the theme for its focus colour first; in a
+   branded chat that is the accent too, so nothing keeps the theme's blue next to it. */
+.app.branded {
+  --vscode-focusBorder: var(--oh-accent);
+}
+/* What is chosen in a menu, a popup or a segmented control is tinted with the accent. */
+.app.branded .menu-item.active,
+.app.branded .popup-item.active,
+.app.branded .segmented > button.on {
+  background: color-mix(in srgb, var(--oh-accent) 20%, transparent);
+  color: var(--vscode-foreground);
+}
+.app.branded .segmented > button.on {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oh-accent) 45%, transparent);
+}
+.app.branded .spinner {
+  border-color: var(--oh-accent);
+  border-top-color: transparent;
+}
 .app.branded .md a,
 .app.branded .link {
   color: var(--oh-accent);

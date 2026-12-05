@@ -594,7 +594,30 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
   await t.shot('16-provider-openai');
   await t.host({ type: 'patch', patch: { engine: 'direct', model: { providerId: 'google', modelId: 'gemini-2.5-pro' } } });
   await t.page.waitForFunction(() => document.querySelector('.app').dataset.provider === 'google');
-  // Off: no strip, no dot, the theme's own border.
+  // Grok is pink on any route, and a maker nobody has heard of takes the engine's colour: never grey, never none.
+  await t.host({ type: 'patch', patch: { engine: 'opencode', model: { providerId: 'opencode', modelId: 'grok-4.7' } } });
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.app')).borderTopColor === 'rgb(236, 72, 153)');
+  assert.equal((await frame()).provider, 'xai');
+  await t.host({ type: 'patch', patch: { model: { providerId: 'openrouter', modelId: 'minimax/minimax-m2' } } });
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.app')).borderTopColor === 'rgb(232, 197, 71)');
+  assert.equal((await frame()).provider, 'opencode');
+  // Chosen items and focus outlines take the accent instead of the theme's blue.
+  const now = Date.now();
+  const sessions = ['claude-code', 'opencode', 'vscode-lm', 'codex', 'direct'].map((engine, i) => ({ id: `e${i}`, engine, title: `Session ${i}`, createdAt: now - i * 60000, updatedAt: now - i * 60000 }));
+  await t.host({ type: 'patch', patch: { sessions, sessionId: 'e1' } });
+  await t.page.click('.icon-btn[title="Sessions"]');
+  await t.page.waitForSelector('.segmented > button.on');
+  const mixed = await t.page.$eval('.segmented > button.on', (el) => getComputedStyle(el).backgroundColor);
+  // 20% of opencode's yellow (232, 197, 71) over nothing.
+  assert.match(mixed, /^color\(srgb 0\.9\d* 0\.7\d* 0\.2\d* \/ 0\.2\)$/, `the chosen scope is tinted with the accent (${mixed})`);
+  await t.page.focus('.search input');
+  assert.equal(await t.page.$eval('.search', (el) => getComputedStyle(el).borderTopColor), 'rgb(232, 197, 71)');
+  // The history tags each session with its engine, in that engine's colour.
+  const tags = await t.page.$$eval('.engine-tag', (els) => els.map((el) => getComputedStyle(el).color));
+  assert.deepEqual(tags, ['rgb(217, 119, 87)', 'rgb(232, 197, 71)', 'rgb(163, 113, 247)', 'rgb(16, 163, 127)', 'rgb(34, 211, 238)']);
+  await t.shot('16b-history-engine-colours');
+  await t.page.click('.panel-head .icon-btn[title="Close"]').catch(() => t.page.keyboard.press('Escape'));
+  // Off: no strip, no dot, the theme's own border, plain tags.
   await t.host({ type: 'patch', patch: { providerColors: false } });
   await t.page.waitForFunction(() => !document.querySelector('.app.branded'));
   assert.equal(await t.page.$('.brand-dot'), null);

@@ -5,8 +5,9 @@ import type { EngineId, ModelRef } from './types';
  * which provider a session is using: Claude orange, OpenAI green, Gemini blue, and so on.
  *
  * The model decides, not the route to it: Claude through Copilot, OpenRouter or opencode is
- * still Claude. When the model id says nothing (an alias such as `default`), the provider
- * and then the engine decide.
+ * still Claude. When the model id says nothing (an alias such as `default`, or a maker this
+ * table has not heard of), the provider and then the engine decide, so every engine and model
+ * has a colour: a model from a new lab shows the colour of the engine it runs in.
  */
 export interface ProviderBrand {
   id: string;
@@ -19,7 +20,8 @@ const BRANDS: Record<string, ProviderBrand> = {
   anthropic: { id: 'anthropic', label: 'Anthropic (Claude)', color: '#d97757' },
   openai: { id: 'openai', label: 'OpenAI', color: '#10a37f' },
   google: { id: 'google', label: 'Google (Gemini)', color: '#4285f4' },
-  xai: { id: 'xai', label: 'xAI (Grok)', color: '#a3a3a3' },
+  // xAI's own identity is black and white, which read as "no colour" on the companion.
+  xai: { id: 'xai', label: 'xAI (Grok)', color: '#ec4899' },
   mistral: { id: 'mistral', label: 'Mistral', color: '#ffb000' },
   deepseek: { id: 'deepseek', label: 'DeepSeek', color: '#4d6bfe' },
   meta: { id: 'meta', label: 'Meta (Llama)', color: '#0a7cff' },
@@ -30,7 +32,8 @@ const BRANDS: Record<string, ProviderBrand> = {
   copilot: { id: 'copilot', label: 'GitHub Copilot', color: '#a371f7' },
   // Yellow: opencode's teal read as the same colour as OpenAI's green at a glance.
   opencode: { id: 'opencode', label: 'opencode', color: '#e8c547' },
-  local: { id: 'local', label: 'Local model', color: '#8b949e' },
+  local: { id: 'local', label: 'Local model', color: '#22d3ee' },
+  direct: { id: 'direct', label: 'Your own endpoint', color: '#22d3ee' },
 };
 
 /** Model id patterns, most specific first. Matched anywhere in `provider/model`. */
@@ -66,24 +69,33 @@ const PROVIDERS: Record<string, string> = {
   'github-copilot': 'copilot',
 };
 
-const ENGINES: Partial<Record<EngineId, string>> = {
+const ENGINES: Record<EngineId, string> = {
+  opencode: 'opencode',
   'claude-code': 'anthropic',
   codex: 'openai',
   'vscode-lm': 'copilot',
+  direct: 'direct',
 };
 
-/** The brand of the model in use, or undefined when nothing is known (the theme's accent is used). */
-export function providerBrand(engine: EngineId, model: ModelRef | undefined): ProviderBrand | undefined {
+/** The colour of an engine itself: what a session in the history is tagged with. */
+export function engineBrand(engine: EngineId): ProviderBrand {
+  return BRANDS[ENGINES[engine]]!;
+}
+
+/** The brand of the model in use; the engine's own when the model says nothing about its maker. */
+export function providerBrand(engine: EngineId, model: ModelRef | undefined): ProviderBrand {
   // An engine tied to one vendor wins: Claude Code is Claude whatever alias is picked.
   const fixed = engine === 'claude-code' || engine === 'codex' ? ENGINES[engine] : undefined;
-  if (fixed) return BRANDS[fixed];
+  if (fixed) return BRANDS[fixed]!;
   if (model) {
     const id = `${model.providerId}/${model.modelId}`;
-    for (const [re, brand] of MODEL_PATTERNS) if (re.test(model.modelId)) return BRANDS[brand];
+    for (const [re, brand] of MODEL_PATTERNS) if (re.test(model.modelId)) return BRANDS[brand]!;
     const byProvider = PROVIDERS[model.providerId.toLowerCase()];
-    if (byProvider) return BRANDS[byProvider];
-    for (const [re, brand] of MODEL_PATTERNS) if (re.test(id)) return BRANDS[brand];
+    if (byProvider) return BRANDS[byProvider]!;
+    for (const [re, brand] of MODEL_PATTERNS) if (re.test(id)) return BRANDS[brand]!;
   }
-  const byEngine = ENGINES[engine];
-  return byEngine ? BRANDS[byEngine] : undefined;
+  return engineBrand(engine);
 }
+
+/** Every colour in use, for the tests that check none is grey and all can be read. */
+export const BRAND_COLORS: readonly ProviderBrand[] = Object.values(BRANDS);

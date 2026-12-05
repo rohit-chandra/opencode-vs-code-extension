@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.1
+
+### Changed
+
+- **Grok is pink.** xAI's own black and white came out as grey, which left the companion and the top line looking as if no colour had been set.
+- **No model is left without a colour.** A model from a maker the extension does not know yet (MiniMax, Nova, an Azure deployment, your own endpoint) takes the colour of the engine it runs in: yellow in opencode, cyan in Direct BYOK. Local models are cyan instead of grey.
+- **The session history tags each session with its engine in that engine's colour**: orange for Claude Code, yellow for opencode, green for Codex, purple for Copilot, cyan for Direct BYOK.
+
+### Fixed
+
+- **The accent reaches the places that kept the theme's blue**: the chosen item in the `/` menu, in other menus and in the *All engines* switch, the focus outline of the search box, fields and checkboxes, and spinners.
+
 ## v0.11.0
 
 ### Added

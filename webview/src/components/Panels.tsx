@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
+import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
@@ -121,7 +122,11 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                     )}
                   </span>
                   <span class="row-sub">
-                    {scope === 'all' && <span class={`engine-tag ${here ? 'here' : ''}`}>{ENGINE_LABELS[x.engine]}</span>}
+                    {scope === 'all' && (
+                      <span class={`engine-tag ${here ? 'here' : ''} ${s.providerColors ? 'tinted' : ''}`} style={s.providerColors ? { '--oh-tag': engineBrand(x.engine).color } : undefined}>
+                        {ENGINE_LABELS[x.engine]}
+                      </span>
+                    )}
                     {relativeTime(x.updatedAt)}
                     {u ? `, ${compact(tokensAll(u.usage))} tokens${u.usage.cost ? `, ${money(u.usage.cost)}` : ''}` : ''}
                   </span>

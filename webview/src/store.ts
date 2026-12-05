@@ -49,6 +49,7 @@ const EMPTY: ViewState = {
   feedbackDraft: undefined,
   notice: undefined,
   loading: true,
+  modelList: { state: 'loading' },
 };
 
 type Listener = () => void;

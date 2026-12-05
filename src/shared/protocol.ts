@@ -1,4 +1,5 @@
 import type { FeedbackKind } from './feedback';
+import type { ModelListState } from './modelList';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -78,6 +79,8 @@ export interface ViewState {
   feedbackDraft: { kind: FeedbackKind; text: string } | undefined;
   notice: { level: 'info' | 'warn' | 'error'; text: string; nonce: number } | undefined;
   loading: boolean;
+  /** Whether the model list of the active engine is there, still being fetched, or could not be fetched. */
+  modelList: ModelListState;
 }
 
 export type HostToWebview =
@@ -146,6 +149,8 @@ export type WebviewToHost =
   | { type: 'accountMenu' }
   | { type: 'setApprovals'; mode: ApprovalMode }
   | { type: 'restartEngine' }
+  /** "Try again" in the model picker, after the list could not be loaded. */
+  | { type: 'retryModels' }
   /** Attach a condensed copy of a saved session to the next message. */
   | { type: 'attachSession'; sessionId: string; engine?: EngineId }
   /** Close a message the extension wrote itself (/help, /doctor). */

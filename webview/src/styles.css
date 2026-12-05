@@ -2837,3 +2837,20 @@ button.agent-node.selected {
 .md-use {
   align-self: flex-start;
 }
+
+/* ---- Model picker: what it says while the list is loading or could not be loaded ---- */
+.models-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.models-note p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.models-note .spinner {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 6px;
+}

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAX_IMAGE_BYTES, isImageMime, mimeForPath } from '../core/attachments';
 import { CatalogCache } from '../core/catalogCache';
+import { retryDelay } from '../shared/modelList';
 import type { Disposable } from '../core/emitter';
 import type { Engine, Logger } from '../core/engine';
 import { errorMessage } from '../core/engine';
@@ -110,6 +111,10 @@ export class ChatController {
   private catalogEngine: EngineId | undefined;
   /** The last model list of each engine, shown at once while the fresh one is fetched. */
   private readonly catalog: CatalogCache;
+  /** How often the model list has been asked for again since it last failed to arrive, or came back empty. */
+  private catalogRetries = { failed: 0, empty: 0 };
+  /** Scales the waits between those tries (the tests shorten them). */
+  catalogRetryScale = 1;
   /** Renderer the webview's companion is using, once it has mounted. */
   avatarRenderer: 'webgl' | '2d' | undefined;
 
@@ -156,6 +161,7 @@ export class ChatController {
       feedbackDraft: undefined,
       notice: undefined,
       loading: true,
+      modelList: { state: 'loading' },
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -180,23 +186,27 @@ export class ChatController {
     if (!this.host.workspaceTrusted()) {
       // Starting an engine runs executables and loads project configuration (MCP servers,
       // plugins), so nothing is started until the user trusts the workspace.
-      this.set({ loading: false, trusted: false, capabilities: engine.capabilities, sessions: [], sessionId: undefined, messages: [], providers: [], agents: [], mcp: [], commands: mergeCommands([]) });
+      this.set({ loading: false, trusted: false, capabilities: engine.capabilities, sessions: [], sessionId: undefined, messages: [], providers: [], agents: [], mcp: [], commands: mergeCommands([]), modelList: { state: 'ready' } });
       return;
     }
-    this.set({ loading: true, trusted: true, capabilities: engine.capabilities });
+    this.resetCatalogRetries();
+    this.set({ loading: true, trusted: true, capabilities: engine.capabilities, modelList: this.hasModels() ? { state: 'ready' } : { state: 'loading' } });
     // Show what this engine listed last time straight away, so the model can be picked while the
     // engine starts and its account is asked; the fresh list replaces it below.
     if (this.state.providers.length === 0) {
       const cached = await this.catalog.get(engine.id, this.host.cwd());
       if (run !== this.activation) return;
-      if (cached && this.state.providers.length === 0) this.applyCatalog(engine.id, cached.providers, cached.agents, cached.commands, cached.model);
+      if (cached && this.state.providers.length === 0) {
+        this.applyCatalog(engine.id, cached.providers, cached.agents, cached.commands, cached.model);
+        if (this.hasModels()) this.set({ modelList: { state: 'ready' } });
+      }
     }
     const status = await engine.start();
     if (run !== this.activation) return;
     // What an engine can do may depend on the version that turned out to be installed.
     if (this.state.capabilities !== engine.capabilities) this.set({ capabilities: engine.capabilities });
     if (status.state !== 'ready') {
-      this.set({ loading: false, sessions: [], sessionId: undefined, messages: [], providers: [], agents: [], mcp: [], commands: mergeCommands([]), model: undefined, agent: undefined, auth: undefined });
+      this.set({ loading: false, sessions: [], sessionId: undefined, messages: [], providers: [], agents: [], mcp: [], commands: mergeCommands([]), model: undefined, agent: undefined, auth: undefined, modelList: { state: 'failed', detail: status.detail ?? `${ENGINE_LABELS[engine.id]} is not available.` } });
       return;
     }
     this.lastModelCheck = Date.now();
@@ -237,6 +247,12 @@ export class ChatController {
         fn();
       }, ms),
     );
+  }
+
+  private cancel(key: string): void {
+    const existing = this.timers.get(key);
+    if (existing) clearTimeout(existing);
+    this.timers.delete(key);
   }
 
   private set(patch: Partial<ViewState>): void {
@@ -292,28 +308,96 @@ export class ChatController {
 
   /* ----------------------------------------------------------- refreshers */
 
+  private hasModels(): boolean {
+    return this.state.providers.some((p) => p.models.length > 0);
+  }
+
+  private resetCatalogRetries(): void {
+    this.catalogRetries = { failed: 0, empty: 0 };
+    this.cancel('catalog-retry');
+  }
+
+  /**
+   * Ask the active engine for its models, agents and commands and put them on screen.
+   *
+   * A list that could not be fetched is not a list: what is on screen stays, nothing is saved,
+   * and the engine is asked again after a growing wait (a server that has only just started can
+   * be too busy to answer in time). The same goes, more briefly, for an engine that answers
+   * with no models at all, because a server may answer before it has read its providers.
+   */
   private async refreshCatalog(): Promise<void> {
     const engine = this.engine;
     if (engine.status().state !== 'ready') return;
-    const [providers, agents, commands] = await Promise.all([
-      engine.listProviders().catch((e) => (this.host.log.warn(`listProviders: ${errorMessage(e)}`), [])),
-      engine.listAgents().catch(() => []),
-      engine.listCommands().catch(() => []),
+    const saved = this.host.state.get<ModelRef>(`model.${engine.id}`);
+    // Whether a list of this engine was already settled: only then is a provider that appears news.
+    const settled = this.state.modelList.state === 'ready';
+    let failure: string | undefined;
+    const [providers, agents, commands, early] = await Promise.all([
+      engine.listProviders().catch((e) => {
+        failure = errorMessage(e);
+        this.host.log.warn(`listProviders: ${failure}`);
+        return [] as ProviderInfo[];
+      }),
+      engine.listAgents().catch(() => undefined),
+      engine.listCommands().catch(() => undefined),
+      // Without a saved choice the engine's default is needed anyway, so it is not asked for afterwards.
+      saved ? undefined : engine.defaultModel().catch(() => undefined),
     ]);
     if (engine !== this.engine) return;
+    if (failure !== undefined) {
+      // Agents and commands that did arrive are shown; the models on screen (last time's, if any) stay.
+      if (agents || commands) this.set({ ...(agents ? { agents, agent: this.state.agent && agents.some((a) => a.name === this.state.agent) ? this.state.agent : agents[0]?.name } : {}), ...(commands ? { commands: mergeCommands(commands) } : {}) });
+      this.retryCatalog('failed', failure);
+      return;
+    }
     // A provider that became usable since the last listing (a sign-in in a terminal, a key): say so.
-    if (this.catalogEngine === engine.id) {
+    // Not while the first list of this start is still being waited for: that is not news.
+    if (this.catalogEngine === engine.id && settled) {
       const before = new Set(this.state.providers.filter((p) => p.models.length > 0).map((p) => p.id));
       const added = providers.filter((p) => p.models.length > 0 && !before.has(p.id));
       if (added.length) this.notify('info', `Connected: ${added.map((p) => `${p.name} (${p.models.length} model${p.models.length === 1 ? '' : 's'})`).join(', ')}. Pick one with the model button.`);
     }
     this.catalogEngine = engine.id;
-    const saved = this.host.state.get<ModelRef>(`model.${engine.id}`);
     const known = !!saved && providers.some((p) => p.id === saved.providerId && p.models.some((m) => m.modelId === saved.modelId));
-    const fallback = known ? undefined : await engine.defaultModel().catch(() => undefined);
+    const fallback = known ? undefined : saved ? await engine.defaultModel().catch(() => undefined) : early;
     if (engine !== this.engine) return;
-    this.applyCatalog(engine.id, providers, agents, commands, fallback);
-    this.catalog.set(engine.id, this.host.cwd(), { at: Date.now(), providers, agents, commands, model: this.state.model });
+    this.applyCatalog(engine.id, providers, agents ?? [], commands ?? [], fallback);
+    this.catalog.set(engine.id, this.host.cwd(), { at: Date.now(), providers, agents: agents ?? [], commands: commands ?? [], model: this.state.model });
+    if (this.hasModels()) {
+      this.resetCatalogRetries();
+      if (this.state.modelList.state !== 'ready') this.set({ modelList: { state: 'ready' } });
+    } else {
+      this.retryCatalog('empty');
+    }
+  }
+
+  /** The list did not arrive, or arrived empty: ask again after a wait that grows, and say so in the picker. */
+  private retryCatalog(kind: 'failed' | 'empty', failure?: string): void {
+    const delay = retryDelay(kind, this.catalogRetries[kind]);
+    if (delay === undefined) {
+      // Given up for now. Opening the picker, "Try again" there, or a change the engine reports asks again.
+      this.cancel('catalog-retry');
+      if (kind === 'empty') this.set({ modelList: { state: 'ready' } });
+      else if (!this.hasModels()) this.set({ modelList: { state: 'failed', detail: failure ?? '' } });
+      return;
+    }
+    this.catalogRetries[kind]++;
+    if (!this.hasModels()) {
+      const state = kind === 'empty' ? 'checking' : 'loading';
+      if (this.state.modelList.state !== state) this.set({ modelList: { state } });
+    }
+    this.debounce('catalog-retry', delay * this.catalogRetryScale, () => void this.refreshCatalog());
+  }
+
+  /** "Try again" in the model picker: start the engine if it is not running, then list its models from scratch. */
+  async retryModels(): Promise<void> {
+    if (!this.host.workspaceTrusted()) return;
+    if (this.engine.status().state !== 'ready') return this.restartEngine();
+    this.resetCatalogRetries();
+    this.set({ modelList: this.hasModels() ? { state: 'ready' } : { state: 'loading' } });
+    this.lastModelCheck = Date.now();
+    this.engine.refreshModels?.();
+    await this.refreshCatalog();
   }
 
   /** Put an engine's models, agents and commands on screen, and settle which model and agent are selected. */
@@ -432,7 +516,10 @@ export class ChatController {
   private recheckModels(minAgeMs: number): void {
     const engine = this.engine;
     if (!this.host.workspaceTrusted() || engine.status().state !== 'ready') return;
-    if (Date.now() - this.lastModelCheck < minAgeMs) return;
+    // A list that is missing is asked for whenever somebody looks, not only when it has aged.
+    const missing = !this.hasModels() && !this.state.loading && !this.timers.has('catalog-retry');
+    if (Date.now() - this.lastModelCheck < minAgeMs && !missing) return;
+    if (missing) this.catalogRetries.failed = 0;
     this.lastModelCheck = Date.now();
     // Engines that keep their own copy re-ask in the background and report a change; the others answer live.
     engine.refreshModels?.();
@@ -624,7 +711,8 @@ export class ChatController {
 
   async setEngine(engine: EngineId): Promise<void> {
     if (!this.engines.has(engine) || engine === this.state.engine) return;
-    this.set({ engine, capabilities: this.engines.get(engine)!.capabilities, sessions: [], sessionId: undefined, messages: [], permissions: [], questions: [], providers: [], agents: [], mcp: [], model: undefined, effort: undefined, agent: undefined, activity: 'idle', sessionUsage: undefined, commands: mergeCommands([]), canRetry: false, recentModels: [], auth: undefined });
+    this.resetCatalogRetries();
+    this.set({ engine, capabilities: this.engines.get(engine)!.capabilities, sessions: [], sessionId: undefined, messages: [], permissions: [], questions: [], providers: [], agents: [], mcp: [], modelList: { state: 'loading' }, model: undefined, effort: undefined, agent: undefined, activity: 'idle', sessionUsage: undefined, commands: mergeCommands([]), canRetry: false, recentModels: [], auth: undefined });
     this.stopSignInWait();
     await this.host.state.update('engine', engine);
     await this.activate();
@@ -682,7 +770,8 @@ export class ChatController {
   async pickModel(): Promise<void> {
     const items = this.state.providers.flatMap((p) => p.models.map((m) => ({ label: m.name, description: p.name, detail: m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k context` : undefined, value: { providerId: m.providerId, modelId: m.modelId } as ModelRef })));
     if (items.length === 0) {
-      this.notify('warn', 'No models available for this engine yet. Use /providers to connect one.');
+      const waiting = this.state.loading || this.state.modelList.state === 'loading' || this.state.modelList.state === 'checking';
+      this.notify('warn', waiting ? `The models of ${ENGINE_LABELS[this.state.engine]} are still loading. Try again in a moment.` : 'No models available for this engine yet. Use /providers to connect one.');
       return;
     }
     const picked = await this.host.pick(items, { title: 'OpenCode Hub: Select Model', placeholder: 'Model for this workspace' });
@@ -1901,6 +1990,8 @@ export class ChatController {
         return this.setApprovals(msg.mode === 'auto' ? 'auto' : 'ask');
       case 'restartEngine':
         return this.restartEngine();
+      case 'retryModels':
+        return this.retryModels();
       case 'attachSession':
         return this.attachSession(msg.sessionId, msg.engine);
       case 'addModel':

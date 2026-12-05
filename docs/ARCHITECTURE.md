@@ -121,3 +121,11 @@ Scheduled messages belong to the controller (`ChatController.schedule`, `deliver
 ## HTML previews
 
 A fenced block with the language `html-preview` is drawn instead of shown as code (`webview/src/preview.ts`); `/preview <request>` asks a model for one by appending instructions after a marker (`src/shared/htmlPreview.ts`), which the chat hides when it shows the request. The markup goes through DOMPurify with a stricter configuration than Markdown, its stylesheets are scoped, and it is mounted in a shadow root inside an element with `contain: content`, so neither its CSS nor a positioned element can reach the chat around it. A block that is still streaming stays code until its fence is closed.
+
+## The model list after a start
+
+`ChatController.refreshCatalog` asks the active engine for its models, agents and commands. `ViewState.modelList` (`src/shared/modelList.ts`) says where that stands, so the picker can say what it is waiting for: `loading` (no list yet), `checking` (the engine answered with no models and is asked again), `failed` (it could not be asked) or `ready`.
+
+A list that could not be fetched is not an empty list. What is on screen stays (usually the copy from `CatalogCache`), nothing is saved, and the engine is asked again after 1, 2, 4, 8, 15 and 30 seconds. An engine that answers with no models is asked three more times, because a server that has only just started may answer before it has read its providers. After that, opening the picker or "Try again" in it asks again; "Try again" also starts an engine that did not start. `opencode serve` gets two minutes to start, and after ten seconds its status says that the start is slow.
+
+`test/e2e/modelList.test.ts` runs this against the real server on both opencode APIs, with a proxy that fails or empties the catalogue requests (`test/helpers/faultProxy.ts`) and a launcher that starts the CLI late.

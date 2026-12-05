@@ -18,10 +18,26 @@ export interface RunningServer {
 
 export type OpencodeApi = 'v1' | 'v2';
 
-const START_TIMEOUT_MS = 45_000;
+/**
+ * How long `opencode serve` gets to say where it listens. A warm start takes a second or two;
+ * a cold one on a busy machine takes several times that. Giving up leaves the chat without an
+ * engine until somebody presses "Try again", so the wait is generous, and the chat says when a
+ * start is slow (`SLOW_START_MS`) instead of ending it early.
+ */
+export const START_TIMEOUT_MS = 120_000;
+/** After this long the chat says that the start is taking longer than usual. */
+export const SLOW_START_MS = 10_000;
+
+export interface StartOptions {
+  timeoutMs?: number;
+  slowAfterMs?: number;
+  /** Called once when the server has not come up after `slowAfterMs`. */
+  onSlow?: () => void;
+}
 
 /** Start `opencode serve` for the workspace, or attach to a configured server. */
-export async function startOpencodeServer(ctx: EngineContext, directory: string): Promise<RunningServer> {
+export async function startOpencodeServer(ctx: EngineContext, directory: string, options: StartOptions = {}): Promise<RunningServer> {
+  const timeoutMs = options.timeoutMs ?? START_TIMEOUT_MS;
   const attachUrl = ctx.config<string>('opencode.serverUrl', '').trim();
   if (attachUrl) {
     const password = ctx.config<string>('opencode.serverPassword', '') || (ctx.env ?? process.env).OPENCODE_SERVER_PASSWORD || undefined;
@@ -54,10 +70,15 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
   const baseUrl = await new Promise<string>((resolve, reject) => {
     let out = '';
     let found = false;
+    const slow = setTimeout(() => options.onSlow?.(), options.slowAfterMs ?? SLOW_START_MS);
     const timer = setTimeout(() => {
       killTree(child);
-      reject(new EngineError(`opencode serve did not start within ${START_TIMEOUT_MS / 1000}s.`, stderrTail.trim().slice(-600) || undefined));
-    }, START_TIMEOUT_MS);
+      reject(new EngineError(`opencode serve did not start within ${Math.round(timeoutMs / 1000)}s.`, stderrTail.trim().slice(-600) || 'Press "Try again". If it keeps happening, run `opencode serve` in a terminal to see what it is waiting for.'));
+    }, timeoutMs);
+    const clear = () => {
+      clearTimeout(timer);
+      clearTimeout(slow);
+    };
     const onData = (chunk: Buffer) => {
       if (found) return; // keep draining the pipe, but stop buffering once the URL is known
       out += chunk.toString();
@@ -65,7 +86,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
       if (m) {
         found = true;
         out = '';
-        clearTimeout(timer);
+        clear();
         resolve(m[1]);
       }
     };
@@ -77,12 +98,12 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string)
       for (const line of text.split(/\r?\n/)) if (line.trim() && !/OPENCODE_SERVER_PASSWORD/.test(line)) ctx.log.debug(`[opencode] ${line}`);
     });
     child.on('error', (err) => {
-      clearTimeout(timer);
+      clear();
       reject(new EngineError(`Failed to start opencode: ${err.message}`));
     });
     child.on('exit', (code, signal) => {
       exited = true;
-      clearTimeout(timer);
+      clear();
       const reason = `opencode serve exited (${signal ?? code})`;
       reject(new EngineError(reason, stderrTail.trim().slice(-600) || undefined));
       for (const l of exitListeners) l(reason);

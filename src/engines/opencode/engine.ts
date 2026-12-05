@@ -72,6 +72,10 @@ export class OpencodeEngine implements Engine {
   /** Follows the child sessions sub-agents run in (OpenCode 1; `OpencodeV2` has its own). */
   private subagents = new SubAgentTracker((event) => this.emitter.fire(event));
 
+  /** How long the server gets to start, and after how long the chat says it is slow (the tests shorten both). */
+  startTimeoutMs: number | undefined;
+  slowStartAfterMs: number | undefined;
+
   constructor(private readonly ctx: EngineContext) {}
 
   onEvent(listener: (event: EngineEvent) => void): Disposable {
@@ -98,7 +102,13 @@ export class OpencodeEngine implements Engine {
     this.setStatus('starting', 'Starting opencode…');
     try {
       const directory = this.ctx.cwd() ?? this.ctx.storageDir;
-      this.server = await startOpencodeServer(this.ctx, directory);
+      this.server = await startOpencodeServer(this.ctx, directory, {
+        timeoutMs: this.startTimeoutMs,
+        slowAfterMs: this.slowStartAfterMs,
+        onSlow: () => {
+          if (this.state.state === 'starting') this.setStatus('starting', 'opencode is taking longer than usual to start. Still waiting for it…');
+        },
+      });
       this.client = new OpencodeClient(this.server.connection);
       if (this.server.api === 'v2') {
         this.v2 = new OpencodeV2(this.server.connection, this.server.owned, (event) => this.emitter.fire(event), this.ctx.log);

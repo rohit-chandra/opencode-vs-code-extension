@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { CatalogCache } from '../../src/core/catalogCache';
@@ -754,6 +754,65 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       held.release();
       controller2.dispose();
       await direct2.dispose();
+    }
+  });
+
+  it('a model list that fails to arrive, or arrives empty, is asked for again and never replaces or saves over a good one', async () => {
+    await controller.flush();
+    const ctx2 = makeContext({ cwd: project.dir, env: project.env, settings: ctx.settings });
+    await ctx2.secrets.set(secretKeyFor('mockoai'), 'k');
+    const host2 = new FakeHost(ctx2);
+    await host2.state.update('engine', 'direct');
+    const direct2 = new DirectEngine(ctx2, mcp);
+    const real = direct2.listProviders.bind(direct2);
+    // First the engine cannot be asked, then it answers with nothing, then with its models.
+    const answers: ('fail' | 'empty')[] = ['fail', 'fail', 'empty'];
+    let asked = 0;
+    direct2.listProviders = async () => {
+      asked++;
+      const next = answers.shift();
+      if (next === 'fail') throw new Error('the provider did not answer');
+      return next === 'empty' ? [] : real();
+    };
+    const controller2 = new ChatController(new Map<EngineId, Engine>([['direct', direct2]]), new UsageLedger(new MemoryStore()), host2);
+    controller2.catalogRetryScale = 0.05;
+    const states: string[] = [];
+    try {
+      await controller2.handleMessage({ type: 'ready' });
+      await controller2.activate();
+      // Activation is over without a list: the picker says it is still loading, and the model picker command says the same.
+      expect(host2.view!.loading).toBe(false);
+      expect(host2.view!.providers).toEqual([]);
+      expect(host2.view!.modelList).toEqual({ state: 'loading' });
+      await controller2.pickModel();
+      expect(host2.view!.notice).toMatchObject({ level: 'warn', text: 'The models of Direct BYOK are still loading. Try again in a moment.' });
+      const seen = host2.posted.length;
+      const v = await host2.until((s) => s.providers.some((p) => p.id === 'mockoai' && p.models.length > 0), 10_000, 'the models after two failures and an empty answer');
+      for (const m of host2.posted.slice(seen)) if (m.type === 'patch' && m.patch.modelList) states.push(m.patch.modelList.state);
+      expect(asked).toBeGreaterThanOrEqual(4);
+      expect(v.model?.providerId).toBe('mockoai');
+      await host2.until((s) => s.modelList.state === 'ready', 5000, 'the list to be marked as there');
+      // The first list of a start is not announced as a provider that was just connected.
+      expect(host2.posted.some((m) => m.type === 'patch' && /^Connected:/.test(m.patch.notice?.text ?? ''))).toBe(false);
+      expect(states.filter((s) => s !== 'ready')).toEqual(['checking']);
+
+      // Later the provider stops answering: the list on screen stays, and so does the saved copy.
+      await controller2.flush();
+      answers.push('fail', 'fail', 'fail', 'fail', 'fail', 'fail', 'fail');
+      controller2.catalogRetryScale = 0.001;
+      controller2.onModelsConfigChanged();
+      await host2.until(() => answers.length === 0, 10_000, 'every retry to have been made');
+      await sleep(100);
+      expect(host2.view!.providers.some((p) => p.id === 'mockoai' && p.models.length > 0)).toBe(true);
+      expect(host2.view!.modelList).toEqual({ state: 'ready' });
+      await controller2.flush();
+      const saved = readdirSync(path.join(ctx2.storageDir, 'catalog')).filter((n) => n.startsWith('direct-'));
+      expect(saved).toHaveLength(1);
+      expect(JSON.parse(readFileSync(path.join(ctx2.storageDir, 'catalog', saved[0]), 'utf8')).snapshot.providers[0].models.length).toBeGreaterThan(0);
+    } finally {
+      controller2.dispose();
+      await direct2.dispose();
+      ctx2.cleanup();
     }
   });
 

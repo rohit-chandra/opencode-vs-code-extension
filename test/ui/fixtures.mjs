@@ -65,6 +65,7 @@ export const base = {
   feedbackDraft: undefined,
   notice: undefined,
   loading: false,
+  modelList: { state: 'ready' },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

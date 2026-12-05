@@ -185,6 +185,8 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
   };
 
   const engineStatus = s.engines.find((e) => e.engine === s.engine);
+  // Nothing to choose from yet: say that the list is on its way instead of asking for a choice.
+  const modelsPending = !s.model && s.trusted && !s.providers.some((p) => p.models.length > 0) && (s.loading || s.modelList.state === 'loading' || s.modelList.state === 'checking');
   const modelInfo = s.model && s.providers.flatMap((p) => p.models).find((m) => m.providerId === s.model!.providerId && m.modelId === s.model!.modelId);
   // Thinking effort: shown only for models whose engine has such a setting.
   const efforts = modelInfo?.efforts ?? [];
@@ -324,8 +326,8 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
           )}
         </span>
 
-        <button type="button" class="pill model" title={s.model ? `${s.model.providerId}/${s.model.modelId}${brand ? ` · ${brand.label}` : ''}` : 'Choose a model'} onClick={() => onOpenPanel('models')}>
-          <span class="pill-text">{modelInfo?.name ?? s.model?.modelId ?? 'Choose model'}</span>
+        <button type="button" class="pill model" title={s.model ? `${s.model.providerId}/${s.model.modelId}${brand ? ` · ${brand.label}` : ''}` : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'} onClick={() => onOpenPanel('models')}>
+          <span class="pill-text">{modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model')}</span>
           <IconChevron size={11} />
         </button>
 

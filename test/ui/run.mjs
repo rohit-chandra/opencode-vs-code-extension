@@ -1368,16 +1368,42 @@ await test('questions: one at a time, with an answer of your own', async () => {
   await t.page.close();
 });
 
-await test('model picker says it is loading while an engine is asked for the first time', async () => {
+await test('model picker says what it is waiting for, and offers to try again when the list could not be loaded', async () => {
   const t = await open();
-  await t.host({ type: 'state', state: { ...base, providers: [], model: undefined, loading: true } });
+  const engines = (status) => base.engines.map((e) => (e.engine === 'opencode' ? { engine: 'opencode', ...status } : e));
+  // The engine is still starting: the model button and the picker both say so.
+  await t.host({ type: 'state', state: { ...base, engines: engines({ state: 'starting', detail: 'Starting opencode…' }), providers: [], model: undefined, loading: true, modelList: { state: 'loading' } } });
+  await t.page.waitForFunction(() => document.querySelector('.pill.model .pill-text')?.textContent === 'Loading models…');
   await t.page.click('.pill.model');
   await t.page.waitForSelector('.sheet .empty-note');
-  assert.equal(await t.text('.sheet .empty-note'), 'Loading models…');
+  assert.equal(await t.text('.sheet .empty-note'), 'Starting opencode… Its models show up here as soon as it is running.');
+  assert.ok(await t.page.$('.sheet .empty-note .spinner'));
   // Opening the picker tells the host, which checks with the engine that the list is current.
   assert.deepEqual(await t.posted('modelsShown'), [{ type: 'modelsShown' }]);
+  // A slow start says so in the engine's own words.
+  await t.host({ type: 'patch', patch: { engines: engines({ state: 'starting', detail: 'opencode is taking longer than usual to start. Still waiting for it…' }) } });
+  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent.startsWith('opencode is taking longer than usual to start.'));
+  // Running, and asked for its models.
+  await t.host({ type: 'patch', patch: { engines: engines({ state: 'ready', version: '1.19.6' }) } });
+  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent === 'Loading the models of opencode… They show up here by themselves.');
+  // It answered with nothing so far, and is asked again.
+  await t.host({ type: 'patch', patch: { loading: false, modelList: { state: 'checking' } } });
+  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent.startsWith('opencode has listed no models yet. Checking again…'));
+  assert.equal(await t.text('.pill.model .pill-text'), 'Loading models…');
+  await t.shot('41-models-loading');
+  // It could not be asked: the reason, and a way to try again without reloading the window.
+  await t.host({ type: 'patch', patch: { modelList: { state: 'failed', detail: 'opencode server unreachable (GET config/providers): The operation was aborted due to timeout' } } });
+  await t.page.waitForSelector('.sheet .models-note .btn');
+  assert.equal(await t.text('.sheet .models-note p'), 'Could not load the models of opencode. opencode server unreachable (GET config/providers): The operation was aborted due to timeout');
+  assert.equal(await t.page.$('.sheet .empty-note .spinner'), null);
+  assert.equal(await t.text('.pill.model .pill-text'), 'Choose model');
+  await t.shot('42-models-failed');
+  await t.page.click('.sheet .models-note .btn');
+  assert.deepEqual(await t.posted('retryModels'), [{ type: 'retryModels' }]);
+  await t.host({ type: 'patch', patch: { modelList: { state: 'loading' } } });
+  await t.page.waitForFunction(() => !document.querySelector('.sheet .models-note .btn'));
   // The list arrives: the note gives way to it without reopening the picker.
-  await t.host({ type: 'patch', patch: { providers: base.providers, model: base.model, loading: false } });
+  await t.host({ type: 'patch', patch: { providers: base.providers, model: base.model, loading: false, modelList: { state: 'ready' } } });
   await t.page.waitForFunction(() => !document.querySelector('.sheet .empty-note') && document.querySelectorAll('.sheet .row').length > 0);
   // Nothing connected is a different message.
   await t.host({ type: 'patch', patch: { providers: [], model: null } });

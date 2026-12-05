@@ -5,6 +5,7 @@ import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
 import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
+import { modelListNote } from '../../../src/shared/modelList';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { IconCheck, IconChevron, IconClock, IconClose, IconLink, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
@@ -161,6 +162,24 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
 
 /* ------------------------------------------------------------------ models */
 
+/** What the picker says while it has no models: what it is waiting for, or what went wrong and how to try again. */
+function ModelsNote({ s }: { s: ViewState }) {
+  const note = modelListNote(s.modelList, s.engines.find((e) => e.engine === s.engine), ENGINE_LABELS[s.engine], s.loading);
+  return (
+    <div class="empty-note models-note" role="status">
+      <p>
+        {note.busy && <span class="spinner" aria-hidden="true" />}
+        {note.text}
+      </p>
+      {note.retry && (
+        <button type="button" class="btn small" onClick={() => send({ type: 'retryModels' })}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 const MAX_MODEL_ROWS = 150;
 
 export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void }) {
@@ -237,7 +256,7 @@ export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void 
           </ul>
         </section>
       )}
-      {groups.length === 0 && <p class="empty-note">{s.providers.length ? 'No model matches.' : s.loading ? 'Loading models…' : 'No models yet. Connect a provider to see its models here.'}</p>}
+      {groups.length === 0 && (s.providers.some((p) => p.models.length > 0) ? <p class="empty-note">No model matches.</p> : <ModelsNote s={s} />)}
       {groups.map((p) => (
         <section key={p.id} class="group">
           <h3>{p.name}</h3>

@@ -315,7 +315,7 @@ Every model in the picker has a small arrow on its row. It opens one page about 
 - **Context size**: how much the model can read at once.
 - **Pricing**: input, output, cache read and cache write per million tokens, and the dearer long-context prices where a model has them, with the prompt size they start at. Copilot's are in AI credits, as Copilot bills them; everything else is in dollars.
 
-![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](docs/images/model-details.png)
+![Details of a Copilot model: where its effort level is set, its context size, and its prices in AI credits with where they come from](docs/images/model-details.png)
 
 Under the prices is where they come from. Nothing on the page is a guess: a part the engine did not report is left out, and a model nobody lists a price for says so.
 

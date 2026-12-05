@@ -1,6 +1,6 @@
 import type { EngineContext } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
-import { catalogProviderFor, listPrice } from '../../core/listPrices';
+import { catalogProviderFor, listPrice, listPriceInfo } from '../../core/listPrices';
 import type { Pricing } from '../../core/listPrices';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
@@ -105,7 +105,7 @@ export class DirectEngine extends LocalEngine {
   private async fetchModels(p: ReturnType<typeof resolveProvider>, key: string | undefined): Promise<ModelInfo[]> {
     const efforts = effortsFor(p.type);
     const ids = await fetchModelIds(p.type, p.baseUrl, key, p.headers);
-    return ids.map((m) => ({ providerId: p.id, modelId: m.id, name: m.name ?? m.id, pricing: p.pricing?.[m.id], supportsTools: true, efforts })).sort((a, b) => a.name.localeCompare(b.name));
+    return ids.map((m) => ({ providerId: p.id, modelId: m.id, name: m.name ?? m.id, ...this.priceInfo(p, m.id), supportsTools: true, efforts })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** Minimum age of a provider's list before `refreshModels` asks the provider again. */
@@ -147,7 +147,7 @@ export class DirectEngine extends LocalEngine {
         const key = await this.apiKey(p);
         const connected = p.keyless || !!key;
         const efforts = effortsFor(p.type);
-        let models: ModelInfo[] = (p.models ?? []).map((id) => ({ providerId: p.id, modelId: id, name: id, pricing: p.pricing?.[id], supportsTools: true, efforts }));
+        let models: ModelInfo[] = (p.models ?? []).map((id) => ({ providerId: p.id, modelId: id, name: id, ...this.priceInfo(p, id), supportsTools: true, efforts }));
         if (models.length === 0 && connected) {
           const cached = this.modelCache.get(p.id);
           if (cached && Date.now() - cached.at < MODEL_CACHE_MS) {
@@ -174,6 +174,13 @@ export class DirectEngine extends LocalEngine {
 
   override async setMcpEnabled(name: string, enabled: boolean): Promise<void> {
     await this.mcp.setEnabled(name, enabled);
+  }
+
+  /** The same prices as `listPricing`, with where they are from, for the model details. */
+  private priceInfo(p: ReturnType<typeof resolveProvider>, modelId: string): Pick<ModelInfo, 'pricing' | 'pricingSource'> {
+    if (p.keyless) return {};
+    const own = p.pricing?.[modelId];
+    return own ? { pricing: own, pricingSource: 'From your settings (opencodeHub.providers)' } : listPriceInfo(catalogProviderFor(p.baseUrl), modelId);
   }
 
   /** Prices set in settings win; otherwise the list price of a known provider. Local servers cost nothing. */

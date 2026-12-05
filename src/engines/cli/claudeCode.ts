@@ -5,7 +5,7 @@ import type { EngineAccount, EngineContext } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
-import { listedModels } from '../../core/listPrices';
+import { listPriceInfo, listedModels } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
 import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, SlashCommand } from '../../shared/types';
@@ -196,6 +196,11 @@ export class ClaudeCodeEngine extends LocalEngine {
     }
     models.push(...moreModels(models, reported));
     if (efforts) for (const m of models.slice(listed)) m.efforts = efforts;
+    // API list prices, for reference: Claude Code reports each reply's cost itself.
+    for (const m of models) {
+      const info = listPriceInfo('anthropic', m.resolvedId ?? m.modelId);
+      if ('pricing' in info) Object.assign(m, info, { pricingNote: 'With a Claude plan you are not billed per token: this is what the same tokens cost through the API.' });
+    }
     return [{ id: 'claude-code', name: 'Claude Code', connected: true, models }];
   }
 

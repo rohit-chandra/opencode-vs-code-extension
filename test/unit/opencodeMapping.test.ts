@@ -75,8 +75,9 @@ describe('opencode mapping', () => {
       true,
     );
     expect(p.models.map((m) => m.modelId)).toEqual(['a', 'b']);
-    expect(p.models[1]).toMatchObject({ name: 'Beta', contextWindow: 200000, supportsImages: true, supportsTools: true, supportsReasoning: true, pricing: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } });
-    expect(p.models[0]).toMatchObject({ name: 'a', supportsImages: true, supportsTools: true, contextWindow: undefined, pricing: undefined });
+    expect(p.models[1]).toMatchObject({ name: 'Beta', contextWindow: 200000, supportsImages: true, supportsTools: true, supportsReasoning: true, pricing: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 }, pricingSource: 'Reported by opencode' });
+    expect(p.models[0]).toMatchObject({ name: 'a', supportsImages: true, supportsTools: true, contextWindow: undefined });
+    expect(p.models[0].pricing).toBeUndefined();
   });
 
   it('maps MCP status, commands and permission requests', () => {

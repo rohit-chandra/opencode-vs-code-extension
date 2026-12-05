@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { copilotListPrice, copilotPriceRows } from '../../src/core/copilotPrices';
 import { VscodeLmEngine } from '../../src/engines/vscodeLm/engine';
 import type { LmApi } from '../../src/engines/vscodeLm/engine';
 import type { McpManager, McpTool } from '../../src/mcp/manager';
@@ -131,6 +132,77 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     // No MCP servers: the only tool offered is the one for asking you questions.
     expect(model.requests[0].options.tools!.map((t) => t.name)).toEqual(['ask_user']);
     ctx.cleanup();
+  });
+
+  it('takes the tokens and the bill Copilot reports with a response, call by call', async () => {
+    const usage = (u: object) => ({ mimeType: 'usage', data: new TextEncoder().encode(JSON.stringify(u)) });
+    const model = {
+      ...fakeModel(() => []),
+      id: 'claude-sonnet-5.5',
+      name: 'Claude Sonnet 5.5',
+      inputCost: 200,
+      outputCost: 1000,
+      cacheCost: 10,
+      cacheWriteCost: 250,
+    };
+    const script = (n: number) =>
+      n === 1
+        ? [new TextPart('First.'), { mimeType: 'stateful_marker', data: new Uint8Array([1]) }, usage({ prompt_tokens: 60_000, completion_tokens: 2_000, total_tokens: 62_000, prompt_tokens_details: { cached_tokens: 0, cache_creation_input_tokens: 10_000 }, copilot_usage: { total_nano_aiu: 14_500_000_000 } })]
+        : [new TextPart('Second.'), usage({ prompt_tokens: 61_000, completion_tokens: 1_000, total_tokens: 62_000, prompt_tokens_details: { cached_tokens: 60_000 } })];
+    model.sendRequest = async (messages, options) => {
+      model.requests.push({ messages, options });
+      const parts = script(model.requests.length);
+      return { stream: (async function* () { for (const p of parts) yield p; })() };
+    };
+    const { engine, ctx } = makeEngine([model]);
+    await engine.start();
+    const [info] = (await engine.listProviders())[0].models;
+    expect(info).toMatchObject({ pricing: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, pricingSource: 'Reported by VS Code', credits: true });
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const ref = { providerId: 'copilot', modelId: 'claude-sonnet-5.5' };
+    await engine.sendPrompt(session.id, { text: 'one', attachments: [], model: ref });
+    await rec.waitIdle(session.id);
+    await engine.sendPrompt(session.id, { text: 'two', attachments: [], model: ref });
+    await rec.waitIdle(session.id);
+    const [, first, , second] = rec.messages(session.id);
+    // Billed by Copilot's server: 14.5 credits = $0.145 (which is also 50,000 in + 10,000 cache write + 2,000 out at Sonnet's prices).
+    expect(first.usage).toEqual({ input: 50_000, output: 2_000, reasoning: 0, cacheRead: 0, cacheWrite: 10_000, cost: expect.closeTo(0.145, 10) });
+    // No bill in the response: 1,000 in × $2/M + 60,000 cached × $0.10/M + 1,000 out × $10/M = $0.018 = 1.8 credits.
+    expect(second.usage).toEqual({ input: 1_000, output: 1_000, reasoning: 0, cacheRead: 60_000, cacheWrite: 0, cost: expect.closeTo(0.018, 10) });
+    expect(first.usage!.estimated).toBeUndefined();
+    expect(first.parts).toMatchObject([{ type: 'text', text: 'First.' }]);
+    ctx.cleanup();
+  });
+
+  it('marks tokens it had to count itself as an estimate, priced from GitHub\'s list', async () => {
+    // Any model GitHub lists, whatever the table holds this week.
+    const listed = copilotPriceRows().find((r) => !r.promo)!;
+    const price = copilotListPrice(listed.name)!.pricing;
+    const model = { ...fakeModel(() => [new TextPart('Hello there')]), id: 'listed-model', name: listed.name };
+    const { engine, ctx } = makeEngine([model]);
+    await engine.start();
+    expect((await engine.listProviders())[0].models[0].pricingSource).toMatch(/^GitHub's price list of /);
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'hi', attachments: [], model: { providerId: 'copilot', modelId: 'listed-model' } });
+    await rec.waitIdle(session.id);
+    const u = rec.messages(session.id)[1].usage!;
+    expect(u.estimated).toBe(true);
+    expect(u.output).toBe(Math.ceil('Hello there'.length / 4));
+    expect(u.cost).toBeGreaterThan(0);
+    expect(u.cost).toBeCloseTo((u.input * price.input + u.output * price.output) / 1e6, 12);
+    // A model nobody lists a price for shows tokens only.
+    const other = fakeModel(() => [new TextPart('ok')]);
+    const b = makeEngine([other]);
+    await b.engine.start();
+    const recB = record(b.engine);
+    const s2 = await b.engine.createSession();
+    await b.engine.sendPrompt(s2.id, { text: 'hi', attachments: [], model: { providerId: 'copilot', modelId: 'gpt-x' } });
+    await recB.waitIdle(s2.id);
+    expect(recB.messages(s2.id)[1].usage).toMatchObject({ cost: 0, estimated: true });
+    ctx.cleanup();
+    b.ctx.cleanup();
   });
 
   it('sends several attachments with the prompt', async () => {

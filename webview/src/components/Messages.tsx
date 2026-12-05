@@ -2,7 +2,7 @@ import { Component, h } from 'preact';
 import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, Part } from '../../../src/shared/types';
-import { compact, money, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
+import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { IconAgent, IconBrain, IconCheck, IconChevron, IconClose, IconCopy, IconFile, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
@@ -376,7 +376,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
           {u && message.completedAt && (
             <div
               class="meta"
-              title={`${message.model ? `${message.model.modelId}: ` : ''}${usageDetail(u)}.${(message.calls ?? 1) > 1 ? ` This reply took ${message.calls} model calls, and each one reads the conversation again.` : ''}${message.contextTokens ? ` Context after this reply: ${message.contextTokens.toLocaleString()} tokens.` : ''}${u.cost > 0 ? ` ${money(u.cost)} is what the engine reported, or an estimate from list prices.` : ''}`}
+              title={`${message.model ? `${message.model.modelId}: ` : ''}${usageDetail(u)}.${(message.calls ?? 1) > 1 ? ` This reply took ${message.calls} model calls, and each one reads the conversation again.` : ''}${message.contextTokens ? ` Context after this reply: ${message.contextTokens.toLocaleString()} tokens.` : ''}${u.estimated ? ' Token counts are estimates.' : ''}${u.cost > 0 ? ` ${costSource(u, message.model)}` : ''}`}
             >
               {/* The model that answered, as the provider names it: a model's own idea of its name can be out of date. */}
               {canCopy && message.model && <span class="meta-model">{message.model.modelId}</span>}
@@ -384,7 +384,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
               {tokensCached(u) > 0 && <span class="meta-cached">{compact(tokensCached(u))} cached</span>}
               <span>{compact(tokensOut(u))} out</span>
               {(message.calls ?? 1) > 1 && <span>{message.calls} calls</span>}
-              {u.cost > 0 && <span>{money(u.cost)}</span>}
+              {u.cost > 0 && <span>{costText(u, message.model)}</span>}
             </div>
           )}
         </div>

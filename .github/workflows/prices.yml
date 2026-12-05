@@ -2,7 +2,8 @@ name: Model prices
 
 # Keeps cost estimates current without anyone doing anything. Once a week the list prices
 # that ship with the extension (src/core/prices.json) are regenerated from the model catalogue
-# the opencode CLI carries. When a price changed or a model was added, the change is committed
+# the opencode CLI carries, and GitHub Copilot's (src/core/copilotPrices.json) from the table
+# GitHub publishes in github/docs. When a price changed or a model was added, the change is committed
 # to main as a patch version with a changelog line, CI is started for it, and the Release
 # workflow publishes it once CI is green. Nothing happens in a week without changes.
 #
@@ -39,9 +40,19 @@ jobs:
           cp src/core/prices.json "$RUNNER_TEMP/before.json"
           npm run prices
           note="$(node scripts/prices-diff.mjs "$RUNNER_TEMP/before.json" src/core/prices.json)"
+          # Only the date in the file moved: keep it as it was.
+          if [ -z "$note" ]; then git checkout -- src/core/prices.json; fi
+          # GitHub Copilot's prices, from the table GitHub publishes in its docs repository.
+          git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/github/docs "$RUNNER_TEMP/github-docs"
+          git -C "$RUNNER_TEMP/github-docs" sparse-checkout set data/tables/copilot content/copilot/reference/copilot-billing
+          cp src/core/copilotPrices.json "$RUNNER_TEMP/copilot-before.json"
+          npm run prices:copilot -- "$RUNNER_TEMP/github-docs"
+          if node -e "const m=(f)=>JSON.stringify(require(f).models);process.exit(m(process.argv[1])===m(process.argv[2])?0:1)" "$RUNNER_TEMP/copilot-before.json" "$PWD/src/core/copilotPrices.json"; then
+            git checkout -- src/core/copilotPrices.json
+          else
+            note="${note:+$note }Copilot's prices were refreshed from GitHub's published list."
+          fi
           if [ -z "$note" ]; then
-            # Only the date in the file moved; keep the repository as it was.
-            git checkout -- src/core/prices.json
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No price changed this week. Nothing to do." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -71,7 +82,7 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/core/prices.json package.json package-lock.json CHANGELOG.md
+          git add src/core/prices.json src/core/copilotPrices.json package.json package-lock.json CHANGELOG.md
           git commit -m "v$version: model prices refreshed"
           git push origin HEAD:main
           # CI on main, then the Release workflow, turn this commit into the release.

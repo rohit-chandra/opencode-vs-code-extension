@@ -1111,7 +1111,7 @@ export class ChatController {
       case 'effort': {
         const model = this.currentModel();
         const levels = model?.efforts ?? [];
-        if (levels.length === 0) return this.notify('info', NO_EFFORT);
+        if (levels.length === 0) return this.notify('info', model?.effortNote ?? NO_EFFORT);
         const names = levels.map((e) => effortLabel(e.id).toLowerCase()).join(', ');
         const current = this.state.effort ? effortLabel(this.state.effort) : `default${model?.defaultEffort ? ` (${effortLabel(model.defaultEffort)})` : ''}`;
         if (!args) return this.notify('info', `Effort for ${model!.name}: ${current}. Levels: ${names}. Set one with /effort <level>; /effort default goes back to the model's own.`);

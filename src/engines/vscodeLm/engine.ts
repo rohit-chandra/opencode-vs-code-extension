@@ -7,6 +7,8 @@ import type { McpManager, McpTool } from '../../mcp/manager';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import type { EngineCapabilities, McpServerInfo, ProviderInfo } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
+import { callCost, copilotModelDetails, readUsagePart } from './copilot';
+import type { ReportedUsage } from './copilot';
 import type { ToolSpec, WireBlock, WireMessage } from '../direct/wire';
 
 /** The slice of the `vscode` module this engine uses; injected so the engine can be tested without VS Code. */
@@ -64,7 +66,7 @@ export class VscodeLmEngine extends LocalEngine {
     const byVendor = new Map<string, ProviderInfo>();
     for (const m of await this.models()) {
       const p = byVendor.get(m.vendor) ?? { id: m.vendor, name: m.vendor === 'copilot' ? 'GitHub Copilot' : m.vendor, connected: true, models: [] };
-      if (!p.models.some((x) => x.modelId === m.id)) p.models.push({ providerId: m.vendor, modelId: m.id, name: m.name || m.id, contextWindow: m.maxInputTokens, supportsTools: true });
+      if (!p.models.some((x) => x.modelId === m.id)) p.models.push({ providerId: m.vendor, modelId: m.id, name: m.name || m.id, contextWindow: m.maxInputTokens, supportsTools: true, ...copilotModelDetails(m) });
       byVendor.set(m.vendor, p);
     }
     return [...byVendor.values()];
@@ -123,6 +125,7 @@ export class VscodeLmEngine extends LocalEngine {
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
         const messages = this.toLmMessages(system, wire);
         let replyText = '';
+        let reported: ReportedUsage | undefined;
         const calls: { id: string; name: string; input: object }[] = [];
         for (;;) {
           let received = false;
@@ -143,6 +146,8 @@ export class VscodeLmEngine extends LocalEngine {
                 assistant.text(part.value);
               } else if (part instanceof this.vs.LanguageModelToolCallPart) {
                 calls.push({ id: part.callId, name: part.name, input: part.input });
+              } else {
+                reported = readUsagePart(part) ?? reported;
               }
             }
             break;
@@ -157,11 +162,24 @@ export class VscodeLmEngine extends LocalEngine {
             this.ctx.log.info(`${modelKey} failed with the question tool offered; trying again without tools (${err instanceof Error ? err.message : String(err)})`);
           }
         }
-        // The LM API reports no token usage, so these are estimates from the model's own tokenizer.
-        const promptText = wire.map((m) => m.blocks.map((b) => ('text' in b ? b.text : 'args' in b ? b.args : '')).join('\n')).join('\n');
-        const [inTok, outTok] = await Promise.all([model.countTokens(system + '\n' + promptText, cts.token).then(Number, () => 0), model.countTokens(replyText || ' ', cts.token).then(Number, () => 0)]);
-        assistant.addUsage({ input: inTok, output: outTok });
-        assistant.modelCall(inTok + outTok);
+        const pricing = this.ctx.config<boolean>('usage.estimateCost', true) ? copilotModelDetails(model).pricing : undefined;
+        if (reported) {
+          // Copilot ends a response with the tokens its provider counted and, when its server says, what the request was billed.
+          const { usage, credits } = reported as ReportedUsage;
+          this.ctx.log.info(`[vscode-lm] ${modelKey}: usage reported with the response (${usage.input} in, ${usage.cacheRead} cached, ${usage.cacheWrite} cache write, ${usage.output + usage.reasoning} out)${credits !== undefined ? `, billed ${credits} credits` : pricing ? ', priced from the model\'s prices' : ', no price known'}`);
+          assistant.addUsage({ ...usage, cost: callCost(usage, pricing, credits) });
+          assistant.modelCall(usage.input + usage.cacheRead + usage.cacheWrite + usage.output + usage.reasoning);
+        } else {
+          // No usage in the response (an older VS Code, or another extension's model): count with the
+          // model's own tokenizer. That sees neither the prompt cache nor thinking, so it is an estimate.
+          this.ctx.log.info(`[vscode-lm] ${modelKey}: no usage in the response; tokens are estimated with the model's tokenizer`);
+          const promptText = wire.map((m) => m.blocks.map((b) => ('text' in b ? b.text : 'args' in b ? b.args : '')).join('\n')).join('\n');
+          const outText = [replyText, ...calls.map((c) => JSON.stringify(c.input ?? {}))].filter(Boolean).join('\n');
+          const [inTok, outTok] = await Promise.all([model.countTokens(system + '\n' + promptText, cts.token).then(Number, () => 0), model.countTokens(outText || ' ', cts.token).then(Number, () => 0)]);
+          const usage = { input: inTok, output: outTok, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
+          assistant.addUsage({ ...usage, cost: callCost(usage, pricing), estimated: true });
+          assistant.modelCall(inTok + outTok);
+        }
 
         const reply: WireBlock[] = [];
         if (replyText) reply.push({ type: 'text', text: replyText });

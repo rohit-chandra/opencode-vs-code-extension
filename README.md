@@ -303,9 +303,28 @@ The levels are never guessed for an account: they are the ones the engine report
 | Codex | The CLI's model list (with its own descriptions and default) | `model_reasoning_effort` |
 | opencode | The model's *variants* | The prompt's `variant` |
 | Direct BYOK | Low, medium and high for OpenAI-compatible APIs; low to max for Anthropic's | `reasoning_effort`, or `output_config.effort` |
-| Copilot | VS Code's model API has no such setting | No button |
+| Copilot | Set in VS Code's own chat model picker, per model. VS Code applies that level (and the context size chosen there) to every request for the model, including ours, and does not let another extension read or change it | No button; the model's details say where it is set |
 
 `/effort high` sets a level by name, `/effort default` clears it, and `/effort` alone shows what the model has. The choice is kept per engine; a model without that level uses its own default until you switch back. A BYOK endpoint does not say which of its models take the setting, so when one refuses a level the message is sent again without it and the chat says so once.
+
+### Model details
+
+Every model in the picker has a small arrow on its row. It opens one page about that model:
+
+- **Effort level**: the levels the model has, to choose from right there. For Copilot it says where the level is set instead.
+- **Context size**: how much the model can read at once.
+- **Pricing**: input, output, cache read and cache write per million tokens, and the dearer long-context prices where a model has them, with the prompt size they start at. Copilot's are in AI credits, as Copilot bills them; everything else is in dollars.
+
+![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](docs/images/model-details.png)
+
+Under the prices is where they come from. Nothing on the page is a guess: a part the engine did not report is left out, and a model nobody lists a price for says so.
+
+| Engine | Prices come from |
+|---|---|
+| opencode | opencode, for the model and provider you are signed in to |
+| Copilot | VS Code itself, the same figures as Copilot's own picker. On a VS Code that does not report them: the table GitHub publishes, which ships with the extension |
+| Claude Code, Codex | The provider's API list price. With a Claude or ChatGPT plan you are not billed per token, and the page says so |
+| Direct BYOK | Prices you set under `pricing`, otherwise the provider's API list price |
 
 ### Attachments
 
@@ -473,7 +492,7 @@ Statistics are stored locally in VS Code and survive restarts. *OpenCode Hub: Re
 | Direct BYOK: OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, xAI, Together AI, Hugging Face | Estimated from the provider's public list price for the model |
 | Codex | Estimated from OpenAI's list price for the model |
 | Direct BYOK: Ollama, LM Studio and other local or custom endpoints | None, unless you add prices under `pricing` in `opencodeHub.providers` |
-| Copilot | None. Copilot does not report usage, so even the token numbers are estimates from the model's tokenizer |
+| Copilot | In AI credits (1 credit is $0.01). Copilot ends each response with the tokens it counted, cached input included, and, when its server sends one, with what the request was billed: that is what the reply shows. Without a bill, the reported tokens are priced at the model's prices, long-context tier included. On a VS Code that reports no usage, tokens are counted with the model's tokenizer and the reply is marked **≈**: that count sees neither cached input nor thinking, so treat it as a rough figure |
 
 Estimates use a price table that ships with the extension. It is regenerated every week and released automatically when a price changed or a model was added; nothing is downloaded while you work, so a model released this week has no estimate until that update arrives. With a subscription (a ChatGPT plan in Codex, a Claude plan in Claude Code) you are not billed per token: the figure is what the same tokens would cost through the API. Prices you set under `pricing` always win, and `opencodeHub.usage.estimateCost` turns estimates off.
 
@@ -618,7 +637,7 @@ A custom provider looks like this:
 
 - Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
-- Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot has no effort setting.
+- Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
 - Send later needs VS Code open with the chat loaded at that time. The model cannot schedule a follow-up by itself; you schedule messages.
 - Codex reports token totals for a whole turn only, so the context ring is not shown for it, and a reply's "in" adds up every model call of the turn.
 - Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.

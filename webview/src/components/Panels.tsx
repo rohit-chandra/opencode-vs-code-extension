@@ -5,13 +5,14 @@ import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
-import { compact, contextAfter, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconCheck, IconClock, IconClose, IconLink, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
+import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
+import { IconCheck, IconChevron, IconClock, IconClose, IconLink, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
 import { send } from '../store';
+import { ModelDetails } from './ModelDetails';
 
 export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'agents';
 
-export function Sheet({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
+export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -21,7 +22,12 @@ export function Sheet({ title, onClose, actions, children }: { title: string; on
   }, []);
   return (
     <div class="sheet" ref={ref} role="dialog" aria-label={title}>
-      <div class="sheet-head">
+      <div class={`sheet-head ${onBack ? 'with-back' : ''}`}>
+        {onBack && (
+          <button type="button" class="icon-btn sheet-back" aria-label="Back" title="Back" onClick={onBack}>
+            <IconChevron />
+          </button>
+        )}
         <h2>{title}</h2>
         <span class="spacer" />
         {actions}
@@ -154,6 +160,7 @@ const MAX_MODEL_ROWS = 150;
 
 export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void }) {
   const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState<{ providerId: string; modelId: string }>();
   // Opening the picker asks the engine whether its list is still current (new models, a changed plan).
   useEffect(() => {
     send({ type: 'modelsShown' });
@@ -176,6 +183,21 @@ export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void 
     const model = provider?.models.find((m) => m.modelId === ref.modelId);
     return provider && model ? [{ ...model, provider: provider.name }] : [];
   });
+  const detailProvider = detail && s.providers.find((p) => p.id === detail.providerId);
+  const detailModel = detailProvider?.models.find((m) => m.modelId === detail!.modelId);
+  if (detailProvider && detailModel) {
+    const active = s.model?.providerId === detailModel.providerId && s.model?.modelId === detailModel.modelId;
+    return (
+      <Sheet title={detailModel.name} onClose={onClose} onBack={() => setDetail(undefined)}>
+        <ModelDetails model={detailModel} provider={detailProvider.name} active={active} effort={s.effort} onUse={() => (send({ type: 'setModel', model: { providerId: detailModel.providerId, modelId: detailModel.modelId } }), onClose())} />
+      </Sheet>
+    );
+  }
+  const more = (m: { providerId: string; modelId: string; name: string }) => (
+    <button type="button" class="icon-btn row-more" aria-label={`Details of ${m.name}`} title="Effort, context size and pricing" onClick={() => setDetail({ providerId: m.providerId, modelId: m.modelId })}>
+      <IconChevron />
+    </button>
+  );
   return (
     <Sheet
       title="Model"
@@ -203,6 +225,7 @@ export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void 
                     <span class="row-sub">{m.provider}</span>
                   </button>
                   {active && <IconCheck size={14} class="row-check" />}
+                  {more(m)}
                 </li>
               );
             })}
@@ -225,6 +248,7 @@ export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void 
                     </span>
                   </button>
                   {active && <IconCheck size={14} class="row-check" />}
+                  {more(m)}
                 </li>
               );
             })}
@@ -385,7 +409,7 @@ function ReplyRows({ s }: { s: ViewState }) {
               <td class="num">{compact(tokensIn(m.usage!))}</td>
               <td class="num cached">{tokensCached(m.usage!) > 0 ? compact(tokensCached(m.usage!)) : ''}</td>
               <td class="num">{compact(tokensOut(m.usage!))}</td>
-              <td class="num">{m.usage!.cost > 0 ? money(m.usage!.cost) : ''}</td>
+              <td class="num">{m.usage!.cost > 0 ? costText(m.usage!, m.model) : ''}</td>
             </tr>
           ))}
         </tbody>

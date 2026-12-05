@@ -1,3 +1,4 @@
+import type { Pricing } from '../shared/pricing';
 import table from './prices.json';
 
 /**
@@ -9,12 +10,7 @@ import table from './prices.json';
  * subscription (a ChatGPT plan in Codex) you are not billed per token, so read it as the
  * API-equivalent value of the session.
  */
-export interface Pricing {
-  input: number;
-  output: number;
-  cacheRead?: number;
-  cacheWrite?: number;
-}
+export type { Pricing } from '../shared/pricing';
 
 const PRICES = (table as { prices: Record<string, Record<string, number[]>> }).prices;
 export const PRICES_UPDATED = (table as { updated: string }).updated;
@@ -71,4 +67,12 @@ export function listPrice(provider: string | undefined, modelId: string): Pricin
     if (key) return row(models[key]);
   }
   return undefined;
+}
+
+const PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', xai: 'xAI', togetherai: 'Together AI', huggingface: 'Hugging Face' };
+
+/** A model's list price with where it is from, as the model details show it. Nothing for a model the table does not have. */
+export function listPriceInfo(provider: string | undefined, modelId: string | undefined): { pricing: Pricing; pricingSource: string } | Record<string, never> {
+  const pricing = modelId ? listPrice(provider, modelId) : undefined;
+  return pricing && provider ? { pricing, pricingSource: `${PROVIDER_NAMES[provider] ?? provider}'s API list price of ${PRICES_UPDATED}` } : {};
 }

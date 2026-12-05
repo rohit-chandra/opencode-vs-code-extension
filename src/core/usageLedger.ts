@@ -1,4 +1,6 @@
 import { addUsage, emptyUsage } from '../shared/types';
+import { costOf } from '../shared/pricing';
+import type { Pricing } from '../shared/pricing';
 import type { EngineId, ModelRef, SessionUsage, TokenUsage, UsageRow, UsageSummary } from '../shared/types';
 
 /** Subset of `vscode.Memento` the ledger needs. */
@@ -232,16 +234,9 @@ export class UsageLedger {
   }
 }
 
-/** Estimate cost from per-million-token prices. */
-export function estimateCost(usage: Omit<TokenUsage, 'cost'>, pricing?: { input: number; output: number; cacheRead?: number; cacheWrite?: number }): number {
-  if (!pricing) return 0;
-  const m = 1_000_000;
-  return (
-    (usage.input * pricing.input) / m +
-    ((usage.output + usage.reasoning) * pricing.output) / m +
-    (usage.cacheRead * (pricing.cacheRead ?? pricing.input)) / m +
-    (usage.cacheWrite * (pricing.cacheWrite ?? pricing.input)) / m
-  );
+/** Estimate cost from per-million-token prices (see `costOf`). */
+export function estimateCost(usage: Omit<TokenUsage, 'cost'>, pricing?: Pricing): number {
+  return costOf(usage, pricing);
 }
 
 /**

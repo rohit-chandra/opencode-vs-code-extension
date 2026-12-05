@@ -214,7 +214,7 @@ export function mapProvider(p: OcProvider, connected: boolean, authMethods?: { t
       supportsTools: m.capabilities?.toolcall ?? m.tool_call,
       supportsReasoning: m.capabilities?.reasoning ?? m.reasoning,
       efforts: variantLevels(m.variants),
-      pricing: m.cost && (m.cost.input || m.cost.output) ? { input: m.cost.input ?? 0, output: m.cost.output ?? 0, cacheRead: m.cost.cache?.read, cacheWrite: m.cost.cache?.write } : undefined,
+      ...(m.cost && (m.cost.input || m.cost.output) ? { pricing: { input: m.cost.input ?? 0, output: m.cost.output ?? 0, cacheRead: m.cost.cache?.read, cacheWrite: m.cost.cache?.write }, pricingSource: 'Reported by opencode' } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { id: p.id, name: p.name || p.id, connected, models, authMethods };
@@ -304,7 +304,7 @@ export function mergeProviderLists(legacy: ProviderInfo[], apiModels: OcApiModel
       supportsImages: m.capabilities?.input?.includes('image'),
       supportsTools: m.capabilities?.tools,
       efforts: variantLevels(m.variants),
-      pricing: cost && (cost.input || cost.output) ? { input: cost.input ?? 0, output: cost.output ?? 0, cacheRead: cost.cache?.read, cacheWrite: cost.cache?.write } : undefined,
+      ...(cost && (cost.input || cost.output) ? { pricing: { input: cost.input ?? 0, output: cost.output ?? 0, cacheRead: cost.cache?.read, cacheWrite: cost.cache?.write }, pricingSource: 'Reported by opencode' } : {}),
     });
   }
   return [...byId.values()].map((p) => ({ ...p, models: p.models.sort((a, b) => a.name.localeCompare(b.name)) })).filter((p) => p.models.length > 0);

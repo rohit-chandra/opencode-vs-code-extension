@@ -9,7 +9,7 @@ import type { Attachment, EngineId, SlashCommand } from '../../../src/shared/typ
 import { IconBrain, IconChart, IconCheck, IconChevron, IconClip, IconClock, IconClose, IconFile, IconImage, IconSend, IconShield, IconStop, IconWarn, IconZap, IconPlus } from '../icons';
 import { AgentsPill } from './AgentMap';
 import { WhenMenu } from './Scheduled';
-import { compact, contextAfter, money, tokensAll, tokensCached, usageDetail } from '../format';
+import { billedInCredits, compact, contextAfter, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
 import { send, store } from '../store';
 
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
@@ -442,14 +442,18 @@ function SessionTokens({ s }: { s: ViewState }) {
   const total = tokensAll(u);
   if (!total) return null;
   const replies = s.sessionUsage!.messages;
-  const label = `This session used ${total.toLocaleString()} tokens${u.cost ? ` (${money(u.cost)})` : ''} over ${replies} ${replies === 1 ? 'reply' : 'replies'}: ${usageDetail(u)}.${tokensCached(u) > 0 ? ' Cache reads are not part of the number shown.' : ''}${u.cost ? ' Cost is what the engine reported, or an estimate from list prices.' : ''} Click for details.`;
+  // A Copilot session is shown in AI credits, as Copilot bills it; "≈" when a reply's tokens had to be estimated.
+  const answered = s.messages.filter((m) => m.role === 'assistant' && m.usage);
+  const model = s.engine === 'vscode-lm' && answered.length > 0 && answered.every((m) => billedInCredits(m.model)) ? answered[0]!.model : undefined;
+  const shown = costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model);
+  const label = `This session used ${total.toLocaleString()} tokens${u.cost ? ` (${shown}${model ? `, ${money(u.cost)}` : ''})` : ''} over ${replies} ${replies === 1 ? 'reply' : 'replies'}: ${usageDetail(u)}.${tokensCached(u) > 0 ? ' Cache reads are not part of the number shown.' : ''}${u.cost ? (model ? ' Cost is from the tokens Copilot reported; "≈" means some were estimated.' : ' Cost is what the engine reported, or an estimate from list prices.') : ''} Click for details.`;
   return (
     <button type="button" class={`pill session-tokens ${u.cost > 0 ? 'has-cost' : ''}`} title={label} aria-label={label} onClick={() => send({ type: 'send', text: '/usage' })}>
       <IconChart size={12} />
       <span class="pill-text">
         <span class="session-count">{compact(total)}</span>
         {u.cost > 0 && <span class="session-sep"> · </span>}
-        {u.cost > 0 && <span class="session-cost">{money(u.cost)}</span>}
+        {u.cost > 0 && <span class="session-cost">{model ? costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model, true) : shown}</span>}
       </span>
     </button>
   );

@@ -2,7 +2,7 @@
   "name": "opencode-hub",
   "displayName": "OpenCode Hub — BYOK AI Chat",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -675,7 +675,7 @@
         "opencodeHub.usage.estimateCost": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Estimate what each reply costs when the engine reports tokens but no cost (Codex, and Direct BYOK providers such as OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, xAI, Together AI and Hugging Face). The estimate uses public list prices bundled with the extension; prices under `pricing` in `opencodeHub.providers` take precedence. With a subscription you are not billed per token, so the figure is what the same tokens would cost through the API."
+          "markdownDescription": "Estimate what each reply costs when the engine reports tokens but no cost (Codex, Copilot when it sends no bill with a response, and Direct BYOK providers such as OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, xAI, Together AI and Hugging Face). The estimate uses public list prices bundled with the extension; prices under `pricing` in `opencodeHub.providers` take precedence. With a subscription you are not billed per token, so the figure is what the same tokens would cost through the API."
         },
         "opencodeHub.systemPrompt": {
           "type": "string",
@@ -819,7 +819,8 @@
     "icon": "node scripts/render-icon.mjs",
     "diagrams": "node scripts/render-diagrams.mjs",
     "stats": "node scripts/stats.mjs",
-    "prices": "node scripts/update-prices.mjs"
+    "prices": "node scripts/update-prices.mjs",
+    "prices:copilot": "node scripts/update-copilot-prices.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

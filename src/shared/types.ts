@@ -7,6 +7,8 @@
  * This file must stay free of `vscode` and Node imports.
  */
 
+import type { Pricing } from './pricing';
+
 export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
 
 export const ENGINE_LABELS: Record<EngineId, string> = {
@@ -26,6 +28,8 @@ export interface TokenUsage {
   cacheWrite: number;
   /** USD. 0 when the engine cannot tell. */
   cost: number;
+  /** The engine reported no token counts for this reply: they were counted with the model's tokenizer, and a cost built on them is approximate. */
+  estimated?: boolean;
 }
 
 export const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });
@@ -38,6 +42,7 @@ export function addUsage(a: TokenUsage, b: Partial<TokenUsage>, sign = 1): Token
     cacheRead: a.cacheRead + sign * (b.cacheRead ?? 0),
     cacheWrite: a.cacheWrite + sign * (b.cacheWrite ?? 0),
     cost: a.cost + sign * (b.cost ?? 0),
+    ...(a.estimated || b.estimated ? { estimated: true } : {}),
   };
 }
 
@@ -78,7 +83,17 @@ export interface ModelInfo extends ModelRef {
   /** The level the model uses when none is chosen, when the engine says. */
   defaultEffort?: string;
   /** USD per million tokens, when known. */
-  pricing?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
+  pricing?: Pricing;
+  /** Where `pricing` comes from, in a few words: "Reported by VS Code", "OpenAI's API list price of 19 Nov 2026". */
+  pricingSource?: string;
+  /** One line about how the prices relate to what the user pays, e.g. that a subscription is not billed per token. */
+  pricingNote?: string;
+  /** Billed in GitHub AI credits (Copilot): prices and costs are shown in credits instead of dollars. */
+  credits?: boolean;
+  /** The provider's own class for the model: "Lightweight", "Versatile", "Powerful". */
+  category?: string;
+  /** For a model whose effort is not ours to set: where it is set instead. */
+  effortNote?: string;
 }
 
 /** Something a sign-in asks first, e.g. "GitHub.com or GitHub Enterprise?" or an Azure resource name. */

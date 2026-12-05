@@ -4,7 +4,7 @@ import type { EngineAccount, EngineContext } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
-import { listPrice } from '../../core/listPrices';
+import { listPrice, listPriceInfo } from '../../core/listPrices';
 import type { Pricing } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
@@ -122,7 +122,7 @@ export class CodexEngine extends LocalEngine {
       for (const m of list ?? []) {
         const id = m.model ?? m.id;
         if (!id || m.hidden || models.some((x) => x.modelId === id)) continue;
-        models.push({ providerId: 'codex', modelId: id, name: m.displayName ?? id, description: m.description, supportsImages: !m.inputModalities || m.inputModalities.includes('image'), supportsTools: true, ...codexEfforts(m) });
+        models.push({ providerId: 'codex', modelId: id, name: m.displayName ?? id, description: m.description, supportsImages: !m.inputModalities || m.inputModalities.includes('image'), supportsTools: true, ...codexEfforts(m), ...priced(listPriceInfo('openai', id)) });
         if (m.isDefault) {
           defaultName = m.displayName ?? id;
           this.defaultModelId = id;
@@ -295,4 +295,9 @@ export class CodexEngine extends LocalEngine {
       await Promise.all(temp.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
     }
   }
+}
+
+const PLAN_NOTE = 'With a ChatGPT plan Codex is not billed per token: this is what the same tokens cost through the API.';
+function priced<T extends object>(info: T): T | (T & { pricingNote: string }) {
+  return 'pricing' in info ? { ...info, pricingNote: PLAN_NOTE } : info;
 }

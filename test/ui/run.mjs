@@ -1133,6 +1133,134 @@ await test('effort: a picker for models that have the setting', async () => {
   await t.page.close();
 });
 
+await test('model details: effort, context size and pricing, only what the engine reported', async () => {
+  const levels = ['low', 'medium', 'high'].map((id) => ({ id }));
+  const copilot = {
+    id: 'copilot',
+    name: 'GitHub Copilot',
+    connected: true,
+    models: [
+      { providerId: 'copilot', modelId: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', contextWindow: 1000000, pricing: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, pricingSource: 'Reported by VS Code', pricingNote: 'Copilot bills in AI credits: 1 credit is $0.01. Your plan includes a monthly allowance.', credits: true, category: 'Medium cost', effortNote: "Copilot uses the effort level and context size you chose for this model in VS Code's own chat model picker. VS Code does not let other extensions read or change them." },
+      { providerId: 'copilot', modelId: 'claude-haiku-5.5', name: 'Claude Haiku 5.5', contextWindow: 200000, pricing: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, long: { above: 100000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 } }, pricingSource: "GitHub's price list of 2026-12-04", credits: true, category: 'Lightweight' },
+      { providerId: 'copilot', modelId: 'mystery', name: 'Mystery 1', credits: true },
+    ],
+  };
+  const state = { ...conversation, engine: 'vscode-lm', providers: [copilot], recentModels: [], agents: [], agent: undefined, model: { providerId: 'copilot', modelId: 'claude-sonnet-5.5' }, effort: undefined };
+  const t = await open();
+  await t.host({ type: 'state', state });
+  await t.page.click('.pill.model');
+  await t.page.waitForSelector('.sheet .row');
+  // Every model has a way in; the picker itself is unchanged.
+  assert.equal((await t.page.$$('.sheet .row-more')).length, 3);
+  await t.page.click('.sheet .row.active .row-more');
+  await t.page.waitForSelector('.model-details');
+  assert.equal(await t.text('.sheet-head h2'), 'Claude Sonnet 5.5');
+  assert.match(await t.text('.md-sub'), /^GitHub Copilot · claude-sonnet-5\.5/);
+  // Copilot's effort is not ours to set: the page says where it is set, and offers no control.
+  assert.equal(await t.page.$('.segmented'), null);
+  assert.match(await t.text('.md-note'), /VS Code's own chat model picker/);
+  assert.equal(await t.text('.md-value'), '1M tokens');
+  assert.equal(await t.text('.md-tag'), 'Medium cost');
+  assert.equal(await t.text('.md-unit-line'), 'Credits per 1M tokens');
+  // The same four numbers Copilot's own picker shows for this model.
+  const prices = () => t.page.$$eval('.md-prices > div', (els) => els.map((e) => [e.querySelector('dt').textContent, e.querySelector('dd').textContent]));
+  assert.deepEqual(await prices(), [['Input', '200'], ['Output', '1000'], ['Cache read', '10'], ['Cache write', '250']]);
+  assert.match(await t.text('.md-source'), /^Reported by VS Code\. Copilot bills in AI credits: 1 credit is \$0\.01/);
+  assert.equal(await t.page.$('.md-use'), null);
+  await sleep(150);
+  await t.shot('40-model-details-copilot');
+
+  // Back to the list, then a model with a long-context tier.
+  await t.page.click('.sheet-back');
+  await t.page.waitForSelector('.sheet .search');
+  await t.page.click('.sheet .row:nth-of-type(2) .row-more');
+  await t.page.waitForSelector('.model-details');
+  assert.deepEqual(await t.page.$$eval('.md-unit-line', (els) => els.map((e) => e.textContent)), ['Credits per 1M tokens', 'Prompts over 100K tokens']);
+  assert.deepEqual(await prices(), [['Input', '10'], ['Output', '50'], ['Cache read', '1'], ['Cache write', '12.5'], ['Input', '50'], ['Output', '250'], ['Cache read', '5'], ['Cache write', '62.5']]);
+  assert.equal(await t.text('.md-source'), "GitHub's price list of 2026-12-04.");
+  await t.shot('41-model-details-tiers');
+  await t.page.click('.md-use');
+  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'copilot', modelId: 'claude-haiku-5.5' } }]);
+  assert.equal(await t.page.$('.sheet'), null);
+
+  // No price known: it says so instead of showing one.
+  await t.page.click('.pill.model');
+  await t.page.waitForSelector('.sheet .row');
+  await t.page.click('.sheet .row:nth-of-type(3) .row-more');
+  await t.page.waitForSelector('.model-details');
+  assert.equal(await t.page.$('.md-card'), null);
+  assert.match(await t.text('.md-section:last-of-type .md-note'), /No price is known/);
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+
+  // An engine with effort levels: they are chosen right here, in dollars for an API provider.
+  const claude = { id: 'claude-code', name: 'Claude Code', connected: true, models: [{ providerId: 'claude-code', modelId: 'opus', resolvedId: 'claude-opus-5-5', name: 'Opus 5.5', efforts: levels, defaultEffort: 'medium', contextWindow: 200000, pricing: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }, pricingSource: "Anthropic's API list price of 2026-11-19", pricingNote: 'With a Claude plan you are not billed per token: this is what the same tokens cost through the API.' }, { providerId: 'claude-code', modelId: 'sonnet', name: 'Sonnet 5.5', efforts: levels }] };
+  await t.clearPosted();
+  await t.host({ type: 'state', state: { ...state, engine: 'claude-code', providers: [claude], model: { providerId: 'claude-code', modelId: 'opus' }, effort: 'high' } });
+  await t.page.click('.pill.model');
+  await t.page.waitForSelector('.sheet .row');
+  await t.page.click('.sheet .row.active .row-more');
+  await t.page.waitForSelector('.segmented');
+  assert.deepEqual(await t.page.$$eval('.seg', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['Default', 'false'], ['Low', 'false'], ['Medium', 'false'], ['High', 'true']]);
+  assert.equal(await t.text('.md-unit-line'), 'USD per 1M tokens');
+  assert.deepEqual(await prices(), [['Input', '$4'], ['Output', '$20'], ['Cache read', '$0.20'], ['Cache write', '$5']]);
+  assert.match(await t.text('.md-source'), /not billed per token/);
+  await t.page.click('.seg:nth-of-type(2)');
+  assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: 'low' }]);
+  assert.deepEqual(await t.posted('setModel'), []);
+  await t.host({ type: 'patch', patch: { effort: 'low' } });
+  await t.page.waitForFunction(() => document.querySelector('.seg.on')?.textContent === 'Low');
+  await sleep(150);
+  await t.shot('42-model-details-effort');
+  // Choosing a level on another model's page selects that model too.
+  await t.page.click('.sheet-back');
+  await t.page.click('.sheet .row:nth-of-type(2) .row-more');
+  await t.page.waitForSelector('.segmented');
+  assert.equal(await t.page.$('.seg.on'), null);
+  await t.clearPosted();
+  await t.page.click('.seg:nth-of-type(4)');
+  assert.deepEqual([await t.posted('setModel'), await t.posted('setEffort')], [[{ type: 'setModel', model: { providerId: 'claude-code', modelId: 'sonnet' } }], [{ type: 'setEffort', effort: 'high' }]]);
+
+  // In a narrow side bar and on a light theme nothing overflows.
+  const narrow = await open('light', 300, 700);
+  await narrow.host({ type: 'state', state });
+  await narrow.page.click('.pill.model');
+  await narrow.page.waitForSelector('.sheet .row');
+  await narrow.page.click('.sheet .row:nth-of-type(2) .row-more');
+  await narrow.page.waitForSelector('.model-details');
+  assert.ok((await narrow.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'no horizontal overflow');
+  await sleep(300);
+  await narrow.shot('43-model-details-narrow-light');
+  assert.deepEqual([...t.consoleErrors, ...narrow.consoleErrors], []);
+  await narrow.page.close();
+  await t.page.close();
+});
+
+await test('Copilot replies are shown in AI credits, with ≈ when the tokens were estimated', async () => {
+  const now = Date.now();
+  const reply = (id, usage) => ({ id, sessionId: 's1', role: 'assistant', createdAt: now - 5000, completedAt: now - 1000, model: { providerId: 'copilot', modelId: 'claude-sonnet-5.5' }, parts: [{ id: `${id}p`, type: 'text', text: 'Done.' }], usage });
+  const ask = (id) => ({ id, sessionId: 's1', role: 'user', createdAt: now - 6000, parts: [{ id: `${id}p`, type: 'text', text: 'Go' }] });
+  const exact = { input: 50000, output: 2000, reasoning: 0, cacheRead: 0, cacheWrite: 10000, cost: 0.145 };
+  const estimated = { input: 1000, output: 1000, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 0.012, estimated: true };
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation, engine: 'vscode-lm', agents: [], agent: undefined, sessionId: 's1', model: { providerId: 'copilot', modelId: 'claude-sonnet-5.5' }, messages: [ask('u1'), reply('a1', exact), ask('u2'), reply('a2', estimated)], sessionUsage: { engine: 'vscode-lm', sessionId: 's1', messages: 2, usage: { input: 51000, output: 3000, reasoning: 0, cacheRead: 0, cacheWrite: 10000, cost: 0.157 } } } });
+  await t.page.waitForSelector('.msg-foot .meta');
+  const metas = await t.page.$$eval('.msg-foot .meta', (els) => els.map((e) => ({ last: e.lastElementChild.textContent, title: e.getAttribute('title') })));
+  assert.equal(metas[0].last, '14.5 credits');
+  assert.match(metas[0].title, /from the tokens Copilot reported for this reply \(\$0\.14\)|from the tokens Copilot reported for this reply \(\$0\.15\)/);
+  assert.equal(metas[1].last, '≈ 1.2 credits');
+  assert.match(metas[1].title, /Token counts are estimates\..*approximate: VS Code reported no token counts/);
+  assert.equal(await t.text('.session-cost'), '≈15.7 cr');
+  assert.match(await t.page.$eval('.session-tokens', (el) => el.getAttribute('title')), /≈ 15\.7 credits, \$0\.16/);
+  assert.deepEqual(await t.page.$$eval('.controls > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className)), []);
+  await t.shot('44-copilot-credits');
+  // Any other provider stays in dollars.
+  await t.host({ type: 'patch', patch: { engine: 'direct', messages: [ask('u1'), { ...reply('a1', exact), model: { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' } }] } });
+  await t.page.waitForFunction(() => document.querySelector('.msg-foot .meta')?.lastElementChild.textContent === '$0.14' || document.querySelector('.msg-foot .meta')?.lastElementChild.textContent === '$0.15');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('questions: one at a time, with an answer of your own', async () => {
   const questions = [
     { header: 'Database', question: 'Which database should the service use?', options: [{ label: 'Postgres', description: 'Relational, what the other services use' }, { label: 'SQLite', description: 'A single file, no server' }] },

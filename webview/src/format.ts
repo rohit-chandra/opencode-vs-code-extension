@@ -1,4 +1,5 @@
-import type { TokenUsage } from '../../src/shared/types';
+import { creditNumber, usdToCredits } from '../../src/shared/pricing';
+import type { ModelRef, TokenUsage } from '../../src/shared/types';
 
 export function compact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
@@ -12,6 +13,22 @@ export function money(n: number): string {
   if (n < 0.01) return `$${n.toFixed(4)}`;
   if (n < 10) return `$${n.toFixed(2)}`;
   return `$${n.toFixed(1)}`;
+}
+
+/** GitHub Copilot's models (the `copilot` vendor of VS Code's model API) are billed in AI credits, not dollars. */
+export const billedInCredits = (model: ModelRef | undefined): boolean => model?.providerId === 'copilot';
+
+/** A cost as its provider bills it: "$0.12", or "12 credits" for Copilot; "≈" in front when the tokens behind it were estimated. */
+export function costText(u: Pick<TokenUsage, 'cost' | 'estimated'>, model?: ModelRef, short = false): string {
+  const credits = usdToCredits(u.cost);
+  const amount = billedInCredits(model) ? `${creditNumber(credits)} ${short ? 'cr' : credits === 1 ? 'credit' : 'credits'}` : money(u.cost);
+  return `${u.estimated ? (short ? '≈' : '≈ ') : ''}${amount}`;
+}
+
+/** One sentence on where a reply's cost comes from, for tooltips. */
+export function costSource(u: Pick<TokenUsage, 'cost' | 'estimated'>, model?: ModelRef): string {
+  if (billedInCredits(model)) return u.estimated ? `${costText(u, model)} is approximate: VS Code reported no token counts for this reply, so they were counted with the model's tokenizer, which sees neither cached input nor thinking.` : `${costText(u, model)}: from the tokens Copilot reported for this reply (${money(u.cost)}).`;
+  return `${costText(u, model)} is what the engine reported, or an estimate from list prices.`;
 }
 
 /*

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.11.0
+
+### Added
+
+- **Model details: effort, context size and prices of every model, on one page.** Each model in the picker has a small arrow that opens it. Effort levels can be chosen right there; prices are listed per million tokens for input, output, cache read and cache write, with the dearer long-context prices and the prompt size they start at where a model has them. Under the prices is where they come from. A part the engine did not report is left out, and a model nobody lists a price for says so.
+- **Copilot: prices in AI credits, the same figures as Copilot's own model picker.** They are read from VS Code. On a VS Code that does not report them they come from the table GitHub publishes, which ships with the extension and is refreshed every week.
+- **Copilot: what a reply cost, in credits.** Copilot ends a response with the tokens it counted, cached input included, and, when its server sends one, with what the request was billed. The reply and the session now show that, in credits. Until now Copilot replies showed tokens estimated with a tokenizer and no cost. On a VS Code that reports no usage the tokens are still estimated: the reply is then marked **≈** and its tooltip says why.
+- **List prices for Claude Code and Codex models** in their details, marked as API prices: with a Claude or ChatGPT plan you are not billed per token.
+
+### Changed
+
+- **Copilot's effort level is explained instead of missing.** VS Code applies the effort level and context size you chose for a model in its own chat model picker to every request for that model, including ours, and lets no other extension read or change them. The model's details and `/effort` now say so.
+- A long-context price is applied per model call, when that call's prompt is over the threshold, never to the sum of a reply.
+
 ## v0.10.0
 
 ### Changed

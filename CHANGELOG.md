@@ -10,6 +10,9 @@
 
 ### Fixed
 
+- **The opencode model list arrives without reloading VS Code.** When the first request for the list failed or timed out, the extension took that as "no models", saved it, and never asked again, so the picker stayed empty until a reload. It now keeps what it has and asks again after 1, 2, 4, 8, 15 and 30 seconds; a list that comes back empty right after opencode starts is checked again too, and opening the picker asks once more.
+- **The model picker says what it is waiting for** instead of looking empty: opencode is starting, its models are loading, or the request failed, with the reason and a **Try again** button that also restarts an engine that did not start.
+- **A slow first start of opencode is waited for**: two minutes instead of 45 seconds, with a note after ten seconds that it is taking longer than usual.
 - **The accent reaches the places that kept the theme's blue**: the chosen item in the `/` menu, in other menus and in the *All engines* switch, the focus outline of the search box, fields and checkboxes, and spinners.
 
 ## v0.11.0

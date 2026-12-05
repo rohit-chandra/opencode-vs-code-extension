@@ -2854,3 +2854,10 @@ button.agent-node.selected {
   vertical-align: -2px;
   margin-right: 6px;
 }
+
+/* streaming: the message list is drawn in groups (see useChunks in Messages.tsx) */
+.messages-chunk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

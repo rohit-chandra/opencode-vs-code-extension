@@ -7,8 +7,9 @@ import { IconAgent, IconBrain, IconCheck, IconChevron, IconClose, IconCopy, Icon
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
 import type { StepKind } from '../../../src/shared/steps';
-import { renderBlocks } from '../markdown';
+import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
+import { still, useReveal } from '../reveal';
 import { send } from '../store';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
@@ -35,9 +36,21 @@ const MdBlock = memo(function MdBlock({ html }: { html: string }) {
   return <div class="mdb" ref={el} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
-/** Markdown rendered block by block, so a streaming reply only touches the DOM of its last block. */
-function Markdown({ text }: { text: string }) {
-  const blocks = useMemo(() => renderBlocks(text), [text]);
+/**
+ * Markdown rendered block by block, so a streaming reply only touches the DOM of its last block.
+ * While it streams, the text is revealed at an even pace (`useReveal`) and only its unsettled
+ * tail is parsed each frame (`streamRenderer`).
+ */
+function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
+  const shown = useReveal(text, streaming);
+  const renderer = useRef<ReturnType<typeof streamRenderer> | undefined>(undefined);
+  const blocks = useMemo(() => {
+    if (!shown.partial) {
+      renderer.current = undefined;
+      return renderBlocks(shown.text);
+    }
+    return (renderer.current ??= streamRenderer())(shown.text);
+  }, [shown.text, shown.partial]);
   return (
     <div class="md">
       {blocks.map((b, i) => (
@@ -231,7 +244,8 @@ function FileChip({ part }: { part: Extract<Part, { type: 'file' }> }) {
 const PartView = memo(function PartView({ part, live, last }: { part: Part; live: boolean; last: boolean }) {
   switch (part.type) {
     case 'text':
-      return part.text ? <Markdown text={part.text} /> : null;
+      // Only the text a reply is writing right now is paced; everything else is shown as it is.
+      return part.text ? <Markdown text={part.text} streaming={live && last} /> : null;
     case 'reasoning':
       // Thinking is under way only while it is the latest thing in a reply that is still being written.
       return <Reasoning part={part} live={live && last} />;
@@ -393,8 +407,52 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
   );
 });
 
+/** Messages per group in the list. */
+const CHUNK = 40;
+
+/**
+ * The messages in groups of `CHUNK`, each group the same array as last time unless one of its
+ * messages changed.
+ *
+ * A reply that is being written changes size many times a second. In one flat list every
+ * such change makes the browser walk all the messages before it; in groups it walks the
+ * reply's own group and the handful of groups. The groups are also memoized, so a streamed
+ * chunk does not visit the messages of a long conversation at all.
+ */
+function useChunks(messages: ChatMessage[]): ChatMessage[][] {
+  const previous = useRef<ChatMessage[][]>([]);
+  const chunks: ChatMessage[][] = [];
+  for (let start = 0; start < messages.length; start += CHUNK) {
+    const end = Math.min(messages.length, start + CHUNK);
+    const old = previous.current[chunks.length];
+    let same = !!old && old.length === end - start;
+    for (let i = start; same && i < end; i++) same = old[i - start] === messages[i];
+    chunks.push(same ? old : messages.slice(start, end));
+  }
+  previous.current = chunks;
+  return chunks;
+}
+
+const MessageChunk = memo(function MessageChunk({ messages, liveId }: { messages: ChatMessage[]; liveId: string | undefined }) {
+  return (
+    <div class="messages-chunk">
+      {messages.map((m) => (
+        <Message key={m.id} message={m} live={m.id === liveId} />
+      ))}
+    </div>
+  );
+});
+
 /** How far from the end the reader has to be before the "Latest" button is offered. */
 const JUMP_AFTER_PX = 160;
+/** Growth up to this much is followed with a short glide; anything larger (another conversation, a long block at once) goes straight to the end. */
+const GLIDE_MAX_PX = 140;
+/** Each frame of the glide leaves this share of the way: e^(-16.7 / 20), a little under half. */
+const GLIDE_MS = 20;
+/** The glide ends when less than this is left: a line of text takes three frames. */
+const GLIDE_REST_PX = 5;
+/** While gliding the view is at most this far from the end, about one line of text. */
+const GLIDE_BEHIND_PX = 22;
 /** A scroll counts as the reader's own for this long after their last wheel, key or touch. */
 const USER_SCROLL_MS = 900;
 
@@ -421,11 +479,54 @@ function useFollowEnd(sessionId: string | undefined) {
   const dragging = useRef(false);
   const [jump, setJump] = useState(false);
 
-  const pin = () => {
+  const glide = useRef(0);
+  const glideAt = useRef(0);
+
+  /** One frame of the glide: most of what is left, and all of it once that is only a few pixels. */
+  const glideStep = (t: number) => {
+    glide.current = 0;
     const el = scroller.current;
     if (!el || !follow.current) return;
     const top = el.scrollHeight - el.clientHeight;
-    if (Math.abs(el.scrollTop - top) > 0.5) el.scrollTop = top;
+    const left = top - el.scrollTop;
+    if (left > GLIDE_MAX_PX) return pin();
+    if (left > 0.5) {
+      const dt = Math.min(50, Math.max(1, t - glideAt.current));
+      const rest = left * Math.exp(-dt / GLIDE_MS);
+      el.scrollTop = rest < GLIDE_REST_PX ? top : top - rest;
+      if (top - el.scrollTop > 0.5) glide.current = requestAnimationFrame(glideStep);
+    }
+    glideAt.current = t;
+    lastTop.current = el.scrollTop;
+  };
+
+  /**
+   * Go to the end if the reader is following. `smooth`: the content grew by a line or two
+   * (a reply being written), so the view eases there over two or three frames instead of
+   * stepping a whole line at once, and is never more than about a line behind. Every frame
+   * that scrolls redraws the list, so the ease is short; one frame callback runs while the
+   * view is on its way and none once it is there.
+   */
+  const pin = (smooth = false) => {
+    const el = scroller.current;
+    if (!el || !follow.current) return;
+    const top = el.scrollHeight - el.clientHeight;
+    const left = top - el.scrollTop;
+    if (smooth && left > 0.5 && left <= GLIDE_MAX_PX && !still()) {
+      // What is further away than a line is covered at once; the last line is eased in.
+      if (left > GLIDE_BEHIND_PX) el.scrollTop = top - GLIDE_BEHIND_PX;
+      if (!glide.current) {
+        // Start moving in this frame: the new line is on its way in before it is painted.
+        glideAt.current = performance.now() - 16;
+        glideStep(performance.now());
+      } else {
+        lastTop.current = el.scrollTop;
+      }
+      return;
+    }
+    if (glide.current) cancelAnimationFrame(glide.current);
+    glide.current = 0;
+    if (Math.abs(left) > 0.5) el.scrollTop = top;
     lastTop.current = el.scrollTop;
   };
 
@@ -433,6 +534,8 @@ function useFollowEnd(sessionId: string | undefined) {
     const el = scroller.current;
     if (!el) return;
     const top = el.scrollTop;
+    // The view's own move (to the end, or a step of the glide there): nothing to decide.
+    if (top === lastTop.current) return;
     const distance = el.scrollHeight - top - el.clientHeight;
     const byUser = dragging.current || Date.now() - userAt.current < USER_SCROLL_MS;
     if (distance <= 2) follow.current = true;
@@ -473,7 +576,7 @@ function useFollowEnd(sessionId: string | undefined) {
     window.addEventListener('pointercancel', onUp, { passive: true });
     // The content grew (a chunk, an opened tool card) or the view changed height (the message
     // box grew, the panel was resized): stay at the end if that is where the reader is.
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(pin);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => pin(true));
     observer?.observe(el);
     if (content.current) observer?.observe(content.current);
     return () => {
@@ -484,6 +587,8 @@ function useFollowEnd(sessionId: string | undefined) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       observer?.disconnect();
+      if (glide.current) cancelAnimationFrame(glide.current);
+      glide.current = 0;
     };
   }, []);
 
@@ -510,8 +615,11 @@ function useFollowEnd(sessionId: string | undefined) {
 
 export function MessageList({ messages, busy, canRetry }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean }) {
   const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
-  // Before the first paint of new content, so a sent message never shows a frame out of place.
-  useLayoutEffect(pin, [messages]);
+  const lastId = messages[messages.length - 1]?.id;
+  const chunks = useChunks(messages);
+  // Before the first paint of a new message, so a sent message never shows a frame out of place.
+  // Text added to the reply being written is followed when its size changes (see `useFollowEnd`).
+  useLayoutEffect(() => pin(), [messages.length, lastId]);
 
   const onClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -544,13 +652,12 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
     }
   };
 
-  const lastId = messages[messages.length - 1]?.id;
   return (
     <div class="messages-wrap">
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
         <div class="messages-list" ref={content}>
-          {messages.map((m) => (
-            <Message key={m.id} message={m} live={busy && m.id === lastId} />
+          {chunks.map((c, i) => (
+            <MessageChunk key={i} messages={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} />
           ))}
           {canRetry && !busy && messages.length > 0 && (
             <div class="retry-row">

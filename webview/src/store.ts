@@ -59,6 +59,12 @@ class Store {
   state: ViewState = EMPTY;
   /** Timestamp of the last streamed text chunk; drives the avatar's "speaking" mood. */
   lastDelta = 0;
+  /**
+   * Whether the latest change to the messages came from the stream (an engine event) rather than
+   * from a whole state or a patch. Text that shows up with the stream is revealed at an even
+   * pace; a conversation that is opened, even in the middle of a reply, is shown as it is.
+   */
+  streamed = false;
   /** Last keystroke in the message box; drives the "listening" mood. */
   typingAt = 0;
   /** Last pointer or keyboard activity anywhere in the view; Oki dozes off without any. */
@@ -107,12 +113,14 @@ class Store {
     switch (msg.type) {
       case 'state':
         this.state = msg.state;
+        this.streamed = false;
         break;
       case 'patch': {
         // The host sends cleared fields as null (JSON drops undefined): clear them here.
         const patch: Record<string, unknown> = { ...msg.patch };
         for (const k of Object.keys(patch)) if (patch[k] === null) patch[k] = undefined;
         this.state = { ...this.state, ...(patch as Partial<ViewState>) };
+        if ('messages' in patch) this.streamed = false;
         break;
       }
       case 'event':
@@ -125,6 +133,7 @@ class Store {
         }
         if (messages === this.state.messages) return;
         this.state = { ...this.state, messages };
+        this.streamed = true;
         break;
       }
       case 'fileResults': {

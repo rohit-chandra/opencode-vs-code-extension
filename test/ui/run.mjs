@@ -912,6 +912,89 @@ await test('layout: text zoom, a wide editor tab, and moving the chat', async ()
   await t.page.close();
 });
 
+await test('streaming: chunks are revealed evenly, as Markdown that keeps its shape, and the view glides after them', async () => {
+  const t = await open('dark', 420, 560);
+  const sid = 'ses_1';
+  // What a provider that sends whole paragraphs delivers: two chunks, half a second apart.
+  const first = 'The middleware **re-validates the token** on every request, which is where the time goes. See [the guide](https://example.com/guide) and cache the claims on `req.auth`, so that a warm request no longer touches the key store at all.\n\n| Route | Before | After |\n|---|---|---|\n| /api/users | 41 ms | 12 ms |\n| /healthz | 39 ms | 1 ms |\n\n';
+  const second = '```ts\nexport function auth(req, res, next) {\n  req.auth ??= verify(req.headers.authorization);\n  next();\n}\n```\n\n1. Cache the *decoded* claims\n2. Skip validation for the health check\n\nAfter the change every request is **three times faster**, and the health check answers without a token. That is the whole fix.';
+  // The same reply, finished, earlier in the conversation: what the streamed one must end up as.
+  const reference = { id: 'ref', sessionId: sid, role: 'assistant', createdAt: 10, completedAt: 11, parts: [{ id: 'refp', type: 'text', text: first + second }] };
+  const live = { id: 'live', sessionId: sid, role: 'assistant', createdAt: Date.now(), parts: [{ id: 'lp', type: 'text', text: '' }] };
+  await t.host({ type: 'state', state: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy', messages: [reference, ...conversation.messages, live] } });
+  await t.page.waitForSelector('[data-message-id="live"]');
+  const r = await t.page.evaluate(
+    async (chunks) => {
+      const scroller = document.querySelector('.messages');
+      const md = () => document.querySelector('[data-message-id="live"] .md');
+      const frames = [];
+      const raw = [];
+      let watching = true;
+      const watch = (time) => {
+        if (!watching) return;
+        const el = md();
+        // Syntax on screen as text although it is about to become formatting.
+        for (const p of el?.querySelectorAll('.mdb > p, .mdb > ol, .mdb > ul') ?? []) if (/\*|`|\|\s*-|\]\(/.test(p.textContent)) raw.push(p.textContent);
+        frames.push({ time, chars: el?.textContent.length ?? 0, top: scroller.scrollTop, bottom: scroller.scrollTop + scroller.clientHeight, behind: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight });
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      for (const delta of chunks) {
+        window.__host({ type: 'event', event: { type: 'part.delta', sessionId: 'ses_1', messageId: 'live', partId: 'lp', delta } });
+        await sleep(500);
+      }
+      // The turn ends while the last chunk is still being revealed.
+      const ended = performance.now();
+      window.__host({ type: 'patch', patch: { activity: 'idle' } });
+      const whole = document.querySelector('[data-message-id="ref"] .md');
+      while (md().innerHTML !== whole.innerHTML && performance.now() - ended < 3000) await new Promise((res) => requestAnimationFrame(res));
+      const finished = performance.now() - ended;
+      await sleep(100);
+      watching = false;
+      // Once everything is on screen nothing keeps running: no frame callback, no timer of the reveal.
+      const realRaf = window.requestAnimationFrame;
+      let idleFrames = 0;
+      window.requestAnimationFrame = (cb) => (idleFrames++, realRaf(cb));
+      await sleep(400);
+      window.requestAnimationFrame = realRaf;
+      return { frames, raw, finished, idleFrames, same: md().innerHTML === whole.innerHTML, total: whole.textContent.length };
+    },
+    [first, second],
+  );
+  const steps = r.frames.slice(1).map((f, i) => f.chars - r.frames[i].chars);
+  const grew = steps.filter((d) => d > 0);
+  console.log(`      ${r.total} characters appeared in ${grew.length} steps, at most ${Math.max(...grew)} at once; everything was on screen ${Math.round(r.finished)} ms after the turn ended`);
+  assert.ok(r.same, 'the streamed reply ends up exactly as the finished one is rendered');
+  // Painted as they arrive, two chunks are two steps of several hundred characters each.
+  assert.ok(grew.length >= 10, `the text flows in over many frames (${grew.length} steps)`);
+  assert.ok(Math.max(...grew) <= 150, `no step shows a large piece at once (${Math.max(...grew)} characters)`);
+  assert.ok(steps.filter((d) => d < -2).length === 0, `text that is on screen stays there (${steps.filter((d) => d < 0)})`);
+  assert.deepEqual(r.raw, [], 'no unfinished Markdown is shown as text');
+  assert.ok(r.finished < 600, `the end of the reply is shown promptly once the turn is over (${Math.round(r.finished)} ms)`);
+  // The view follows the end without a step back, and never trails it by more than about a line.
+  const tops = r.frames.map((f) => f.top);
+  // Judged by the lower edge of what is shown: the view itself changes height when the turn ends (the message box does).
+  const back = r.frames.flatMap((f, i) => (i > 0 && f.bottom < r.frames[i - 1].bottom - 0.5 ? [`${r.frames[i - 1].bottom} to ${f.bottom} (${r.frames[i - 1].chars} to ${f.chars} characters)`] : []));
+  assert.deepEqual(back, [], 'the view only moves forwards');
+  assert.ok(tops[tops.length - 1] > tops[0] + 100, 'the reply outgrew the view, so it had to be followed');
+  const behind = Math.max(...r.frames.map((f) => f.behind));
+  assert.ok(behind <= 40, `the end of the reply stays in view (${behind}px behind at most)`);
+  assert.ok(r.frames[r.frames.length - 1].behind <= 2, 'and the view comes to rest at the end');
+  assert.equal(r.idleFrames, 0, 'nothing is left running once the reply is on screen');
+  await t.shot('45-streaming-revealed-dark');
+
+  // Reduced motion: no pacing and no glide. A chunk is simply there.
+  await t.page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const again = { id: 'live2', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'lp2', type: 'text', text: '' }] };
+  await t.host({ type: 'patch', patch: { activity: 'busy', messages: [reference, ...conversation.messages, { ...live, parts: [{ id: 'lp', type: 'text', text: first + second }] }, again] } });
+  await t.host({ type: 'event', event: { type: 'part.delta', sessionId: sid, messageId: 'live2', partId: 'lp2', delta: first + second } });
+  assert.equal(await t.page.$eval('[data-message-id="live2"] .md', (el) => el.innerHTML), await t.page.$eval('[data-message-id="ref"] .md', (el) => el.innerHTML), 'with reduced motion a chunk is shown at once');
+  assert.ok((await t.page.$eval('.messages', (el) => el.scrollHeight - el.scrollTop - el.clientHeight)) <= 2, 'and the view is at the end at once');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('performance: a long streamed reply stays smooth', async () => {
   const t = await open('dark', 420, 800);
   const para = 'The **quick** brown fox jumps over the lazy dog and keeps running through `code` and [links](https://example.com) until the paragraph ends.\n\n';
@@ -1498,7 +1581,20 @@ await test('scrolling: follows a streaming reply, lets go when you scroll up, an
   const chunk = (text) => t.host({ type: 'event', event: { type: 'part.delta', sessionId: 'ses_1', messageId: 'live', partId: 'lp', delta: text } });
   // A session opens at its end and stays there while the reply grows.
   assert.ok((await gap()) <= 2, 'opens at the end');
+  // The text is revealed over a few frames and the view glides after it: wait for both to arrive.
+  const settled = () =>
+    t.page.evaluate(async () => {
+      const el = document.querySelector('.messages');
+      const read = () => `${el.scrollHeight}/${el.scrollTop}`;
+      for (let same = 0, last = read(); same < 12; ) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const now = read();
+        same = now === last ? same + 1 : 0;
+        last = now;
+      }
+    });
   for (let i = 0; i < 6; i++) await chunk(`${long(1)}\n\n`);
+  await settled();
   assert.ok((await gap()) <= 2, `follows the streaming reply (${await gap()}px from the end)`);
 
   // Messages are not sized by a guess before they are drawn, so the list is as tall when you
@@ -1514,9 +1610,11 @@ await test('scrolling: follows a streaming reply, lets go when you scroll up, an
   const afterWheel = await gap();
   assert.ok(afterWheel > 2, `a small scroll up leaves the end (${afterWheel}px)`);
   for (let i = 0; i < 4; i++) await chunk(`${long(1)}\n\n`);
+  await settled();
   assert.ok((await gap()) > afterWheel, 'new text does not pull the view back down');
   const top = await t.page.$eval('.messages', (el) => el.scrollTop);
   await chunk(`${long(2)}\n\n`);
+  await settled();
   assert.equal(await t.page.$eval('.messages', (el) => el.scrollTop), top, 'what the reader is looking at does not move');
 
   // "Latest" floats over the list. It is not part of what scrolls, so showing it changes nothing.
@@ -1542,6 +1640,7 @@ await test('scrolling: follows a streaming reply, lets go when you scroll up, an
     return el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
   });
   await chunk(`${long(2)}\n\nEND`);
+  await settled();
   assert.ok((await gap()) <= 2, 'follows again after Latest');
   assert.equal(await t.page.$('.jump'), null);
 
@@ -1558,7 +1657,8 @@ await test('scrolling: follows a streaming reply, lets go when you scroll up, an
     return el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
   });
   await sleep(50);
-  await chunk(' and more.');
+  await chunk(` and more.\n\n${long(2)}`);
+  await settled();
   assert.ok((await gap()) <= 2, 'follows again after scrolling back to the end');
   await t.shot('24-scrolling-dark');
   assert.deepEqual(t.consoleErrors, []);

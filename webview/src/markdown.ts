@@ -17,6 +17,7 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Marked } from 'marked';
+import { settledLength } from './blocks';
 import { PREVIEW_LANG, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
 
 const LANGS = { bash, cpp, csharp, css, diff, go, java, javascript, json, markdown: markdownLang, python, rust, sql, typescript, xml, yaml };
@@ -119,39 +120,93 @@ export interface MarkdownBlock {
  * selection, and a long answer costs the same per chunk as a short one.
  */
 export function renderBlocks(text: string): MarkdownBlock[] {
-  let tokens: ReturnType<typeof marked.lexer>;
+  let tokens: Tokens;
   const closed = closeOpenFence(text);
   try {
     tokens = marked.lexer(closed);
   } catch {
     return [{ raw: text, html: `<p>${escapeHtml(text)}</p>` }];
   }
-  // A fence that had to be closed for it: the last code block is still being written.
+  return renderTokens(tokens, 0, closed !== text, true);
+}
+
+type Tokens = ReturnType<typeof marked.lexer>;
+
+/**
+ * The blocks of `tokens[from…]`. `open`: a fence had to be closed for the lexer, so the last
+ * code block is still being written. `keep`: remember the HTML of each block for next time.
+ */
+function renderTokens(tokens: Tokens, from: number, open: boolean, keep: boolean, until = tokens.length): MarkdownBlock[] {
   let lastCode = -1;
-  if (closed !== text) for (let i = tokens.length - 1; i >= 0 && lastCode < 0; i--) if (tokens[i].type === 'code') lastCode = i;
+  if (open) for (let i = tokens.length - 1; i >= 0 && lastCode < 0; i--) if (tokens[i].type === 'code') lastCode = i;
+  // Reference-style link definitions live on the token list, so they are part of the cache key.
+  const refs = Object.keys(tokens.links).length ? JSON.stringify(tokens.links) : '';
   const blocks: MarkdownBlock[] = [];
-  for (const [index, token] of tokens.entries()) {
+  for (let index = from; index < until; index++) {
+    const token = tokens[index];
     if (token.type === 'space') continue;
-    // Reference-style link definitions live on the token list, so they are part of the cache key.
-    const refs = Object.keys(tokens.links).length ? JSON.stringify(tokens.links) : '';
-    const open = index === lastCode;
-    const key = (open ? '\u0000open' : '') + refs + token.raw;
-    let html = cache.get(key);
+    const isOpen = index === lastCode;
+    const key = (isOpen ? '\u0000open' : '') + refs + token.raw;
+    let html = keep ? cache.get(key) : undefined;
     if (html === undefined) {
       try {
         const one = Object.assign([token], { links: tokens.links });
-        openFence = open;
+        openFence = isOpen;
         html = DOMPurify.sanitize(marked.parser(one), SANITIZE);
       } catch {
         html = `<p>${escapeHtml(token.raw)}</p>`;
       } finally {
         openFence = false;
       }
-      remember(key, html);
+      if (keep) remember(key, html);
     }
     if (html) blocks.push({ raw: token.raw, html });
   }
   return blocks;
+}
+
+/**
+ * `renderBlocks` for a text that grows at its end, one call per frame while a reply streams.
+ *
+ * It keeps the blocks that can no longer change (see `settledLength`) and lexes only the
+ * text after them, so a frame costs the same at the end of a long reply as at its start.
+ * The block being written is rendered afresh each time and not put in the cache: its
+ * intermediate forms are never asked for again.
+ */
+export function streamRenderer(): (text: string) => MarkdownBlock[] {
+  let settledText = '';
+  let settled: MarkdownBlock[] = [];
+  // Reference-style links can change blocks far above their definition: no shortcut then.
+  let whole = false;
+  return (text) => {
+    if (whole) return renderBlocks(text);
+    if (!text.startsWith(settledText)) {
+      settledText = '';
+      settled = [];
+    }
+    const tail = settledText ? text.slice(settledText.length) : text;
+    const closed = closeOpenFence(tail);
+    let tokens: Tokens;
+    try {
+      tokens = marked.lexer(closed);
+    } catch {
+      return renderBlocks(text);
+    }
+    if (Object.keys(tokens.links).length) {
+      whole = true;
+      return renderBlocks(text);
+    }
+    const open = closed !== tail;
+    // The fence added for the lexer belongs to the last block, which is never settled.
+    const offset = settledLength(tokens, closed.length);
+    let count = 0;
+    for (let length = 0; length < offset; count++) length += tokens[count].raw.length;
+    if (count > 0) {
+      settled = settled.concat(renderTokens(tokens, 0, open, true, count));
+      settledText += tail.slice(0, offset);
+    }
+    return settled.concat(renderTokens(tokens, count, open, false));
+  };
 }
 
 /** Render a whole document at once. */

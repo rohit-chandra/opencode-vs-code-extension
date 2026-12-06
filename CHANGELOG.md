@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.12.0
+
+### Changed
+
+- **Replies stream at an even pace.** A model that sends its text in large chunks (several hundred characters at a time, with pauses between) used to show each chunk at once and then nothing. The text is now revealed steadily, faster when it falls behind, and completely within a fifth of a second of the reply ending. With chunky models the shown text runs a few tenths of a second behind what has arrived, and the chat repaints more often while a reply streams. Nothing is paced when your system asks for reduced motion.
+- **Markdown keeps its shape while it is being written.** Bold text, tables, code blocks and links appear in their final form from the first character instead of flashing as `**`, pipes or fences first.
+- **The view glides after the text** instead of jumping a line or a whole chunk at a time.
+- Long conversations lay out faster while a reply streams: the message list is drawn in groups.
+
 ## v0.11.1
 
 ### Changed

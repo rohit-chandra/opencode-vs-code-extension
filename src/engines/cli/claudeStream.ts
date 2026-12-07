@@ -190,6 +190,7 @@ export class ClaudeStreamTranslator {
       // the model. The agent is still working: its report arrives as a task notification.
       if (agent && !block.is_error && (this.background.has(block.tool_use_id) || /^Async agent launched/.test(text))) {
         this.background.add(block.tool_use_id);
+        if (!agent.background) this.sink.tool(block.tool_use_id, { sub: { background: true } });
         continue;
       }
       const done = block.is_error ? ({ status: 'error', error: text } as const) : ({ status: 'completed', output: text } as const);
@@ -224,7 +225,7 @@ export class ClaudeStreamTranslator {
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
     if (subtype === 'task_started') {
       if (ev.is_backgrounded) this.background.add(callId);
-      this.sink.tool(callId, { sub: { status: 'running', type: text(ev.subagent_type), description: text(ev.description), prompt: text(ev.prompt) } });
+      this.sink.tool(callId, { sub: { status: 'running', type: text(ev.subagent_type), description: text(ev.description), prompt: text(ev.prompt), ...(ev.is_backgrounded ? { background: true } : {}) } });
     } else if (subtype === 'task_progress') {
       // Here `description` is what the agent is doing right now ("Reading hello.txt").
       this.sink.tool(callId, { sub: { activity: text(ev.description), ...stats } });
@@ -308,10 +309,10 @@ export function isAgentTool(name: string | undefined): boolean {
   return name === 'Task' || name === 'Agent';
 }
 
-function agentInput(input: unknown): { type?: string; description?: string; prompt?: string } {
+function agentInput(input: unknown): { type?: string; description?: string; prompt?: string; background?: boolean } {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
-  return { type: text(i.subagent_type), description: text(i.description), prompt: text(i.prompt) };
+  return { type: text(i.subagent_type), description: text(i.description), prompt: text(i.prompt), ...(i.run_in_background === true ? { background: true } : {}) };
 }
 
 /** One-line summary of a tool call for the tool card header. */

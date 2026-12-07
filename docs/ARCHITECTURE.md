@@ -73,6 +73,8 @@ Each engine fills it in from what its backend reports:
 | opencode | `SubAgentTracker` (`src/engines/opencode/subagents.ts`), for both APIs. An agent runs in a child session, so its tool calls and tokens arrive as events of that session; the tracker puts them onto the parent's call and emits `part.updated` for it. OpenCode 1's `task` call waits for the agent; OpenCode 2's `subagent` call returns at once, and the child session's `execution.*` events say when the agent is done. `hydrateAgents` reads the child sessions back when a conversation is opened |
 | Codex | `CodexStreamTranslator`: `collab_tool_call` items. `spawn_agent` starts an agent; the `agents_states` of later calls say how it ended |
 
+An agent started by an agent is a call like any other: its part has both `sub` and `parentCallId` (the call that started the agent it was made by). Only Claude Code reports these. `agentTurn` turns that into `AgentNode.parentId`, and `agentRows` lays the agents out as the lines of a tree.
+
 The webview reads the agents of the latest turn out of the messages with `agentTurn` (`src/shared/subagents.ts`), which also decides that an agent still marked running in an idle session is shown as stopped. The pill in the composer and the agent map (`webview/src/components/AgentMap.tsx`) are drawn from that; the map's connectors are CSS borders, so nothing is measured.
 
 ## Long conversations in Direct BYOK

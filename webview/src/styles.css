@@ -2540,8 +2540,17 @@ button.agent-node.selected {
   list-style: none;
 }
 .agent-branches > li {
+  --agent-step: 22px;
   position: relative;
-  padding: 4px 0;
+  padding: 4px 0 4px calc(var(--depth, 0) * var(--agent-step));
+}
+/* An agent started by another agent hangs under it, one step in. With those, the
+   conversation sits beside the first branch instead of the middle of the list. */
+.agent-map.nested {
+  align-items: flex-start;
+}
+.agent-map.nested .agent-root {
+  margin-top: 4px;
 }
 /* Connectors are drawn by the rows themselves, so they need no measuring: a stub from the
    conversation, a trunk segment beside every branch, a stub into every branch. */
@@ -2552,6 +2561,15 @@ button.agent-node.selected {
   position: absolute;
   pointer-events: none;
 }
+/* The line of a level further out, passing this row on its way to a later sibling there. */
+.agent-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--level, 0) * var(--agent-step) - 14px);
+  border-left: 1px solid var(--agent-line);
+  pointer-events: none;
+}
 .agent-root::after {
   left: 100%;
   top: 50%;
@@ -2559,19 +2577,23 @@ button.agent-node.selected {
   border-top: 1px solid var(--agent-line);
 }
 .agent-branches > li::before {
-  left: -14px;
+  left: calc(var(--depth, 0) * var(--agent-step) - 14px);
   top: 0;
   bottom: 0;
   border-left: 1px solid var(--agent-line);
 }
-.agent-branches > li:first-child::before {
+.agent-branches > li.first:not(.child)::before {
   top: 50%;
 }
-.agent-branches > li:last-child::before {
+/* Up to the agent that started it. */
+.agent-branches > li.child.first::before {
+  top: -4px;
+}
+.agent-branches > li.last::before {
   bottom: 50%;
 }
 .agent-branches > li::after {
-  left: -14px;
+  left: calc(var(--depth, 0) * var(--agent-step) - 14px);
   top: 50%;
   width: 14px;
   border-top: 1px solid var(--agent-line);
@@ -2592,8 +2614,11 @@ button.agent-node.selected {
   .agent-branches {
     margin: 6px 0 0 28px;
   }
-  .agent-branches > li:first-child::before {
+  .agent-branches > li.first:not(.child)::before {
     top: 0;
+  }
+  .agent-map.nested .agent-root {
+    margin-top: 0;
   }
 }
 
@@ -2676,6 +2701,61 @@ button.agent-node.selected {
 .agent-detail .fold-label {
   margin: 12px 0 4px;
   padding: 0;
+}
+.agent-origin {
+  margin: 6px 0 0;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-parent {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--oh-accent));
+  font: inherit;
+  cursor: pointer;
+}
+.agent-parent:hover {
+  text-decoration: underline;
+}
+.agent-bg {
+  border-style: dashed;
+}
+.agent-prompt > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.agent-prompt > summary::-webkit-details-marker {
+  display: none;
+}
+.agent-prompt > summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid var(--oh-muted);
+  border-bottom: 1px solid var(--oh-muted);
+  transform: rotate(-45deg);
+}
+.agent-prompt[open] > summary::before {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.agent-prompt > summary .fold-label {
+  margin: 0;
+}
+.agent-copy {
+  margin-left: auto;
+}
+.agent-prompt .agent-long {
+  max-height: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .agent-long {
   max-height: 220px;

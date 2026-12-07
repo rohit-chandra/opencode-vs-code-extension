@@ -34,6 +34,24 @@ export interface AgentNode {
   prompt?: string;
   result?: string;
   error?: string;
+  /** Launched in the background, where the engine says. */
+  background?: boolean;
+  /** `id` of the agent that started this one; unset for an agent the conversation itself started. */
+  parentId?: string;
+  /** How many agents this one started. */
+  children: number;
+}
+
+/** One line of the agent map: an agent, and where the tree's lines run beside it. */
+export interface AgentRow {
+  agent: AgentNode;
+  /** 0 for an agent the conversation started, 1 for one that agent started, and so on. */
+  depth: number;
+  /** The first and the last of the agents its parent started. */
+  first: boolean;
+  last: boolean;
+  /** Levels above this one whose line runs on past this row (an ancestor there has a later sibling). */
+  rails: number[];
 }
 
 export interface AgentTurn {
@@ -64,15 +82,57 @@ export function agentTurn(messages: ChatMessage[], busy: boolean): AgentTurn {
 
 function collect(messages: ChatMessage[], from: number, to: number, busy: boolean): AgentNode[] {
   const out: AgentNode[] = [];
+  /** The call that started each agent, to find who started an agent that an agent started. */
+  const byCall = new Map<string, AgentNode>();
+  const startedBy: [AgentNode, string][] = [];
   for (let i = from; i < to; i++) {
     const m = messages[i];
     if (m.role !== 'assistant') continue;
     for (const p of m.parts) {
       if (p.type !== 'tool' || !p.sub) continue;
-      out.push(node(m, p, busy));
+      const n = node(m, p, busy);
+      out.push(n);
+      byCall.set(p.callId, n);
+      if (p.parentCallId) startedBy.push([n, p.parentCallId]);
     }
   }
+  for (const [n, call] of startedBy) {
+    const parent = byCall.get(call);
+    // Its own parent, or a loop of two: bad data, shown as started by the conversation.
+    if (!parent || parent === n || parent.parentId === n.id) continue;
+    n.parentId = parent.id;
+    parent.children++;
+  }
   return out;
+}
+
+/**
+ * The agents as the lines of a tree: each one followed by the agents it started. An agent
+ * whose parent is not in the list is shown as started by the conversation.
+ */
+export function agentRows(agents: AgentNode[]): AgentRow[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const kids = new Map<string | undefined, AgentNode[]>();
+  for (const a of agents) {
+    const key = a.parentId && ids.has(a.parentId) ? a.parentId : undefined;
+    const list = kids.get(key);
+    if (list) list.push(a);
+    else kids.set(key, [a]);
+  }
+  const rows: AgentRow[] = [];
+  const seen = new Set<string>();
+  const walk = (parent: string | undefined, depth: number, rails: number[]) => {
+    const list = kids.get(parent) ?? [];
+    list.forEach((agent, i) => {
+      if (seen.has(agent.id)) return;
+      seen.add(agent.id);
+      const last = i === list.length - 1;
+      rows.push({ agent, depth, first: i === 0, last, rails });
+      walk(agent.id, depth + 1, last ? rails : [...rails, depth]);
+    });
+  };
+  walk(undefined, 0, []);
+  return rows;
 }
 
 function node(message: ChatMessage, part: ToolPart, busy: boolean): AgentNode {
@@ -98,6 +158,8 @@ function node(message: ChatMessage, part: ToolPart, busy: boolean): AgentNode {
     prompt: sub.prompt,
     result: sub.result ?? (sub.status === 'completed' ? part.output : undefined),
     error: sub.status === 'error' ? (part.error ?? sub.result) : undefined,
+    background: sub.background || undefined,
+    children: 0,
   };
 }
 

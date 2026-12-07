@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { agentsState, base, conversation, stepsState, usageSummary } from './fixtures.mjs';
+import { agentsState, base, conversation, nestedAgentsState, stepsState, usageSummary } from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -1956,7 +1956,7 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.match(first[1][1], /^3m 4\ds · 120k tokens$/);
   assert.equal(first[1][2], 'running');
   assert.match(first[2][1], /^3m 4\ds · 93k tokens$/);
-  assert.equal(await t.text('.agent-hint'), 'Click an agent to see its task, its tool calls and what it reported.');
+  assert.equal(await t.text('.agent-hint'), 'Click an agent to see its prompt, its tool calls and what it reported.');
   // Every branch is joined to the conversation: the connectors are drawn.
   const lines = await t.page.$$eval('.agent-branches > li', (els) => els.map((li) => [getComputedStyle(li, '::before').borderLeftWidth, getComputedStyle(li, '::after').borderTopWidth]));
   assert.deepEqual(lines, [['1px', '1px'], ['1px', '1px'], ['1px', '1px']]);
@@ -1979,7 +1979,16 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.deepEqual((await facts()).slice(1), ['Context=119,600 tokens', 'Tool calls=2', 'Model=claude-sonnet-5-5']);
   assert.match((await facts())[0], /^Running for=3m 4\ds$/);
   assert.equal((await t.text('.agent-now')).trim(), 'Fetching lecture 12');
-  assert.match(await t.text('.agent-detail'), /Task.*Read lectures 8 to 14 and the extra material/s);
+  assert.equal(await t.text('.agent-origin'), 'Spawned by the main agent');
+  assert.equal(await t.text('.agent-prompt summary .fold-label'), 'Prompt');
+  assert.equal(await t.text('.agent-prompt pre'), 'Read lectures 8 to 14 and the extra material, and take notes on every concept.');
+  // The prompt can be copied, and folded away.
+  await t.page.click('.agent-copy');
+  assert.deepEqual(await t.posted('copy'), [{ type: 'copy', text: 'Read lectures 8 to 14 and the extra material, and take notes on every concept.' }]);
+  assert.equal(await t.page.$eval('.agent-prompt', (el) => el.open), true);
+  await t.page.click('.agent-prompt summary .fold-label');
+  assert.equal(await t.page.$eval('.agent-prompt', (el) => el.open), false);
+  await t.page.click('.agent-prompt summary .fold-label');
   assert.deepEqual(await t.page.$$eval('.agent-tools li', (els) => els.map((e) => [e.querySelector('.tool-name').textContent, e.querySelector('.tool-state').className.replace('tool-state ', '')])), [['WebFetch', 'completed'], ['WebFetch', 'running']]);
   assert.doesNotMatch(await t.text('.agent-detail'), /Report/);
   await t.shot('31-agent-details-running-dark');
@@ -2094,6 +2103,52 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await narrow.shot('33-agent-map-narrow-light');
   assert.deepEqual(narrow.consoleErrors, []);
   await narrow.page.close();
+});
+
+await test('sub-agents started by sub-agents hang under the agent that started them', async () => {
+  for (const [theme, width, name] of [['dark', 400, '34-agent-map-nested-dark'], ['light', 900, '35-agent-map-nested-wide-light']]) {
+    const t = await open(theme, width, 1000);
+    await t.host({ type: 'state', state: nestedAgentsState() });
+    await t.page.waitForSelector('.agents-pill');
+    assert.equal(await t.text('.agents-pill'), '4 agents');
+    await t.page.click('.agents-pill');
+    await t.page.waitForSelector('.sheet .agent-map.nested');
+    assert.equal(await t.text('.agent-summary'), '7 agents · 4 running, 3 finished · click an agent for details');
+    // Each agent is followed by the ones it started, one step further in per level.
+    const rows = await t.page.$$eval('.agent-branches > li', (els) => els.map((li) => [li.querySelector('.agent-name').textContent, Number(li.dataset.depth), Math.round(li.querySelector('.agent-node').getBoundingClientRect().left - els[0].querySelector('.agent-node').getBoundingClientRect().left), li.querySelectorAll('.agent-rail').length]));
+    assert.deepEqual(rows, [
+      ['Read WalkingLabs lectures 1-7', 0, 0, 0],
+      ['Read WalkingLabs lectures 8-14 and extras', 0, 0, 0],
+      ['Research engines serving options', 1, 22, 1],
+      ['Research quantization formats', 1, 22, 1],
+      ['Read the GGUF spec', 2, 44, 2],
+      ['Research sampling and API settings', 1, 22, 1],
+      ['Research external harness engineering sources', 0, 0, 0],
+    ]);
+    // Every row is joined to the tree, and nothing is pushed out of the view.
+    const drawn = await t.page.$$eval('.agent-branches > li', (els) => els.every((li) => getComputedStyle(li, '::before').borderLeftWidth === '1px' && getComputedStyle(li, '::after').borderTopWidth === '1px' && li.querySelector('.agent-node').getBoundingClientRect().right <= document.documentElement.clientWidth));
+    assert.ok(drawn);
+    assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+
+    // An agent started by an agent: who started it, and the whole prompt it was given.
+    await t.page.click('.agent-branches li:nth-child(3) .agent-node');
+    await t.page.waitForSelector('.agent-detail');
+    assert.equal(await t.text('.agent-detail h3'), 'Research engines serving options');
+    assert.equal(await t.text('.agent-origin'), 'Spawned by Read WalkingLabs lectures 8-14 and extras');
+    assert.match(await t.text('.agent-prompt pre'), /^Compare vLLM, TGI, llama\.cpp and Ollama as serving engines\.\n\nFor each one: .*Do not edit any source code\.$/s);
+    assert.equal(await t.page.$('.agent-bg'), null);
+    await sleep(250);
+    await t.shot(name);
+    // Its parent is one click away: it runs in the background and says how many agents it started.
+    await t.page.click('.agent-parent');
+    await t.page.waitForFunction(() => document.querySelector('.agent-detail h3')?.textContent === 'Read WalkingLabs lectures 8-14 and extras');
+    assert.equal(await t.text('.agent-origin'), 'Spawned by the main agent');
+    assert.equal(await t.text('.agent-bg'), 'background');
+    assert.ok((await t.page.$$eval('.agent-facts > div', (els) => els.map((e) => e.textContent))).includes('Agents started3'));
+    assert.equal(await t.page.$eval('.agent-branches li:nth-child(2) .agent-node', (el) => el.getAttribute('aria-pressed')), 'true');
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  }
 });
 
 await test('steps: a timeline of one-line steps with an icon each, complete output on click, a box only for commands', async () => {

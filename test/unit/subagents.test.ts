@@ -6,7 +6,7 @@ import { mapPart } from '../../src/engines/opencode/mapping';
 import { mapV2Tool } from '../../src/engines/opencode/mappingV2';
 import { SubAgentTracker, hydrateAgents } from '../../src/engines/opencode/subagents';
 import { applyMessageEvent } from '../../src/shared/reducer';
-import { agentElapsed, agentLabel, agentTurn, formatDuration } from '../../src/shared/subagents';
+import { agentElapsed, agentLabel, agentRows, agentTurn, formatDuration } from '../../src/shared/subagents';
 import { MAX_SUBAGENT_TOOLS } from '../../src/shared/types';
 import type { ChatMessage, EngineEvent, Part, SubAgentRun, ToolPart } from '../../src/shared/types';
 
@@ -68,6 +68,59 @@ describe('agentTurn', () => {
 
   it('keeps the same list object while nothing has agents, so views that depend on it do not redraw', () => {
     expect(agentTurn([user('u')], true)).toBe(agentTurn([user('u2'), reply('r', [])], false));
+  });
+});
+
+describe('agents started by agents', () => {
+  const nested = [
+    user('u1'),
+    reply('a1', [
+      agent('author', { description: 'Author modules 3, 4' }),
+      agent('research', { status: 'running', description: 'Research missing concepts', background: true }),
+      agent('engines', { description: 'Research engines' }, { parentCallId: 'call_research' }),
+      agent('quant', { status: 'running', description: 'Research quantization' }, { parentCallId: 'call_research' }),
+      agent('gguf', { description: 'Read the GGUF spec' }, { parentCallId: 'call_quant' }),
+      agent('last', { description: 'Author modules 7, 8' }),
+      agent('lost', { description: 'Started by a call that is not here' }, { parentCallId: 'call_gone' }),
+    ]),
+  ];
+
+  it('knows who started each agent, and how many agents each one started', () => {
+    const { agents, running } = agentTurn(nested, true);
+    expect(agents.map((a) => [a.id, a.parentId, a.children])).toEqual([
+      ['author', undefined, 0],
+      ['research', undefined, 2],
+      ['engines', 'research', 0],
+      ['quant', 'research', 1],
+      ['gguf', 'quant', 0],
+      ['last', undefined, 0],
+      ['lost', undefined, 0],
+    ]);
+    expect(running).toBe(2);
+    expect(agents[1].background).toBe(true);
+    expect(agents[0].background).toBeUndefined();
+    // The agents an agent started are also among its tool calls.
+    expect(agents[1].tools.map((t) => t.tool)).toEqual(['task', 'task']);
+  });
+
+  it('lays them out as a tree: each agent followed by the ones it started, with the lines that pass by', () => {
+    const rows = agentRows(agentTurn(nested, true).agents);
+    expect(rows.map((r) => [r.agent.id, r.depth, r.first, r.last, r.rails])).toEqual([
+      ['author', 0, true, false, []],
+      ['research', 0, false, false, []],
+      ['engines', 1, true, false, [0]],
+      ['quant', 1, false, true, [0]],
+      ['gguf', 2, true, true, [0]],
+      ['last', 0, false, false, []],
+      ['lost', 0, false, true, []],
+    ]);
+  });
+
+  it('keeps a flat list flat, and survives agents that name each other or themselves', () => {
+    const flat = agentRows(agentTurn([user('u1'), reply('a1', [agent('x', {}), agent('y', {})])], false).agents);
+    expect(flat.map((r) => [r.depth, r.first, r.last])).toEqual([[0, true, false], [0, false, true]]);
+    const loop = agentTurn([user('u1'), reply('a1', [agent('p', {}, { parentCallId: 'call_q' }), agent('q', {}, { parentCallId: 'call_p' }), agent('self', {}, { parentCallId: 'call_self' })])], false).agents;
+    expect(agentRows(loop).map((r) => r.agent.id).sort()).toEqual(['p', 'q', 'self']);
   });
 });
 
@@ -136,6 +189,28 @@ describe('ClaudeStreamTranslator: sub-agents', () => {
     // Every copy handed out stands on its own: a later update did not change an earlier one.
     const firstSeen = events.find((e) => e.type === 'part.updated' && e.part.type === 'tool' && e.part.callId === 'toolu_1') as { part: ToolPart };
     expect(firstSeen.part.sub).toEqual({ status: 'running', type: 'general-purpose', description: 'Find the word', prompt: 'read it' });
+  });
+
+  it('follows an agent that an agent started, and says which agents run in the background', () => {
+    const { message, w } = writer();
+    const t = new ClaudeStreamTranslator(w);
+    const feed: Record<string, unknown>[] = [
+      main([{ type: 'tool_use', id: 'toolu_1', name: 'Agent', input: { description: 'Research', prompt: 'find what is missing', run_in_background: true } }]),
+      launched('toolu_1'),
+      { type: 'assistant', message: { id: 'msg_s1', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'toolu_2', name: 'Agent', input: { description: 'Research engines', prompt: 'compare the serving engines', subagent_type: 'Explore' } }], usage: call }, parent_tool_use_id: 'toolu_1' },
+      { type: 'assistant', message: { id: 'msg_s2', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'toolu_3', name: 'WebFetch', input: { url: 'https://example.com' } }], usage: call }, parent_tool_use_id: 'toolu_2' },
+      { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'toolu_2', type: 'tool_result', content: 'Three engines compared.' }] }, parent_tool_use_id: 'toolu_1' },
+    ];
+    for (const ev of feed) t.handle(ev);
+    expect(tool(message, 'toolu_1').sub).toMatchObject({ status: 'running', background: true, prompt: 'find what is missing' });
+    expect(tool(message, 'toolu_2')).toMatchObject({ parentCallId: 'toolu_1', status: 'completed', sub: { status: 'completed', type: 'Explore', prompt: 'compare the serving engines', toolCount: 1 } });
+    expect(tool(message, 'toolu_2').sub!.background).toBeUndefined();
+    const { agents } = agentTurn([message], true);
+    expect(agents.map((a) => [a.label, a.parentId ? agents.find((x) => x.id === a.parentId)!.label : 'main', a.children, a.state])).toEqual([
+      ['Research', 'main', 1, 'running'],
+      ['Research engines', 'Research', 0, 'completed'],
+    ]);
+    expect(agents[1].tools).toMatchObject([{ tool: 'WebFetch' }]);
   });
 
   it('treats a call that waits for its agent as the agent: done when the call returns', () => {

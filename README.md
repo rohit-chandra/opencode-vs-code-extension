@@ -425,7 +425,8 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 ![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](docs/images/agent-map.png)
 
 - **Who is doing what.** The conversation is on the left with its model and the size of its context. Every sub-agent is a branch: what it is for, how long it has run and how many tokens are in its context. A green dot is running, grey is finished, red has failed.
-- **Click an agent** for its task, what it is doing right now, its tool calls and what it reported back. **Show in chat** goes to the call that started it.
+- **Click an agent** for the full prompt it was given (with a copy button), who started it, what it is doing right now, its tool calls and what it reported back. **Show in chat** goes to the call that started it.
+- **Agents that start agents.** With Claude Code, an agent started by another agent hangs under it, one step in per level. opencode and Codex do not report these, so their maps are one level deep. Copilot and Direct BYOK have no sub-agents.
 - **It is live.** Times count up while agents run, and an agent that finishes changes on the map and in the pill at once. A conversation opened again later shows the same map.
 - **In a side bar** the branches hang below the conversation instead of beside it.
 

@@ -189,6 +189,8 @@ export interface SubAgentRun {
   description?: string;
   /** What the agent was asked to do. */
   prompt?: string;
+  /** Launched in the background: the call that started it returned while the agent worked on. */
+  background?: boolean;
   /** Session or thread the agent runs in, when the engine gives it one of its own. */
   sessionId?: string;
   /** Model the agent runs on, when it is known. */

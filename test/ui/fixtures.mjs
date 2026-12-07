@@ -147,6 +147,27 @@ export const agentsState = (now = Date.now()) => ({
 });
 
 /**
+ * A reply whose agents started agents of their own (Claude Code): three the conversation
+ * started, the second of which started three, one of which started one more.
+ */
+export const nestedAgentsState = (now = Date.now()) => {
+  const s = agentsState(now);
+  const call = (id, description, sub, extra = {}) => ({ id, type: 'tool', tool: 'Agent', callId: `call_${id}`, status: sub.status, title: description, input: { description }, startedAt: now - 130_000, ...(sub.status === 'completed' ? { endedAt: now - 20_000, output: 'Done.' } : {}), ...extra, sub: { type: 'general-purpose', description, ...sub } });
+  const parts = s.messages[2].parts;
+  const at = parts.findIndex((p) => p.id === 'ag3');
+  parts[1].sub.background = true;
+  parts.splice(
+    at,
+    0,
+    call('n1', 'Research engines serving options', { status: 'completed', tokens: 96_800, prompt: 'Compare vLLM, TGI, llama.cpp and Ollama as serving engines.\n\nFor each one: what it is for, how it batches requests, and what a beginner gets wrong.\nWrite the findings to research/engines.md. Do not edit any source code.', result: 'Findings are in research/engines.md.' }, { parentCallId: 'call_ag2' }),
+    call('n2', 'Research quantization formats', { status: 'running', tokens: 95_100, activity: 'Reading the GGUF spec', prompt: 'Explain GGUF, AWQ and GPTQ for beginners.' }, { parentCallId: 'call_ag2' }),
+    call('n3', 'Read the GGUF spec', { status: 'running', tokens: 12_400, type: 'Explore', prompt: 'Read the GGUF spec and list the quantization types it names.' }, { parentCallId: 'call_n2' }),
+    call('n4', 'Research sampling and API settings', { status: 'completed', tokens: 67_900, prompt: 'List every sampling setting an OpenAI-compatible API exposes.' }, { parentCallId: 'call_ag2' }),
+  );
+  return s;
+};
+
+/**
  * A reply with one step of every kind, drawn as a timeline: thinking, a file read, commands
  * (one short, one with a very long output, one that failed), an edit, an MCP tool and a
  * step that is still running. The model is opencode's own, so the accent is opencode's.

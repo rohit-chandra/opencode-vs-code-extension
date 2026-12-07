@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.13.0
+
+### Added
+
+- **The agent map shows agents started by agents.** When a sub-agent starts sub-agents of its own, they hang under it in the map, one step in per level, instead of all sitting in one flat list. Claude Code reports this; opencode and Codex do not report agents started by an agent, so their maps stay one level deep.
+- **Who started an agent.** An agent's details say "Spawned by the main agent" or name the agent that started it; clicking that name opens the parent. An agent that started others says how many.
+- **The full prompt, with a copy button.** The text the model wrote for an agent is now its own "Prompt" section (it was called "Task"), which can be folded away and copied.
+- Claude Code agents launched in the background are marked "background".
+
 ## v0.12.0
 
 ### Changed

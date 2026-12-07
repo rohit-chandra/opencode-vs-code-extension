@@ -2024,7 +2024,7 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.ok(await t.page.$('.agent-root .agent-dot.completed'));
 
   // "Show in chat" closes the map and goes to the call that started the agent.
-  await t.page.click('.agent-actions .btn');
+  await t.page.click('.agent-actions .agent-show');
   await t.page.waitForFunction(() => !document.querySelector('.sheet'));
   await t.page.waitForFunction(() => document.activeElement?.closest('[data-part]')?.dataset.part === 'ag2');
   // The pill opens the map and closes it again; so does Escape.
@@ -2103,6 +2103,128 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   await narrow.shot('33-agent-map-narrow-light');
   assert.deepEqual(narrow.consoleErrors, []);
   await narrow.page.close();
+});
+
+await test('sub-agents: the transcript of one agent, from the reply or from its own session', async () => {
+  const t = await open('dark', 400, 900);
+  const state = agentsState();
+  await t.host({ type: 'state', state });
+  await t.page.waitForSelector('.agents-pill');
+  await t.page.click('.agents-pill');
+  await t.page.waitForSelector('.sheet .agent-map');
+  const steps = () => t.page.$$eval('.agent-read-steps > *', (els) => els.flatMap((el) => (el.classList.contains('steps') ? [...el.querySelectorAll(':scope > .step')].map((s) => `${s.querySelector('.step-label').textContent} ${s.querySelector('.step-title')?.textContent ?? ''}`.trim()) : [el.textContent.trim()])));
+  const openTranscript = async (n) => {
+    await t.page.click(`.agent-branches li:nth-child(${n}) .agent-node`);
+    await t.page.waitForSelector('.agent-detail .agent-open');
+    assert.equal(await t.text('.agent-open'), 'Open transcript');
+    await t.page.click('.agent-open');
+    await t.page.waitForSelector('.agent-read');
+  };
+
+  // An agent whose steps are in the reply (Claude Code): nothing is asked of the engine.
+  await t.clearPosted();
+  await openTranscript(2);
+  assert.equal(await t.text('.sheet-head h2'), 'Read WalkingLabs lectures 8-14 and extras');
+  assert.ok(await t.page.$('.sheet-back'));
+  assert.deepEqual(await t.page.$$eval('.agent-read-meta', (els) => els.map((e) => e.textContent.replace(/3m \d\ds/, '3m NNs'))), ['Running · general-purpose · claude-sonnet-5-5', 'Spawned by the main agent', '3m NNs · 120k tokens · 2 tool calls']);
+  assert.equal(await t.text('.agent-read-prompt .bubble'), 'Read lectures 8 to 14 and the extra material, and take notes on every concept.');
+  assert.equal(await t.page.$('.agent-read-more'), null);
+  // What it wrote and what it called, in the order it happened; then what it is doing now.
+  assert.deepEqual(await steps(), [
+    'I will start with lecture 11, then the extras.',
+    'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-11',
+    'Lecture 11 is about evaluation harnesses. On to lecture 12.',
+    'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-12',
+    'Fetching lecture 12',
+  ]);
+  assert.equal(await t.text('.agent-read-steps strong'), 'lecture 11');
+  // A step opens to its complete output, as in the chat.
+  await t.page.click('.agent-read-steps .step .step-head');
+  await t.page.waitForSelector('.agent-read-steps .step.open .step-body');
+  assert.match(await t.text('.agent-read-steps .step.open .step-body'), /A harness runs the same task many times and scores each run\./);
+  assert.deepEqual(await t.posted('agentTranscript'), []);
+  assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  await sleep(250);
+  await t.shot('36-agent-transcript-dark');
+  // It is live: the agent's next call appears while the transcript is open.
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { id: 'ag2t3', type: 'tool', tool: 'Write', callId: 'call_x3', parentCallId: 'call_ag2', status: 'running', title: 'notes/lectures-8-14.md' } } });
+  await t.page.waitForFunction(() => document.querySelectorAll('.agent-read-steps .step').length === 3);
+  assert.equal((await steps())[4], 'Write notes/lectures-8-14.md');
+  // Back goes to the map, with that agent still chosen.
+  await t.page.click('.sheet-back');
+  await t.page.waitForSelector('.agent-map');
+  assert.equal(await t.text('.agent-detail h3'), 'Read WalkingLabs lectures 8-14 and extras');
+
+  // An agent that ran in a session of its own (opencode): the session is read when the transcript opens.
+  await openTranscript(1);
+  assert.equal((await t.text('.agent-read .agent-now')).trim(), 'Reading what this agent did…');
+  const [asked] = await t.posted('agentTranscript');
+  assert.equal(asked.childSessionId, 'ses_child1');
+  // Until the answer is there, what is already known is shown.
+  assert.deepEqual((await steps()).slice(0, 3), ['WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-6', 'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-7', 'Write notes/lectures-1-7.md']);
+  const child = [
+    { id: 'c1', sessionId: 'ses_child1', role: 'user', createdAt: 1, parts: [{ id: 'c1p', type: 'text', text: 'Read lectures 1 to 7 of the course and take notes on every concept, with one example each.' }] },
+    { id: 'c2', sessionId: 'ses_child1', role: 'assistant', createdAt: 2, completedAt: 3, parts: [
+      { id: 'c2a', type: 'reasoning', text: 'Seven lectures; I will fetch them in order.' },
+      { id: 'c2b', type: 'tool', tool: 'webfetch', callId: 'k1', status: 'completed', title: 'https://walkinglabs.github.io/learn-harness-engineering/en/lecture-1', output: 'Lecture 1: what a harness is.' },
+      { id: 'c2c', type: 'tool', tool: 'bash', callId: 'k2', status: 'completed', title: 'wc -l notes/lectures-1-7.md', input: { command: 'wc -l notes/lectures-1-7.md' }, output: '212 notes/lectures-1-7.md' },
+      { id: 'c2d', type: 'text', text: 'Notes on lectures 1 to 7 are in notes/lectures-1-7.md: 23 concepts, each with one example.' },
+    ] },
+  ];
+  await t.host({ type: 'agentTranscript', requestId: asked.requestId, messages: child });
+  await t.page.waitForFunction(() => !document.querySelector('.agent-read .agent-now'));
+  // Every step of the session, the prompt only at the top, and the report once.
+  const shown = await steps();
+  assert.equal(shown.length, 4);
+  assert.equal(shown[0], 'Thought');
+  assert.match(shown[1], /lecture-1$/);
+  assert.match(shown[2], /wc -l notes\/lectures-1-7\.md$/);
+  assert.equal(shown[3], 'Notes on lectures 1 to 7 are in notes/lectures-1-7.md: 23 concepts, each with one example.');
+  assert.equal(await t.page.$('.agent-read-limit'), null);
+  await sleep(250);
+  await t.shot('37-agent-transcript-session-dark');
+  await t.page.click('.sheet-back');
+  await t.page.waitForSelector('.agent-map');
+
+  // An engine that cannot say (the answer has no messages): what is known, and why there is no more.
+  await t.clearPosted();
+  await openTranscript(1);
+  const [again] = await t.posted('agentTranscript');
+  await t.host({ type: 'agentTranscript', requestId: again.requestId });
+  await t.page.waitForSelector('.agent-read-limit');
+  assert.equal(await t.text('.agent-read-limit'), "This engine does not report an agent's steps one by one. Shown here: its latest 3 of 41 tool calls by name, and its report.");
+  assert.equal((await steps()).at(-1), 'Notes on lectures 1 to 7 are in notes/lectures-1-7.md: 23 concepts, each with one example.');
+  await t.page.click('.sheet-back');
+  await t.page.waitForSelector('.agent-map');
+  // Reading the session failed: it says so, and still shows what is known.
+  await t.clearPosted();
+  await openTranscript(1);
+  const [third] = await t.posted('agentTranscript');
+  await t.host({ type: 'agentTranscript', requestId: third.requestId, error: 'opencode answered 404.' });
+  await t.page.waitForSelector('.agent-read-problem');
+  assert.equal(await t.text('.agent-read-problem'), "Could not read this agent's session: opencode answered 404.");
+  assert.equal((await steps()).length, 4);
+
+  // A long prompt is shown in part until it is asked for.
+  await t.page.click('.sheet-back');
+  const ag3 = state.messages[2].parts.find((p) => p.id === 'ag3');
+  const longPrompt = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of a long prompt.`).join('\n');
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { ...ag3, sub: { ...ag3.sub, prompt: longPrompt } } } });
+  await openTranscript(3);
+  const height = () => t.page.$eval('.agent-read-prompt .bubble', (el) => el.getBoundingClientRect().height);
+  const clamped = await height();
+  assert.ok(await t.page.$('.agent-read-prompt .bubble.clamped'));
+  await t.page.click('.agent-read-more');
+  assert.equal(await t.text('.agent-read-more'), 'Show less');
+  assert.ok((await height()) > clamped * 2);
+  assert.equal(await t.text('.agent-read-prompt .bubble'), longPrompt);
+  // It has neither steps nor a session: nothing is asked, and it says what is missing.
+  assert.equal(await t.text('.agent-read-limit'), "This engine does not report an agent's steps, and the agent has not reported back yet.");
+  // Escape closes the whole sheet.
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.sheet'));
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
 });
 
 await test('sub-agents started by sub-agents hang under the agent that started them', async () => {

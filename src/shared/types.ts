@@ -173,6 +173,16 @@ export interface SubAgentTool {
   status: ToolStatus;
 }
 
+/** Text a sub-agent wrote between its tool calls, for its transcript. */
+export interface SubAgentNote {
+  text: string;
+  /** How many tool calls the agent had made before it wrote this. */
+  after: number;
+}
+
+/** Characters of a sub-agent's own text kept on its part, over all its notes. */
+export const MAX_SUBAGENT_NOTE_CHARS = 24_000;
+
 /**
  * A sub-agent started by a tool call (Claude Code's `Task` / `Agent`, opencode's `task` /
  * `subagent`, Codex's `spawn_agent`). It sits on that tool call's part, so it streams and is
@@ -205,6 +215,8 @@ export interface SubAgentRun {
   tools?: SubAgentTool[];
   /** What the agent reported back. */
   result?: string;
+  /** What the agent wrote along the way (engines that keep the agent's calls in the reply). */
+  notes?: SubAgentNote[];
 }
 
 /** How many of a sub-agent's tool calls are kept on its part. */

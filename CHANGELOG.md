@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0
+
+### Added
+
+- **Open transcript: everything one sub-agent did.** An agent's details in the agent map have an **Open transcript** button. It shows the prompt the agent was given and then every step in order (what it wrote, each tool call with its input and complete output, its thinking where the engine reports it) drawn like a reply in the chat. The back arrow returns to the map.
+  - **Claude Code:** the steps are kept with the conversation, now including what the agent wrote between its tool calls, so the transcript is also there for a saved conversation. Conversations from before this version show the tool calls without that text.
+  - **opencode (1 and 2):** the transcript is read from the session the agent ran in when you open it, and again as the agent goes on.
+  - **Codex:** Codex does not report its agents' steps, so the transcript shows what is known (the prompt, the calls by name where there are any, the report) and says so.
+
 ## v0.13.0
 
 ### Added

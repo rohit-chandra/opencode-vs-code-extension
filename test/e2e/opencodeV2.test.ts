@@ -5,7 +5,7 @@ import type { Engine } from '../../src/core/engine';
 import { spawnCli } from '../../src/core/process';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
-import { agentTurn } from '../../src/shared/subagents';
+import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, Part, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { FakeHost } from '../helpers/fakeHost';
@@ -294,6 +294,15 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
       ['Say hi', 'completed', 0, 150],
     ]);
     expect(history.agents[0].result).toContain('the secret word is pineapple');
+
+    // The transcript: every step of the agent with its output, read from the agent's own session.
+    expect(word.sessionId).toBeTruthy();
+    const transcript = agentTranscript(rec.messages(session.id), word, await engine.agentTranscript(word.sessionId!));
+    expect(transcript.source).toBe('session');
+    const steps = transcript.parts.filter((p): p is ToolPart => p.type === 'tool');
+    expect(steps).toMatchObject([{ tool: 'read', status: 'completed' }]);
+    expect(steps[0].output).toContain('the secret word is pineapple');
+    expect(transcript.parts.some((p) => p.type === 'text' && p.text.includes('the secret word is pineapple'))).toBe(true);
   });
 
   it('rejecting a permission request fails the tool call without reporting an error', async () => {

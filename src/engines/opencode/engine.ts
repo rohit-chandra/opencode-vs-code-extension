@@ -438,6 +438,13 @@ export class OpencodeEngine implements Engine {
     return messages;
   }
 
+  /** A sub-agent's own session, as it stands. Nothing else is touched: it is only read. */
+  async agentTranscript(childSessionId: string): Promise<ChatMessage[]> {
+    if (this.v2) return this.v2.agentTranscript(childSessionId);
+    const raw = await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${encodeURIComponent(childSessionId)}/message`);
+    return raw.map((m) => mapMessage(m.info, m.parts));
+  }
+
   private async replayPending(sessionId: string): Promise<void> {
     try {
       const perms = await this.api().get<{ id: string; sessionID: string }[]>('permission');

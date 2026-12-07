@@ -1,4 +1,4 @@
-import type { ChatMessage, SubAgentTool, ToolPart } from './types';
+import type { ChatMessage, Part, SubAgentNote, SubAgentTool, ToolPart } from './types';
 
 /**
  * The sub-agents of a conversation, read from its messages for the agent map.
@@ -34,6 +34,10 @@ export interface AgentNode {
   prompt?: string;
   result?: string;
   error?: string;
+  /** Session or thread the agent runs in, when the engine gives it one of its own. */
+  sessionId?: string;
+  /** What it wrote between its tool calls (engines that keep the agent's calls in the reply). */
+  notes?: SubAgentNote[];
   /** Launched in the background, where the engine says. */
   background?: boolean;
   /** `id` of the agent that started this one; unset for an agent the conversation itself started. */
@@ -158,6 +162,8 @@ function node(message: ChatMessage, part: ToolPart, busy: boolean): AgentNode {
     prompt: sub.prompt,
     result: sub.result ?? (sub.status === 'completed' ? part.output : undefined),
     error: sub.status === 'error' ? (part.error ?? sub.result) : undefined,
+    sessionId: sub.sessionId,
+    notes: sub.notes,
     background: sub.background || undefined,
     children: 0,
   };
@@ -184,4 +190,72 @@ export function agentElapsed(agent: Pick<AgentNode, 'startedAt' | 'endedAt' | 's
   if (!agent.startedAt) return undefined;
   if (agent.endedAt) return Math.max(0, agent.endedAt - agent.startedAt);
   return agent.state === 'running' ? Math.max(0, now - agent.startedAt) : undefined;
+}
+
+/**
+ * Where an agent's transcript comes from: `reply`, its steps are in the reply itself (Claude
+ * Code); `session`, they were read from the session the agent ran in (opencode); `summary`,
+ * the engine reports neither, so only the names of its latest tool calls and its report are known.
+ */
+export interface AgentTranscript {
+  source: 'reply' | 'session' | 'summary';
+  /** In the order they happened, ready to be drawn like the parts of a reply. */
+  parts: Part[];
+}
+
+/** Whether an agent's steps are in the reply itself, so its transcript needs nothing from the engine. */
+export function agentStepsInReply(messages: ChatMessage[], agent: AgentNode): boolean {
+  if (agent.notes?.length) return true;
+  const message = messages.find((m) => m.id === agent.messageId);
+  return !!message?.parts.some((p) => p.type === 'tool' && p.parentCallId === agent.callId);
+}
+
+/**
+ * Everything known of what an agent did, in order.
+ *
+ * @param session The messages of the agent's own session, when the engine has one and it was read.
+ */
+export function agentTranscript(messages: ChatMessage[], agent: AgentNode, session?: ChatMessage[]): AgentTranscript {
+  const said = (text: string | undefined) => (text ?? '').trim();
+  const closing = (parts: Part[], lastText: string | undefined): Part[] => {
+    // The report is usually the last thing the agent wrote: it is not shown twice.
+    if (agent.result && said(agent.result) && said(agent.result) !== said(lastText)) parts.push({ id: `${agent.id}:report`, type: 'text', text: agent.result });
+    if (agent.error) parts.push({ id: `${agent.id}:error`, type: 'notice', level: 'error', text: agent.error });
+    return parts;
+  };
+
+  if (agentStepsInReply(messages, agent)) {
+    const message = messages.find((m) => m.id === agent.messageId);
+    const own = (message?.parts ?? []).filter((p): p is ToolPart => p.type === 'tool' && p.parentCallId === agent.callId);
+    const notes = agent.notes ?? [];
+    const parts: Part[] = [];
+    let n = 0;
+    const notesUpTo = (calls: number) => {
+      for (; n < notes.length && notes[n].after <= calls; n++) parts.push({ id: `${agent.id}:note:${n}`, type: 'text', text: notes[n].text });
+    };
+    own.forEach((call, i) => {
+      notesUpTo(i);
+      parts.push(call);
+    });
+    notesUpTo(Infinity);
+    return { source: 'reply', parts: closing(parts, notes[notes.length - 1]?.text) };
+  }
+
+  if (session) {
+    const parts: Part[] = [];
+    let lastText: string | undefined;
+    for (const m of session) {
+      // The first message of the session is the prompt, which the transcript shows on its own.
+      if (m.role !== 'assistant') continue;
+      for (const p of m.parts) {
+        parts.push(p);
+        if (p.type === 'text' && p.text.trim()) lastText = p.text;
+      }
+      if (m.error) parts.push({ id: `${m.id}:error`, type: 'notice', level: 'error', text: m.error });
+    }
+    return { source: 'session', parts: closing(parts, lastText) };
+  }
+
+  const parts: Part[] = agent.tools.map((t, i) => ({ id: `${agent.id}:tool:${i}`, type: 'tool', tool: t.tool, callId: `${agent.callId}:${i}`, status: t.status, title: t.title }));
+  return { source: 'summary', parts: closing(parts, undefined) };
 }

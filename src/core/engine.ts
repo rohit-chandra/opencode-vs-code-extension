@@ -61,6 +61,11 @@ export interface Engine {
   deleteSession(sessionId: string): Promise<void>;
   renameSession(sessionId: string, title: string): Promise<void>;
   getMessages(sessionId: string): Promise<ChatMessage[]>;
+  /**
+   * Everything a sub-agent did, for engines that run an agent in a session of its own
+   * (`SubAgentRun.sessionId`). Engines that keep the agent's steps in the reply do not need it.
+   */
+  agentTranscript?(childSessionId: string): Promise<ChatMessage[]>;
 
   listProviders(): Promise<ProviderInfo[]>;
   /**

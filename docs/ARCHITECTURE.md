@@ -75,6 +75,8 @@ Each engine fills it in from what its backend reports:
 
 An agent started by an agent is a call like any other: its part has both `sub` and `parentCallId` (the call that started the agent it was made by). Only Claude Code reports these. `agentTurn` turns that into `AgentNode.parentId`, and `agentRows` lays the agents out as the lines of a tree.
 
+The transcript of one agent (`agentTranscript` in `src/shared/subagents.ts`, drawn by `AgentTranscriptView`) is a list of parts with one of three sources. `reply`: the agent's calls are in the reply (`parentCallId`) and what it wrote between them is in `SubAgentRun.notes`, each with the number of calls made before it (Claude Code). `session`: the webview asks the host (`agentTranscript` message), the controller calls the engine's optional `agentTranscript(childSessionId)` and sends the messages back clipped, without touching the view state (opencode). `summary`: neither is known, so the calls are listed by name with the report (Codex).
+
 The webview reads the agents of the latest turn out of the messages with `agentTurn` (`src/shared/subagents.ts`), which also decides that an agent still marked running in an idle session is shown as stopped. The pill in the composer and the agent map (`webview/src/components/AgentMap.tsx`) are drawn from that; the map's connectors are CSS borders, so nothing is measured.
 
 ## Long conversations in Direct BYOK

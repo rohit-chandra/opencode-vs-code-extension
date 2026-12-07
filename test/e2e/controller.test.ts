@@ -127,6 +127,21 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(ledger.summary().total.input).toBe(200);
   });
 
+  it('reads an agent\'s session for its transcript, and says so when it cannot', async () => {
+    const before = host.view!;
+    const answer = (requestId: number) => host.posted.find((m) => m.type === 'agentTranscript' && m.requestId === requestId) as Extract<(typeof host.posted)[number], { type: 'agentTranscript' }> | undefined;
+    // Any session of the engine can be read this way; an agent's is one of them.
+    await controller.handleMessage({ type: 'agentTranscript', requestId: 71, childSessionId: before.sessionId! });
+    expect(answer(71)!.error).toBeUndefined();
+    expect(answer(71)!.messages!.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    await controller.handleMessage({ type: 'agentTranscript', requestId: 72, childSessionId: 'ses_does_not_exist' });
+    expect(answer(72)!.messages).toBeUndefined();
+    expect(answer(72)!.error).toBeTruthy();
+    // It is the view's to show: the chat got no notice and its state is untouched.
+    expect(host.view!.messages).toEqual(before.messages);
+    expect(host.view!.notice).toEqual(before.notice);
+  });
+
   it('/help lists built-in and engine commands without calling the model', async () => {
     const before = mock.log.length;
     await controller.handleMessage({ type: 'send', text: '/help' });

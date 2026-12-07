@@ -1520,8 +1520,12 @@ kbd {
   border-bottom: 1px solid var(--oh-border);
 }
 .sheet-head h2 {
+  min-width: 0;
   font-size: 1em;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sheet-body {
   flex: 1;
@@ -2780,6 +2784,45 @@ button.agent-node.selected {
 }
 .agent-actions {
   margin-top: 12px;
+}
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* An agent's transcript: who it is, the prompt it was given, then its steps as in a reply. */
+.agent-read-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 3px;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.agent-read-prompt {
+  margin: 12px 0 10px;
+}
+.agent-read-prompt .bubble {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-read-prompt .bubble.clamped {
+  max-height: 7.5em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.agent-read-more {
+  margin-top: 6px;
+}
+.agent-read-steps {
+  margin-top: 4px;
+}
+/* The agent's own calls are the transcript here, not calls under another call. */
+.agent-read-steps .step.by-agent {
+  margin-left: 0;
 }
 /* A call made by a sub-agent sits under the call that started the agent. */
 .step.by-agent {

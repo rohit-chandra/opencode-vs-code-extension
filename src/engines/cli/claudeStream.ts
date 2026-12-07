@@ -1,3 +1,4 @@
+import { MAX_SUBAGENT_NOTE_CHARS } from '../../shared/types';
 import type { SubAgentRun, TokenUsage } from '../../shared/types';
 import type { ToolPatch } from '../../core/localEngine';
 
@@ -155,9 +156,14 @@ export class ClaudeStreamTranslator {
     if (!sub && message.model && message.model !== '<synthetic>') this.init.model = message.model;
     const wasStreamed = !!message.id && (this.streamed.has(message.id) || message.id === this.currentMessageId);
     const parent = typeof ev.parent_tool_use_id === 'string' ? ev.parent_tool_use_id : undefined;
-    if (parent && this.sink.subAgent?.(parent)) this.onSubAgentCall(parent, message);
+    const byAgent = parent && this.sink.subAgent?.(parent) ? parent : undefined;
+    // Calls the agent had made before this message; the ones in it are counted as they come.
+    let callsBefore = byAgent ? (this.subToolCounts.get(byAgent) ?? 0) : 0;
+    if (byAgent) this.onSubAgentCall(byAgent, message);
     for (const block of message.content ?? []) {
+      if (byAgent && block.type === 'text' && block.text?.trim()) this.onSubAgentText(byAgent, block.text, callsBefore);
       if (block.type === 'tool_use' && block.id) {
+        callsBefore++;
         this.sink.tool(block.id, {
           tool: block.name ?? 'tool',
           status: 'running',
@@ -207,6 +213,15 @@ export class ClaudeStreamTranslator {
     const tokens = u ? (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0) : 0;
     const before = this.sink.subAgent?.(parent);
     this.sink.tool(parent, { sub: { toolCount: Math.max(count, before?.toolCount ?? 0), ...(tokens > 0 ? { tokens } : {}) } });
+  }
+
+  /** Text a sub-agent wrote: kept for its transcript, up to a limit, and never part of the reply. */
+  private onSubAgentText(parent: string, text: string, after: number): void {
+    const notes = this.sink.subAgent?.(parent)?.notes ?? [];
+    const room = MAX_SUBAGENT_NOTE_CHARS - notes.reduce((n, x) => n + x.text.length, 0);
+    if (room <= 0) return;
+    const kept = text.length > room ? `${text.slice(0, room)}\n… (the rest of this agent's text was not kept)` : text;
+    this.sink.tool(parent, { sub: { notes: [...notes, { text: kept, after }] } });
   }
 
   /**

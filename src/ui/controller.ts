@@ -23,6 +23,7 @@ import { applyMessageEvent, messageText } from '../shared/reducer';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
+import { clipOutput } from '../shared/steps';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
@@ -173,6 +174,21 @@ export class ChatController {
 
   get viewState(): Readonly<ViewState> {
     return this.state;
+  }
+
+  /**
+   * A sub-agent's own session for the transcript view. It is read and sent as it is: nothing
+   * in the view state changes, and a failure is the view's to show, not a notice in the chat.
+   */
+  private async sendAgentTranscript(requestId: number, childSessionId: string): Promise<void> {
+    const engine = this.engine;
+    if (!engine.agentTranscript || typeof childSessionId !== 'string' || !childSessionId) return this.host.post({ type: 'agentTranscript', requestId });
+    try {
+      const messages = await engine.agentTranscript(childSessionId);
+      this.host.post({ type: 'agentTranscript', requestId, messages: clipTranscript(messages) });
+    } catch (e) {
+      this.host.post({ type: 'agentTranscript', requestId, error: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   private get engine(): Engine {
@@ -1934,6 +1950,8 @@ export class ChatController {
       case 'searchFiles':
         this.host.post({ type: 'fileResults', requestId: msg.requestId, files: await this.host.findFiles(msg.query, 30).catch(() => []) });
         return;
+      case 'agentTranscript':
+        return this.sendAgentTranscript(msg.requestId, msg.childSessionId);
       case 'mcpToggle':
         // Optimistic: flip the switch now, the refresh that follows shows the real status.
         this.set({ mcp: this.state.mcp.map((s) => (s.name === msg.name ? { ...s, enabled: msg.enabled, status: msg.enabled ? 'connecting' : 'disabled' } : s)) });
@@ -2098,4 +2116,16 @@ function shellArg(arg: string): string {
 
 function listNames(names: string[], max = 4): string {
   return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
+}
+
+/** Messages of an agent's session shown in its transcript: the latest ones, with long outputs cut. */
+const MAX_TRANSCRIPT_MESSAGES = 300;
+/** A whole session is sent at once, so each output is kept shorter than in the conversation. */
+const MAX_TRANSCRIPT_OUTPUT = 60_000;
+
+export function clipTranscript(messages: ChatMessage[]): ChatMessage[] {
+  return messages.slice(-MAX_TRANSCRIPT_MESSAGES).map((m) => ({
+    ...m,
+    parts: m.parts.map((p) => (p.type === 'tool' && p.output ? { ...p, output: clipOutput(p.output, MAX_TRANSCRIPT_OUTPUT) } : p)),
+  }));
 }

@@ -90,6 +90,8 @@ export type HostToWebview =
   /** Streaming events coalesced by the host (one message per ~frame instead of one per token). */
   | { type: 'events'; events: EngineEvent[] }
   | { type: 'fileResults'; requestId: number; files: { path: string; relative: string }[] }
+  /** `messages` is left out when the engine keeps no session for its agents; `error` when reading it failed. */
+  | { type: 'agentTranscript'; requestId: number; messages?: ChatMessage[]; error?: string }
   | { type: 'insertText'; text: string }
   | { type: 'focusInput' }
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
@@ -134,6 +136,8 @@ export type WebviewToHost =
   | { type: 'openFile'; path: string }
   | { type: 'openExternal'; url: string }
   | { type: 'copy'; text: string }
+  /** Everything a sub-agent did, from the session it ran in. Answered with `agentTranscript`. */
+  | { type: 'agentTranscript'; requestId: number; childSessionId: string }
   | { type: 'insertCode'; text: string }
   /** Save a rendered preview as a self-contained HTML file. */
   | { type: 'saveHtml'; html: string }

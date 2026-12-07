@@ -6,8 +6,9 @@ import { mapPart } from '../../src/engines/opencode/mapping';
 import { mapV2Tool } from '../../src/engines/opencode/mappingV2';
 import { SubAgentTracker, hydrateAgents } from '../../src/engines/opencode/subagents';
 import { applyMessageEvent } from '../../src/shared/reducer';
-import { agentElapsed, agentLabel, agentRows, agentTurn, formatDuration } from '../../src/shared/subagents';
-import { MAX_SUBAGENT_TOOLS } from '../../src/shared/types';
+import { agentElapsed, agentLabel, agentRows, agentStepsInReply, agentTranscript, agentTurn, formatDuration } from '../../src/shared/subagents';
+import { clipTranscript } from '../../src/ui/controller';
+import { MAX_SUBAGENT_NOTE_CHARS, MAX_SUBAGENT_TOOLS } from '../../src/shared/types';
 import type { ChatMessage, EngineEvent, Part, SubAgentRun, ToolPart } from '../../src/shared/types';
 
 const user = (id: string, text = 'go'): ChatMessage => ({ id, sessionId: 's', role: 'user', createdAt: 0, parts: [{ id: `${id}p`, type: 'text', text }] });
@@ -124,6 +125,72 @@ describe('agents started by agents', () => {
   });
 });
 
+describe('agentTranscript', () => {
+  const call = (id: string, parent: string, extra: Partial<ToolPart> = {}): ToolPart => ({ id, type: 'tool', tool: 'Read', callId: `call_${id}`, status: 'completed', parentCallId: parent, output: `out ${id}`, ...extra });
+  const shape = (parts: Part[]) => parts.map((p) => (p.type === 'text' ? `text:${p.text}` : p.type === 'tool' ? `tool:${p.id}` : p.type === 'notice' ? `notice:${p.text}` : p.type));
+
+  it('puts an agent\'s own text between its calls, where the steps are in the reply (Claude Code)', () => {
+    const messages = [
+      user('u1'),
+      reply('a1', [
+        agent('ag', { status: 'completed', result: 'All done.', notes: [{ text: 'I will read both files.', after: 0 }, { text: 'One more.', after: 1 }, { text: 'All done.', after: 2 }] }),
+        call('r1', 'call_ag'),
+        call('other', 'call_someone_else'),
+        call('r2', 'call_ag'),
+      ]),
+    ];
+    const [node] = agentTurn(messages, false).agents;
+    expect(agentStepsInReply(messages, node)).toBe(true);
+    const t = agentTranscript(messages, node);
+    expect(t.source).toBe('reply');
+    // In order, with the calls' own outputs; the report is the last thing it wrote, so it is there once.
+    expect(shape(t.parts)).toEqual(['text:I will read both files.', 'tool:r1', 'text:One more.', 'tool:r2', 'text:All done.']);
+    expect(t.parts[1]).toMatchObject({ output: 'out r1' });
+  });
+
+  it('adds the report when it is not what the agent wrote last, and the error of one that failed', () => {
+    const messages = [user('u1'), reply('a1', [agent('ag', { status: 'error', notes: [{ text: 'Looking.', after: 0 }] }, { status: 'error', error: 'Ran out of turns.' }), call('r1', 'call_ag')])];
+    expect(shape(agentTranscript(messages, agentTurn(messages, false).agents[0]).parts)).toEqual(['text:Looking.', 'tool:r1', 'notice:Ran out of turns.']);
+    const done = [user('u1'), reply('a1', [agent('ag', { status: 'completed', result: 'Found it.' }), call('r1', 'call_ag')])];
+    expect(shape(agentTranscript(done, agentTurn(done, false).agents[0]).parts)).toEqual(['tool:r1', 'text:Found it.']);
+  });
+
+  it('reads the agent\'s own session where it has one (opencode): every step, without the prompt', () => {
+    const messages = [user('u1'), reply('a1', [agent('ag', { status: 'completed', sessionId: 'child', result: 'The word is pineapple.', tools: [{ tool: 'read', status: 'completed' }] })])];
+    const [node] = agentTurn(messages, false).agents;
+    expect(agentStepsInReply(messages, node)).toBe(false);
+    const session: ChatMessage[] = [
+      user('c1', 'read it'),
+      reply('c2', [{ id: 'c2r', type: 'reasoning', text: 'Which file?' }, { id: 'c2t', type: 'tool', tool: 'read', callId: 'x', status: 'completed', output: 'the secret word is pineapple' }]),
+      { ...reply('c3', [{ id: 'c3t', type: 'text', text: 'The word is pineapple.' }]), error: undefined },
+    ];
+    const t = agentTranscript(messages, node, session);
+    expect(t.source).toBe('session');
+    expect(shape(t.parts)).toEqual(['reasoning', 'tool:c2t', 'text:The word is pineapple.']);
+    expect(t.parts[1]).toMatchObject({ output: 'the secret word is pineapple' });
+    // A session that ended in an error says so.
+    expect(shape(agentTranscript(messages, node, [{ ...reply('c2', []), error: 'The model refused.' }]).parts)).toEqual(['notice:The model refused.', 'text:The word is pineapple.']);
+  });
+
+  it('falls back to what is known when the engine reports no steps: the calls by name and the report', () => {
+    const messages = [user('u1'), reply('a1', [agent('ag', { status: 'completed', sessionId: 'thread', result: 'Done.', tools: [{ tool: 'shell', title: 'ls', status: 'completed' }] })])];
+    const t = agentTranscript(messages, agentTurn(messages, false).agents[0]);
+    expect(t.source).toBe('summary');
+    expect(t.parts).toMatchObject([{ type: 'tool', tool: 'shell', title: 'ls', status: 'completed' }, { type: 'text', text: 'Done.' }]);
+    expect((t.parts[0] as ToolPart).output).toBeUndefined();
+  });
+
+  it('cuts long outputs and very long sessions before they are sent to the view', () => {
+    const long = reply('c', [{ id: 't', type: 'tool', tool: 'read', callId: 'x', status: 'completed', output: 'x'.repeat(500_000) }, { id: 'txt', type: 'text', text: 'kept' }]);
+    const clipped = clipTranscript([long]);
+    expect((clipped[0].parts[0] as ToolPart).output!.length).toBeLessThan(61_000);
+    expect((clipped[0].parts[0] as ToolPart).output).toMatch(/more characters were not kept\)$/);
+    expect(clipped[0].parts[1]).toEqual({ id: 'txt', type: 'text', text: 'kept' });
+    expect((long.parts[0] as ToolPart).output).toHaveLength(500_000);
+    expect(clipTranscript(Array.from({ length: 400 }, (_, i) => reply(`m${i}`, [])))).toHaveLength(300);
+  });
+});
+
 describe('formatDuration and agentElapsed', () => {
   it('formats seconds, minutes and hours', () => {
     expect([0, 999, 45_000, 60_000, 211_000, 3_725_000].map(formatDuration)).toEqual(['0s', '1s', '45s', '1m 00s', '3m 31s', '1h 02m']);
@@ -211,6 +278,40 @@ describe('ClaudeStreamTranslator: sub-agents', () => {
       ['Research engines', 'Research', 0, 'completed'],
     ]);
     expect(agents[1].tools).toMatchObject([{ tool: 'WebFetch' }]);
+  });
+
+  it('keeps what an agent wrote between its calls for its transcript, up to a limit, and out of the reply', () => {
+    const { message, w } = writer();
+    const t = new ClaudeStreamTranslator(w);
+    const by = (id: string, content: unknown[]) => ({ type: 'assistant', message: { id, model: 'claude-opus-5-5', content, usage: call }, parent_tool_use_id: 'toolu_1' });
+    const feed: Record<string, unknown>[] = [
+      main([{ type: 'tool_use', id: 'toolu_1', name: 'Agent', input: { description: 'Find the word', prompt: 'read it' } }]),
+      by('s1', [{ type: 'text', text: 'I will read the file.' }]),
+      by('s2', [{ type: 'tool_use', id: 'toolu_2', name: 'Read', input: { file_path: '/p/a.txt' } }]),
+      { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'toolu_2', type: 'tool_result', content: 'pineapple' }] }, parent_tool_use_id: 'toolu_1' },
+      // Text and a call in one message: the text came first.
+      by('s3', [{ type: 'text', text: 'One more file.' }, { type: 'tool_use', id: 'toolu_3', name: 'Read', input: { file_path: '/p/b.txt' } }, { type: 'text', text: '   ' }]),
+      { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'toolu_3', type: 'tool_result', content: 'mango' }] }, parent_tool_use_id: 'toolu_1' },
+      by('s4', [{ type: 'text', text: 'The words are pineapple and mango.' }]),
+      { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'toolu_1', type: 'tool_result', content: 'The words are pineapple and mango.' }] }, parent_tool_use_id: null },
+    ];
+    for (const ev of feed) t.handle(ev);
+    expect(tool(message, 'toolu_1').sub!.notes).toEqual([
+      { text: 'I will read the file.', after: 0 },
+      { text: 'One more file.', after: 1 },
+      { text: 'The words are pineapple and mango.', after: 2 },
+    ]);
+    expect(message.parts.filter((p) => p.type === 'text')).toEqual([]);
+    const transcript = agentTranscript([message], agentTurn([message], false).agents[0]);
+    expect(transcript.parts.map((p) => (p.type === 'text' ? p.text : p.type === 'tool' ? `${p.tool}: ${p.output}` : p.type))).toEqual(['I will read the file.', 'Read: pineapple', 'One more file.', 'Read: mango', 'The words are pineapple and mango.']);
+
+    // A talkative agent does not grow its part without end.
+    t.handle(by('s5', [{ type: 'text', text: 'x'.repeat(MAX_SUBAGENT_NOTE_CHARS * 2) }]));
+    t.handle(by('s6', [{ type: 'text', text: 'dropped' }]));
+    const notes = tool(message, 'toolu_1').sub!.notes!;
+    expect(notes).toHaveLength(4);
+    expect(notes[3].text).toMatch(/the rest of this agent's text was not kept\)$/);
+    expect(notes.reduce((n, x) => n + x.text.length, 0)).toBeLessThan(MAX_SUBAGENT_NOTE_CHARS + 100);
   });
 
   it('treats a call that waits for its agent as the agent: done when the call returns', () => {

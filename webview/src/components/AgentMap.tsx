@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
-import { agentElapsed, agentRows, formatDuration } from '../../../src/shared/subagents';
+import { agentElapsed, agentRows, agentStepsInReply, agentTranscript, formatDuration } from '../../../src/shared/subagents';
+import type { ChatMessage } from '../../../src/shared/types';
 import type { AgentNode, AgentState, AgentTurn } from '../../../src/shared/subagents';
 import { compact, contextAfter } from '../format';
 import { useTick } from '../hooks';
 import { IconCheck, IconClose, IconCopy } from '../icons';
-import { send } from '../store';
+import { send, store } from '../store';
+import { PartList } from './Messages';
 import { Sheet } from './Panels';
 
 const STATE_WORD: Record<AgentState, string> = { running: 'Running', completed: 'Done', error: 'Failed', stopped: 'Stopped' };
@@ -60,6 +62,8 @@ function mainContext(s: ViewState): number | undefined {
 const MAX_INDENT = 4;
 export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentTurn; onClose: () => void }) {
   const [picked, setPicked] = useState<string>();
+  /** The agent whose transcript is open in place of the map. */
+  const [reading, setReading] = useState<string>();
   // Elapsed times count up while something runs; nothing ticks once all agents are done.
   useTick(turn.running > 0, 1000);
   // The conversation moved on (new message, another session): there is nothing left to show.
@@ -72,6 +76,23 @@ export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentT
   const context = mainContext(s);
   const selected = turn.agents.find((a) => a.id === picked) ?? (turn.agents.length === 1 ? turn.agents[0] : undefined);
   const done = turn.agents.length - turn.running;
+  const read = turn.agents.find((a) => a.id === reading);
+  if (read) {
+    return (
+      <AgentTranscriptView
+        key={read.id}
+        s={s}
+        agent={read}
+        parent={turn.agents.find((a) => a.id === read.parentId)}
+        now={now}
+        onBack={() => {
+          setPicked(read.id);
+          setReading(undefined);
+        }}
+        onClose={onClose}
+      />
+    );
+  }
   const rows = agentRows(turn.agents);
   const nested = rows.some((r) => r.depth > 0);
   return (
@@ -107,7 +128,7 @@ export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentT
         </ul>
       </div>
       {selected ? (
-        <AgentDetails key={selected.id} agent={selected} parent={turn.agents.find((a) => a.id === selected.parentId)} now={now} onPick={setPicked} onClose={onClose} />
+        <AgentDetails key={selected.id} agent={selected} parent={turn.agents.find((a) => a.id === selected.parentId)} now={now} onPick={setPicked} onRead={() => setReading(selected.id)} onClose={onClose} />
       ) : (
         <p class="empty-note agent-hint">Click an agent to see its prompt, its tool calls and what it reported.</p>
       )}
@@ -146,7 +167,91 @@ function AgentPrompt({ text }: { text: string }) {
   );
 }
 
-function AgentDetails({ agent, parent, now, onPick, onClose }: { agent: AgentNode; parent?: AgentNode; now: number; onPick: (id: string) => void; onClose: () => void }) {
+/**
+ * Everything one agent did, in order: the prompt it was given, then each step with its
+ * output, as a reply is drawn in the chat. Where the steps come from depends on the engine:
+ * Claude Code keeps them in the reply, opencode in the session the agent ran in (read here,
+ * and again as the agent goes on). An engine that reports neither gets what is known.
+ */
+function AgentTranscriptView({ s, agent, parent, now, onBack, onClose }: { s: ViewState; agent: AgentNode; parent?: AgentNode; now: number; onBack: () => void; onClose: () => void }) {
+  const inReply = agentStepsInReply(s.messages, agent);
+  const [session, setSession] = useState<ChatMessage[]>();
+  const [loading, setLoading] = useState(!inReply && !!agent.sessionId);
+  const [problem, setProblem] = useState<string>();
+  const [whole, setWhole] = useState(false);
+  // Read the agent's session when the view opens, and again when the agent has moved on.
+  useEffect(() => {
+    if (inReply || !agent.sessionId) return;
+    let gone = false;
+    const timer = setTimeout(
+      () => {
+        void store.agentTranscript(agent.sessionId!).then((answer) => {
+          if (gone) return;
+          setLoading(false);
+          setProblem(answer.error);
+          if (answer.messages) setSession(answer.messages);
+        });
+      },
+      session ? 700 : 0,
+    );
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [inReply, agent.sessionId, agent.toolCount, agent.state]);
+
+  const transcript = agentTranscript(s.messages, agent, session);
+  const elapsed = agentElapsed(agent, now);
+  const line = [STATE_WORD[agent.state], agent.type, agent.model, agent.background ? 'background' : ''].filter(Boolean).join(' · ');
+  const size = [elapsed !== undefined ? formatDuration(elapsed) : '', agent.tokens ? `${compact(agent.tokens)} tokens` : '', agent.toolCount ? plural(agent.toolCount, 'tool call') : ''].filter(Boolean).join(' · ');
+  const long = (agent.prompt?.length ?? 0) > 400 || (agent.prompt?.split('\n').length ?? 0) > 6;
+  return (
+    <Sheet title={agent.label} onBack={onBack} onClose={onClose}>
+      <div class={`agent-read ${agent.state}`}>
+        <p class="agent-read-meta">
+          <span class={`agent-dot ${agent.state}`} aria-hidden="true" />
+          <span>{line}</span>
+        </p>
+        <p class="agent-read-meta">{parent ? `Spawned by ${parent.label}` : 'Spawned by the main agent'}</p>
+        {size && <p class="agent-read-meta">{size}</p>}
+        {agent.prompt && (
+          <div class="msg user agent-read-prompt">
+            <div class={`bubble ${long && !whole ? 'clamped' : ''}`}>{agent.prompt}</div>
+            {long && (
+              <button type="button" class="btn small agent-read-more" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+                {whole ? 'Show less' : 'Show the whole prompt'}
+              </button>
+            )}
+          </div>
+        )}
+        {loading && !session && (
+          <p class="agent-now">
+            <span class="spinner" /> Reading what this agent did…
+          </p>
+        )}
+        {problem && <p class="agent-note agent-read-problem">Could not read this agent's session: {problem}</p>}
+        {transcript.source === 'summary' && !loading && !problem && (
+          <p class="agent-note agent-read-limit">
+            {transcript.parts.length > 0
+              ? `This engine does not report an agent's steps one by one. Shown here: ${agent.toolCount > agent.tools.length ? `its latest ${agent.tools.length} of ${agent.toolCount} tool calls` : 'its tool calls'} by name, and its report.`
+              : "This engine does not report an agent's steps, and the agent has not reported back yet."}
+          </p>
+        )}
+        <div class="msg assistant agent-read-steps">
+          <PartList parts={transcript.parts} live={agent.state === 'running'} />
+          {agent.state === 'running' && agent.activity && (
+            <p class="agent-now">
+              <span class="spinner" /> {agent.activity}
+            </p>
+          )}
+          {agent.state === 'stopped' && <p class="agent-note">The reply ended while this agent was still running.</p>}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: AgentNode; parent?: AgentNode; now: number; onPick: (id: string) => void; onRead: () => void; onClose: () => void }) {
   const elapsed = agentElapsed(agent, now);
   const showInChat = () => {
     onClose();
@@ -230,7 +335,10 @@ function AgentDetails({ agent, parent, now, onPick, onClose }: { agent: AgentNod
         </>
       )}
       <div class="agent-actions">
-        <button type="button" class="btn small" onClick={showInChat}>
+        <button type="button" class="btn small agent-open" title="Every step this agent took, with its output" onClick={onRead}>
+          Open transcript
+        </button>
+        <button type="button" class="btn small agent-show" onClick={showInChat}>
           Show in chat
         </button>
       </div>

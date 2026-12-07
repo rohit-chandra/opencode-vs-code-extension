@@ -5,7 +5,7 @@ import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
-import { agentTurn } from '../../src/shared/subagents';
+import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { multiAttachments } from '../helpers/attachments';
@@ -190,6 +190,13 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     expect(word.endedAt! - word.startedAt!).toBeGreaterThan(0);
     expect(greeting.tools).toEqual([]);
     expect(greeting.result).toContain('just say hi');
+    // The transcript: what the agent wrote and each of its calls with the output, in order.
+    const transcript = agentTranscript(rec.messages(session.id), word);
+    expect(transcript.source).toBe('reply');
+    const read = transcript.parts.find((p): p is ToolPart => p.type === 'tool' && p.tool === 'Read')!;
+    expect(read.output).toContain('the secret word is pineapple');
+    expect(transcript.parts.at(-1)).toMatchObject({ type: 'text', text: expect.stringContaining('the secret word is pineapple') });
+    expect(transcript.parts.filter((p) => p.type === 'text' && p.text.includes('the secret word is pineapple'))).toHaveLength(1);
     // The call kept running while its agent worked, and never showed the note meant for the model.
     const updates = rec.events.filter((e) => e.type === 'part.updated' && e.part.type === 'tool' && e.part.callId === word.callId).map((e) => (e as { part: ToolPart }).part);
     expect(updates.some((p) => p.status === 'running' && p.sub?.status === 'running')).toBe(true);

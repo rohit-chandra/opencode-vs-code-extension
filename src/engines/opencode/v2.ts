@@ -443,6 +443,11 @@ export class OpencodeV2 {
     return messages;
   }
 
+  /** A sub-agent's own session, as it stands. Nothing else is touched: it is only read. */
+  async agentTranscript(childSessionId: string): Promise<ChatMessage[]> {
+    return mapV2Messages(childSessionId, await this.rawMessages(childSessionId));
+  }
+
   /** Requests raised before we connected, or while another session was open. */
   private async replayPending(sessionId: string): Promise<void> {
     const [perms, forms] = await Promise.all([

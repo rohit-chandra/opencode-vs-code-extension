@@ -286,6 +286,28 @@ function groupSteps(parts: Part[]): (Part | Part[])[] {
   return out;
 }
 
+/**
+ * Parts drawn as they are in a reply, outside the conversation: a sub-agent's transcript.
+ * Nothing here is paced: the text is already written.
+ */
+export function PartList({ parts, live }: { parts: Part[]; live: boolean }) {
+  return (
+    <>
+      {groupSteps(parts).map((g) =>
+        Array.isArray(g) ? (
+          <div class="steps" key={g[0].id}>
+            {g.map((p) => (
+              <PartView key={p.id} part={p} live={live} last={false} />
+            ))}
+          </div>
+        ) : (
+          <PartView key={g.id} part={g} live={live} last={false} />
+        ),
+      )}
+    </>
+  );
+}
+
 /** The reply as Markdown: its text parts, without thinking or tool calls. */
 export function replyText(message: ChatMessage): string {
   return message.parts

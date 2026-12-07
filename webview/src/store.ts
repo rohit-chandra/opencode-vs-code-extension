@@ -1,5 +1,6 @@
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
 import { applyMessageEvent } from '../../src/shared/reducer';
+import type { ChatMessage } from '../../src/shared/types';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -71,6 +72,7 @@ class Store {
   lastInteraction = Date.now();
   private listeners = new Set<Listener>();
   private fileWaiters = new Map<number, (files: { path: string; relative: string }[]) => void>();
+  private transcriptWaiters = new Map<number, (answer: { messages?: ChatMessage[]; error?: string }) => void>();
   private requestId = 0;
   private hostListeners = new Set<(m: HostToWebview) => void>();
 
@@ -141,6 +143,11 @@ class Store {
         this.fileWaiters.delete(msg.requestId);
         return;
       }
+      case 'agentTranscript': {
+        this.transcriptWaiters.get(msg.requestId)?.({ messages: msg.messages, error: msg.error });
+        this.transcriptWaiters.delete(msg.requestId);
+        return;
+      }
       case 'visible':
         window.dispatchEvent(new CustomEvent('ochub-visible', { detail: msg.visible }));
         return;
@@ -149,6 +156,18 @@ class Store {
         return;
     }
     this.emit();
+  }
+
+  /** What a sub-agent did, read from the session it ran in. No `messages`: the engine keeps none for its agents. */
+  agentTranscript(childSessionId: string): Promise<{ messages?: ChatMessage[]; error?: string }> {
+    const requestId = ++this.requestId;
+    return new Promise((resolve) => {
+      this.transcriptWaiters.set(requestId, resolve);
+      send({ type: 'agentTranscript', requestId, childSessionId });
+      setTimeout(() => {
+        if (this.transcriptWaiters.delete(requestId)) resolve({ error: 'The engine did not answer in time.' });
+      }, 20_000);
+    });
   }
 
   searchFiles(query: string): Promise<{ path: string; relative: string }[]> {

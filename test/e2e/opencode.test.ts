@@ -4,7 +4,7 @@ import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
-import { agentTurn } from '../../src/shared/subagents';
+import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { ToolPart } from '../../src/shared/types';
 // @ts-expect-error plain ESM fixture without types
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
@@ -188,6 +188,19 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
       ['Say hi', 'completed', 0, 150],
     ]);
     expect(history.agents[0].tools).toMatchObject([{ tool: 'read', status: 'completed' }]);
+
+    // The transcript: every step of the agent with its output, read from the agent's own session.
+    expect(word.sessionId).toBeTruthy();
+    const transcript = agentTranscript(rec.messages(session.id), word, await engine.agentTranscript(word.sessionId!));
+    expect(transcript.source).toBe('session');
+    const steps = transcript.parts.filter((p): p is ToolPart => p.type === 'tool');
+    expect(steps).toMatchObject([{ tool: 'read', status: 'completed' }]);
+    expect(steps[0].output).toContain('the secret word is pineapple');
+    expect(transcript.parts.some((p) => p.type === 'text' && p.text.includes('the secret word is pineapple'))).toBe(true);
+    // The prompt is not repeated as a step, and reading it changed nothing in the conversation.
+    expect(transcript.parts.some((p) => p.type === 'text' && p.text.trim() === 'read it')).toBe(false);
+    expect(rec.messages(session.id).filter((m) => m.role === 'user')).toHaveLength(1);
+    await expect(engine.agentTranscript('ses_does_not_exist')).rejects.toThrow();
   });
 
   it('surfaces permission requests and continues after approval', async () => {

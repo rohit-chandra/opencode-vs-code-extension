@@ -372,6 +372,32 @@ export class ChatController {
     this.notify('info', rewind ? 'Forked: this is a new session from before that message, and the files are back to that point.' : 'Forked: this is a new session from before that message. Your files were not changed.');
   }
 
+  /**
+   * Take the session back to before one of the user's messages, with the files left alone.
+   * Nothing is thrown away: the session carries on as a copy that ends before the message
+   * (under the same title), and the full conversation stays in the history, marked as such.
+   */
+  private async rewindSession(messageId: string): Promise<void> {
+    const engine = this.engine;
+    const id = this.state.sessionId;
+    const message = this.state.messages.find((m) => m.id === messageId);
+    if (!id || !message) return;
+    const can = messageActions(this.state.capabilities, message, this.state.activity !== 'idle');
+    if (!can.fork || !engine.forkSession) return this.notify('warn', can.why ?? `${ENGINE_LABELS[engine.id]} cannot rewind a session to a message.`);
+    const title = this.state.sessions.find((s) => s.id === id)?.title ?? 'Session';
+    const copy = await this.guard('Could not rewind the session', () => engine.forkSession!(id, messageId));
+    if (!copy || engine !== this.engine) return;
+    const kept = `${title} (before rewind)`;
+    // The titles are a convenience: the rewind has happened even if a rename fails.
+    await engine.renameSession(id, kept).catch((err) => this.host.log.warn(`Could not rename the original session: ${errorMessage(err)}`));
+    await engine.renameSession(copy.id, title).catch((err) => this.host.log.warn(`Could not rename the rewound session: ${errorMessage(err)}`));
+    await this.refreshSessions();
+    await this.openSession(copy.id);
+    const text = promptText(message);
+    if (text) this.host.post({ type: 'insertText', text });
+    this.notify('info', `Session rewound to before that message. Your files were not changed. The full conversation is in the history as "${kept}".`);
+  }
+
   /* ----------------------------------------------------------- refreshers */
 
   private hasModels(): boolean {
@@ -1971,6 +1997,8 @@ export class ChatController {
         return this.forkFrom(msg.messageId, msg.rewind === true);
       case 'rewindCode':
         return this.rewindCode(msg.messageId).then(() => undefined);
+      case 'rewindSession':
+        return this.rewindSession(msg.messageId);
       case 'newSession':
         return this.newSession();
       case 'switchSession':

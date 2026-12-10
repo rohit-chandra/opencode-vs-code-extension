@@ -2428,8 +2428,8 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await t.shot('40-rewind-button');
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
-  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Fork session from here', 'Rewind code to here', 'Fork session and rewind code']);
-  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, false, false]);
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Fork session from here', 'Rewind code to here', 'Fork session and rewind code', 'Rewind session to here']);
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, false, false, false]);
   // The menu stays inside a narrow side bar.
   assert.ok(await t.page.$eval('.rewind-menu', (el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= document.documentElement.clientWidth));
   await t.shot('41-rewind-menu');
@@ -2441,6 +2441,11 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await t.page.waitForSelector('.rewind-menu');
   await t.page.click('.rewind-menu .menu-item:nth-child(3)');
   assert.deepEqual(await t.posted('forkFrom'), [{ type: 'forkFrom', messageId: 'm1', rewind: true }]);
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  await t.page.click('.rewind-menu .menu-item:nth-child(4)');
+  assert.deepEqual(await t.posted('rewindSession'), [{ type: 'rewindSession', messageId: 'm1' }]);
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   // Escape and a click elsewhere close it.
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
@@ -2452,7 +2457,7 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await t.host({ type: 'patch', patch: { capabilities: { ...conversation.capabilities, rewind: false } } });
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
-  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, true, true]);
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, true, true, false]);
   assert.match(await t.text('.rewind-menu .menu-note'), /no restore points/);
   await t.shot('42-rewind-menu-fork-only');
   await t.page.keyboard.press('Escape');
@@ -2462,7 +2467,7 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await t.host({ type: 'patch', patch: { capabilities: { ...conversation.capabilities, checkpointed: true } } });
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
-  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [true, true, true]);
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [true, true, true, true]);
   assert.match(await t.text('.rewind-menu .menu-note'), /No restore point/);
   await t.page.keyboard.press('Escape');
   await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });

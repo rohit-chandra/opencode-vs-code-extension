@@ -3,7 +3,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconAgent, IconBrain, IconCheck, IconChevron, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
 import type { StepKind } from '../../../src/shared/steps';
@@ -345,7 +345,7 @@ function CopyReply({ message }: { message: ChatMessage }) {
 
 /**
  * The curved arrow on one of the user's messages: fork the session from there, put the files
- * back to that point, or both. What is possible is read when the menu opens, so the button
+ * back to that point, both, or take this session back to that point. What is possible is read when the menu opens, so the button
  * itself costs nothing while a reply streams.
  */
 function RewindMenu({ message }: { message: ChatMessage }) {
@@ -408,6 +408,13 @@ function RewindMenu({ message }: { message: ChatMessage }) {
             <span class="menu-text">
               <span class="menu-label">Fork session and rewind code</span>
               <span class="menu-sub">A new session from before this message, with the files put back.</span>
+            </span>
+          </button>
+          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'rewindSession', messageId: message.id }))}>
+            <IconClock size={14} />
+            <span class="menu-text">
+              <span class="menu-label">Rewind session to here</span>
+              <span class="menu-sub">This session goes back to before this message. Files stay; the full conversation is kept in the history.</span>
             </span>
           </button>
           {can.why && <p class="menu-note">{can.why}</p>}

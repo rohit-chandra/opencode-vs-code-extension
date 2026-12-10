@@ -113,6 +113,8 @@ export type WebviewToHost =
   | { type: 'forkFrom'; messageId: string; rewind: boolean }
   /** Put the files back to how they were before a message; the conversation stays. */
   | { type: 'rewindCode'; messageId: string }
+  /** Take this session back to before a message; files stay, and the full conversation is kept in the history. */
+  | { type: 'rewindSession'; messageId: string }
   | { type: 'newSession' }
   /** `engine`: a session of another engine; the chat switches to that engine first. */
   | { type: 'switchSession'; sessionId: string; engine?: EngineId }

@@ -1177,6 +1177,23 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.messages.filter((m) => !m.id.startsWith('local_'))).toEqual([]);
     expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm one', 'v1\n') });
     expect(host.view!.sessions.some((x) => x.id === original)).toBe(true);
+
+    // Rewind session to here: back in the original, the session carries on from before the second message
+    // under its own title; the full conversation stays in the history, and the files are left alone.
+    await controller.handleMessage({ type: 'switchSession', sessionId: original });
+    await host.until((s) => s.sessionId === original && s.messages.length === count, 20_000, 'the original session');
+    const title = host.view!.sessions.find((x) => x.id === original)!.title;
+    writeFileSync(file, 'by hand\n');
+    host.posted.length = 0;
+    await controller.handleMessage({ type: 'rewindSession', messageId: host.view!.messages.find((m) => m.role === 'user' && texts(m.parts).join('').startsWith('fm two'))!.id });
+    const rewound = host.view!.sessionId!;
+    expect(rewound).not.toBe(original);
+    expect(host.view!.messages.filter((m) => m.role === 'user').map((m) => texts(m.parts).join('').slice(0, 6))).toEqual(['fm one']);
+    expect(readFileSync(file, 'utf8')).toBe('by hand\n');
+    expect(host.view!.sessions.find((x) => x.id === rewound)!.title).toBe(title);
+    expect(host.view!.sessions.find((x) => x.id === original)!.title).toBe(`${title} (before rewind)`);
+    expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm two', 'v2\n') });
+    expect(host.view!.notice!.text).toMatch(/Session rewound/);
   });
 });
 

@@ -116,50 +116,57 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     const approve = engine.onEvent((e) => {
       if (e.type === 'permission.asked') void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
     });
-    const write = (label: string, content: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
-    await engine.sendPrompt(session.id, { text: write('rewind one', 'v1\n'), attachments: [], model });
-    await rec.waitIdle(session.id, 100_000);
-    await engine.sendPrompt(session.id, { text: write('rewind two', 'v2\n'), attachments: [], model });
-    await rec.waitIdle(session.id, 100_000);
-    expect(readFileSync(file, 'utf8')).toBe('v2\n');
-    const [first, , second] = await engine.getMessages(session.id);
-    // Each prompt that started a turn has a restore point.
-    expect(first.checkpoint).toBe(true);
-    expect(second.checkpoint).toBe(true);
-    expect(filesChangedFrom(await engine.getMessages(session.id), second.id)).toEqual([file]);
+    // Released even when the test fails: left in place it would answer the permission tests that follow.
+    try {
+      const write = (label: string, content: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
+      await engine.sendPrompt(session.id, { text: write('rewind one', 'v1\n'), attachments: [], model });
+      await rec.waitIdle(session.id, 100_000);
+      await engine.sendPrompt(session.id, { text: write('rewind two', 'v2\n'), attachments: [], model });
+      await rec.waitIdle(session.id, 100_000);
+      // What the Write calls came back with, so a run where the file was not written says why.
+      const writes = (await engine.getMessages(session.id)).flatMap((m) => m.parts).filter((p): p is ToolPart => p.type === 'tool').map((p) => ({ tool: p.tool, status: p.status, error: p.error, output: p.output?.slice(0, 300) }));
+      expect(writes).toMatchObject([{ tool: 'Write', status: 'completed' }, { tool: 'Write', status: 'completed' }]);
+      expect(readFileSync(file, 'utf8')).toBe('v2\n');
+      const [first, , second] = await engine.getMessages(session.id);
+      // Each prompt that started a turn has a restore point.
+      expect(first.checkpoint).toBe(true);
+      expect(second.checkpoint).toBe(true);
+      expect(filesChangedFrom(await engine.getMessages(session.id), second.id)).toEqual([file]);
 
-    // Rewind code to the second message: its edit is undone, the conversation is untouched.
-    await engine.rewindFiles(session.id, second.id);
-    expect(readFileSync(file, 'utf8')).toBe('v1\n');
-    expect((await engine.getMessages(session.id)).length).toBe(4);
-    await engine.rewindFiles(session.id, first.id);
-    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+      // Rewind code to the second message: its edit is undone, the conversation is untouched.
+      await engine.rewindFiles(session.id, second.id);
+      expect(readFileSync(file, 'utf8')).toBe('v1\n');
+      expect((await engine.getMessages(session.id)).length).toBe(4);
+      await engine.rewindFiles(session.id, first.id);
+      expect(readFileSync(file, 'utf8')).toBe('v0\n');
 
-    // Fork from the second message: the fork holds the first exchange only, and the model is not shown the second.
-    const fork = await engine.forkSession(session.id, second.id);
-    const forked = await engine.getMessages(fork.id);
-    expect(forked.map((m) => m.role)).toEqual(['user', 'assistant']);
-    expect(forked[0].checkpoint).toBe(true);
-    await engine.sendPrompt(fork.id, { text: 'after the fork', attachments: [], model });
-    await rec.waitIdle(fork.id, 100_000);
-    expect((await engine.getMessages(fork.id))[3].error).toBeUndefined();
-    const sent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('after the fork')).pop()!.body.messages);
-    expect(sent).toContain('rewind one');
-    expect(sent).not.toContain('rewind two');
-    // The original still has both exchanges, and the fork can still rewind to a point it inherited.
-    expect((await engine.getMessages(session.id)).length).toBe(4);
-    writeFileSync(file, 'v9\n');
-    await engine.rewindFiles(fork.id, (await engine.getMessages(fork.id))[0].id);
-    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+      // Fork from the second message: the fork holds the first exchange only, and the model is not shown the second.
+      const fork = await engine.forkSession(session.id, second.id);
+      const forked = await engine.getMessages(fork.id);
+      expect(forked.map((m) => m.role)).toEqual(['user', 'assistant']);
+      expect(forked[0].checkpoint).toBe(true);
+      await engine.sendPrompt(fork.id, { text: 'after the fork', attachments: [], model });
+      await rec.waitIdle(fork.id, 100_000);
+      expect((await engine.getMessages(fork.id))[3].error).toBeUndefined();
+      const sent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('after the fork')).pop()!.body.messages);
+      expect(sent).toContain('rewind one');
+      expect(sent).not.toContain('rewind two');
+      // The original still has both exchanges, and the fork can still rewind to a point it inherited.
+      expect((await engine.getMessages(session.id)).length).toBe(4);
+      writeFileSync(file, 'v9\n');
+      await engine.rewindFiles(fork.id, (await engine.getMessages(fork.id))[0].id);
+      expect(readFileSync(file, 'utf8')).toBe('v0\n');
 
-    // A fork from the very first message is a new conversation.
-    const fresh = await engine.forkSession(session.id, first.id);
-    expect(await engine.getMessages(fresh.id)).toEqual([]);
-    await engine.sendPrompt(fresh.id, { text: 'fresh start', attachments: [], model });
-    await rec.waitIdle(fresh.id, 100_000);
-    const freshSent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('fresh start')).pop()!.body.messages);
-    expect(freshSent).not.toContain('rewind one');
-    approve.dispose();
+      // A fork from the very first message is a new conversation.
+      const fresh = await engine.forkSession(session.id, first.id);
+      expect(await engine.getMessages(fresh.id)).toEqual([]);
+      await engine.sendPrompt(fresh.id, { text: 'fresh start', attachments: [], model });
+      await rec.waitIdle(fresh.id, 100_000);
+      const freshSent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('fresh start')).pop()!.body.messages);
+      expect(freshSent).not.toContain('rewind one');
+    } finally {
+      approve.dispose();
+    }
   });
 
   it('resumes the same Claude Code conversation on the next turn', async () => {

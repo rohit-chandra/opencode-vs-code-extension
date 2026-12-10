@@ -125,7 +125,8 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
       await rec.waitIdle(session.id, 100_000);
       // What the Write calls came back with, so a run where the file was not written says why.
       const writes = (await engine.getMessages(session.id)).flatMap((m) => m.parts).filter((p): p is ToolPart => p.type === 'tool').map((p) => ({ tool: p.tool, status: p.status, error: p.error, output: p.output?.slice(0, 300) }));
-      expect(writes).toMatchObject([{ tool: 'Write', status: 'completed' }, { tool: 'Write', status: 'completed' }]);
+      expect(writes.filter((w) => w.status !== 'completed')).toEqual([]);
+      expect(writes.length).toBe(2);
       expect(readFileSync(file, 'utf8')).toBe('v2\n');
       const [first, , second] = await engine.getMessages(session.id);
       // Each prompt that started a turn has a restore point.

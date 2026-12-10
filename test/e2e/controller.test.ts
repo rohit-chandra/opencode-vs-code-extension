@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { CatalogCache } from '../../src/core/catalogCache';
@@ -1143,7 +1143,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     }
     await controller.handleMessage({ type: 'newSession' });
     expect(host.view!.capabilities).toMatchObject({ forkAt: true, rewind: true, checkpointed: false });
-    const file = path.join(project.dir, 'from-message.txt');
+    // The real path: a temp folder reached through a link or a short name (macOS /var, Windows RUNNER~1) reads as outside the project, and opencode asks first.
+    const file = path.join(realpathSync.native(project.dir), 'from-message.txt');
     writeFileSync(file, 'v0\n');
     const write = (label: string, content: string) => `${label} [[tool:write ${JSON.stringify({ filePath: file, content })}]]`;
     for (const [label, content] of [['fm one', 'v1\n'], ['fm two', 'v2\n']]) {

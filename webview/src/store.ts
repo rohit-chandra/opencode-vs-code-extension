@@ -19,6 +19,7 @@ const EMPTY: ViewState = {
   sessions: [],
   otherSessions: [],
   sessionId: undefined,
+  bookmarks: [],
   messages: [],
   activity: 'idle',
   activityDetail: undefined,

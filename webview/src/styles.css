@@ -3123,3 +3123,27 @@ button.agent-node.selected {
   max-height: 440px;
   width: auto;
 }
+
+/* Bookmarked replies. */
+.msg-action.bookmark.on {
+  opacity: 1;
+  color: var(--oh-provider, var(--oh-accent));
+}
+.msg-action.bookmark.on .icon {
+  fill: currentColor;
+}
+.msg.bookmark-flash {
+  animation: bookmark-flash 1.6s ease-out;
+}
+@keyframes bookmark-flash {
+  from {
+    background: color-mix(in srgb, var(--oh-provider, var(--oh-accent)) 22%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.icon-btn.bookmarks-btn .count {
+  font-size: 0.8em;
+  margin-left: 2px;
+}

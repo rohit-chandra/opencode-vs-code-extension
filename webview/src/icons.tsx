@@ -69,6 +69,7 @@ export const IconFork = svg(
     <path d="M4.5 5v6M11.5 7c0 2.5-7 1.5-7 4" />
   </>,
 );
+export const IconBookmark = svg(<path d="M4.5 2.5h7v11L8 10.7l-3.5 2.8v-11Z" />);
 export const IconPencil = svg(<path d="m10.5 3 2.5 2.5L6 12.5l-3 .5.5-3L10.5 3Z" />);
 export const IconRefresh = svg(
   <>

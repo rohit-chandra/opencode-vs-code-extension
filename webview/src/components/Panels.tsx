@@ -12,7 +12,7 @@ import { IconCheck, IconChevron, IconClock, IconClose, IconLink, IconPencil, Ico
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'agents';
+export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'agents' | 'bookmarks';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -665,6 +665,52 @@ export function FeedbackPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           Cancel
         </button>
       </div>
+    </Sheet>
+  );
+}
+
+/** The replies bookmarked in this session; picking one goes to it in the conversation. */
+export function BookmarksPanel({ s, onClose }: { s: ViewState; onClose: () => void }) {
+  const byId = new Map(s.messages.map((m) => [m.id, m]));
+  const items = s.bookmarks.flatMap((id) => {
+    const m = byId.get(id);
+    return m ? [m] : [];
+  });
+  const go = (id: string) => {
+    onClose();
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`.msg[data-message-id="${CSS.escape(id)}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'start' });
+      el.classList.add('bookmark-flash');
+      setTimeout(() => el.classList.remove('bookmark-flash'), 1600);
+    });
+  };
+  return (
+    <Sheet title="Bookmarks in this session" onClose={onClose}>
+      {items.length === 0 && <p class="empty-note">Nothing bookmarked in this session yet. Hover a reply and click Bookmark to keep it within reach.</p>}
+      <ul class="list">
+        {items.map((m) => {
+          const text = m.parts
+            .filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text')
+            .map((p) => p.text)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          return (
+            <li key={m.id} class="row bookmark-row">
+              <button type="button" class="row-main sheet-focus" title="Go to this reply" onClick={() => go(m.id)}>
+                <span class="row-title">{text.slice(0, 140) || 'Reply without text'}</span>
+                <span class="row-sub">{new Date(m.completedAt ?? m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              </button>
+              <button type="button" class="icon-btn" title="Remove the bookmark" aria-label="Remove the bookmark" onClick={() => send({ type: 'bookmark', messageId: m.id, on: false })}>
+                <IconClose size={12} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p class="sheet-foot">Bookmarks are kept on this machine with the session. Also: /bookmarks.</p>
     </Sheet>
   );
 }

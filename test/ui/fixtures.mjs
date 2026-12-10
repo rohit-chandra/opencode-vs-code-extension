@@ -27,6 +27,7 @@ export const base = {
     { id: 'ses_3', engine: 'opencode', title: 'Write tests for the usage ledger', createdAt: now - 3 * 86400_000, updatedAt: now - 2 * 86400_000 },
   ],
   sessionId: undefined,
+  bookmarks: [],
   messages: [],
   activity: 'idle',
   activityDetail: undefined,

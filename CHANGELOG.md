@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.0
+
+### Added
+
+- **Search in the conversation.** Press Ctrl+F (Cmd+F on a Mac) while the chat has focus, in the side bar or in an editor tab. Matches are marked, the bar shows which one you are on ("2 of 5"), and Enter and Shift+Enter move between them. Text you had selected becomes the search. Matches inside a closed step (its thinking, input or output) are counted too: the search stops on the step and Enter opens it. Escape closes the search.
+- **Diagrams in replies.** A `mermaid` code block is drawn as a diagram in the theme's colours. **Code** switches to its source and back, **Expand** shows it at full size, **Copy** copies the source. A block that is still being written, or that does not parse, is shown as code. The drawing library is part of the extension (nothing is fetched from the network) and is loaded only when a reply has a diagram; it adds about 1.6 MB to the download.
+- **Bookmarks.** Hover a reply and click **Bookmark** to keep it within reach. A bookmark button with the count appears at the top of the chat; it, or `/bookmarks`, lists the session's bookmarked replies, and picking one takes you to it. Bookmarks are kept on your machine with the session.
+
 ## v0.15.0
 
 ### Added

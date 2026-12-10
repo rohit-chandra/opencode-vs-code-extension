@@ -5,13 +5,13 @@ import { AgentMapPanel } from './components/AgentMap';
 import { Avatar } from './components/Avatar';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
-import { FeedbackPanel, McpPanel, ModelsPanel, SessionsPanel, UsagePanel } from './components/Panels';
+import { FeedbackPanel, McpPanel, ModelsPanel, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
 import { Scheduled } from './components/Scheduled';
 import { money, tokensAll, usageDetail } from './format';
 import { deriveMood, moodDeadline, useAgents, useFileDrag, useStore, useTick } from './hooks';
-import { IconChart, IconChevron, IconClose, IconEye, IconHistory, IconKey, IconPlug, IconPlus, IconRefresh, IconUser, IconWarn } from './icons';
+import { IconChart, IconChevron, IconClose, IconEye, IconHistory, IconKey, IconPlug, IconPlus, IconRefresh, IconUser, IconWarn, IconBookmark } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import { setPreviews } from './markdown';
 import { send } from './store';
@@ -173,6 +173,12 @@ export function App() {
         <button type="button" class="icon-btn" title="New session" aria-label="New session" onClick={() => (setPanel('none'), send({ type: 'newSession' }))}>
           <IconPlus />
         </button>
+        {s.bookmarks.length > 0 && (
+          <button type="button" class={`icon-btn bookmarks-btn ${panel === 'bookmarks' ? 'on' : ''}`} title={`Bookmarks in this session: ${s.bookmarks.length}`} aria-label={`Bookmarks in this session, ${s.bookmarks.length}`} onClick={() => toggle('bookmarks')}>
+            <IconBookmark />
+            <span class="badge">{s.bookmarks.length}</span>
+          </button>
+        )}
         <button type="button" class={`icon-btn ${panel === 'sessions' ? 'on' : ''}`} title="Sessions" aria-label="Sessions" onClick={() => toggle('sessions')}>
           <IconHistory />
         </button>
@@ -292,6 +298,7 @@ export function App() {
         {panel === 'mcp' && <McpPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'usage' && <UsagePanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'feedback' && <FeedbackPanel key={s.panel.nonce} s={s} onClose={() => setPanel('none')} />}
+        {panel === 'bookmarks' && <BookmarksPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
 
         {toast && (

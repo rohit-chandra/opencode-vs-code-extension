@@ -19,6 +19,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   { name: 'unshare', description: 'Remove the share link', source: 'builtin' },
   { name: 'fork', description: 'Fork this session', source: 'builtin' },
   { name: 'rename', description: 'Rename this session', source: 'builtin', argumentHint: '<title>' },
+  { name: 'bookmarks', description: 'Replies you bookmarked in this session', source: 'builtin' },
   { name: 'export', description: 'Export this session as Markdown', source: 'builtin' },
   { name: 'providers', description: 'Connect providers and manage API keys', source: 'builtin' },
   { name: 'auto', description: 'Auto mode: the agent proceeds without asking for approval', source: 'builtin' },

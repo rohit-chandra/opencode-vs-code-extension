@@ -77,6 +77,8 @@ const SCHEDULE_KEY = 'sendLater';
 const MAX_SCHEDULED = 50;
 const MAX_SCHEDULED_INLINE = 1024 * 1024;
 
+const MAX_BOOKMARKS = 200;
+const MAX_BOOKMARKED_SESSIONS = 300;
 const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false };
 
 /**
@@ -132,6 +134,7 @@ export class ChatController {
       sessions: [],
       otherSessions: [],
       sessionId: undefined,
+      bookmarks: [],
       messages: [],
       activity: 'idle',
       activityDetail: undefined,
@@ -275,6 +278,8 @@ export class ChatController {
   private set(patch: Partial<ViewState>): void {
     // The retry offer belongs to one conversation; it does not follow you to another.
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && this.state.sessionId !== undefined && this.state.canRetry && patch.canRetry === undefined) patch = { ...patch, canRetry: false };
+    // Bookmarks belong to a session: another session shows its own.
+    if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && patch.bookmarks === undefined) patch = { ...patch, bookmarks: this.savedBookmarks(patch.sessionId) };
     this.state = { ...this.state, ...patch };
     if (!this.webviewReady) return;
     this.flushEvents(); // keep ordering: streamed events first, then the patch that follows them
@@ -321,6 +326,39 @@ export class ChatController {
       this.notify('error', `${what}: ${errorMessage(err)}`);
       return undefined;
     }
+  }
+
+  /* ------------------------------------------------------------- bookmarks */
+
+  private bookmarkKey(sessionId: string): string {
+    return `${this.state.engine}:${sessionId}`;
+  }
+
+  /** Bookmarks are kept with the extension's own state, on this machine, per session. */
+  private savedBookmarks(sessionId: string | undefined): string[] {
+    if (!sessionId) return [];
+    const all = this.host.state.get<Record<string, string[]>>('bookmarks') ?? {};
+    return all[this.bookmarkKey(sessionId)] ?? [];
+  }
+
+  private async setBookmark(messageId: string, on: boolean): Promise<void> {
+    const id = this.state.sessionId;
+    const message = this.state.messages.find((m) => m.id === messageId);
+    if (!id || !message || message.role !== 'assistant' || messageId.startsWith('local_')) return;
+    const present = new Set(this.state.messages.map((m) => m.id));
+    // Replies that are no longer in the session (undone, compacted away) lose their bookmark here.
+    const kept = this.state.bookmarks.filter((b) => b !== messageId && present.has(b));
+    const bookmarks = on ? [...kept, messageId].slice(-MAX_BOOKMARKS) : kept;
+    this.set({ bookmarks });
+    const all = { ...(this.host.state.get<Record<string, string[]>>('bookmarks') ?? {}) };
+    const key = this.bookmarkKey(id);
+    if (bookmarks.length) {
+      delete all[key];
+      all[key] = bookmarks;
+    } else delete all[key];
+    // Sessions bookmarked longest ago go first when there are very many.
+    for (const old of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - MAX_BOOKMARKED_SESSIONS))) delete all[old];
+    await this.host.state.update('bookmarks', all);
   }
 
   /* ------------------------------------------------------- fork and rewind */
@@ -1243,6 +1281,8 @@ export class ChatController {
       case 'usage':
         this.pushUsage();
         return this.openPanel('usage');
+      case 'bookmarks':
+        return this.openPanel('bookmarks');
       case 'help':
         return this.localMessage(helpMarkdown(this.state.commands));
       case 'doctor':
@@ -1999,6 +2039,8 @@ export class ChatController {
         return this.rewindCode(msg.messageId).then(() => undefined);
       case 'rewindSession':
         return this.rewindSession(msg.messageId);
+      case 'bookmark':
+        return this.setBookmark(msg.messageId, msg.on === true);
       case 'newSession':
         return this.newSession();
       case 'switchSession':

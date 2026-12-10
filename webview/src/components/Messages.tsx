@@ -3,7 +3,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconAgent, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
 import type { StepKind } from '../../../src/shared/steps';
@@ -344,6 +344,38 @@ function CopyReply({ message }: { message: ChatMessage }) {
   );
 }
 
+/** Re-render when the open session's bookmarks change, and only then. */
+function useBookmarked(id: string): boolean {
+  const [on, setOn] = useState(() => store.state.bookmarks.includes(id));
+  useEffect(() => {
+    let seen = store.state.bookmarks;
+    setOn(seen.includes(id));
+    return store.subscribe(() => {
+      if (store.state.bookmarks === seen) return;
+      seen = store.state.bookmarks;
+      setOn(seen.includes(id));
+    });
+  }, [id]);
+  return on;
+}
+
+function BookmarkReply({ message }: { message: ChatMessage }) {
+  const on = useBookmarked(message.id);
+  return (
+    <button
+      type="button"
+      class={`msg-action bookmark ${on ? 'on' : ''}`}
+      title={on ? 'Remove the bookmark' : 'Bookmark response: find it again with /bookmarks'}
+      aria-label={on ? 'Remove the bookmark' : 'Bookmark response'}
+      aria-pressed={on}
+      onClick={() => send({ type: 'bookmark', messageId: message.id, on: !on })}
+    >
+      <IconBookmark size={13} />
+      <span class="msg-action-label">{on ? 'Bookmarked' : 'Bookmark'}</span>
+    </button>
+  );
+}
+
 /**
  * The curved arrow on one of the user's messages: fork the session from there, put the files
  * back to that point, both, or take this session back to that point. What is possible is read when the menu opens, so the button
@@ -496,6 +528,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
       {(canCopy || (u && message.completedAt)) && (
         <div class="msg-foot">
           {canCopy && <CopyReply message={message} />}
+          {canCopy && !message.id.startsWith('local_') && <BookmarkReply message={message} />}
           {u && message.completedAt && (
             <div
               class="meta"

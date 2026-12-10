@@ -1196,6 +1196,33 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm two', 'v2\n') });
     expect(host.view!.notice!.text).toMatch(/Session rewound/);
   });
+
+  it('bookmarks a reply, keeps the bookmark with the session, and lists it with /bookmarks', async () => {
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.bookmarks).toEqual([]);
+    await controller.handleMessage({ type: 'send', text: 'bookmark me' });
+    let v = await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && texts(m.parts).join('').includes('bookmark me')), 20_000, 'a reply');
+    const session = v.sessionId!;
+    const [user, reply] = v.messages.filter((m) => !m.id.startsWith('local_'));
+    // Only replies can be bookmarked.
+    await controller.handleMessage({ type: 'bookmark', messageId: user.id, on: true });
+    expect(host.view!.bookmarks).toEqual([]);
+    await controller.handleMessage({ type: 'bookmark', messageId: reply.id, on: true });
+    await controller.handleMessage({ type: 'bookmark', messageId: reply.id, on: true });
+    expect(host.view!.bookmarks).toEqual([reply.id]);
+    expect(host.state.get<Record<string, string[]>>('bookmarks')).toMatchObject({ [`opencode:${session}`]: [reply.id] });
+    // Another session has none; coming back shows them again.
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.bookmarks).toEqual([]);
+    await controller.handleMessage({ type: 'switchSession', sessionId: session });
+    v = await host.until((s) => s.sessionId === session && s.messages.length >= 2, 20_000, 'the session again');
+    expect(v.bookmarks).toEqual([reply.id]);
+    await controller.handleMessage({ type: 'send', text: '/bookmarks' });
+    expect(host.view!.panel.name).toBe('bookmarks');
+    await controller.handleMessage({ type: 'bookmark', messageId: reply.id, on: false });
+    expect(host.view!.bookmarks).toEqual([]);
+    expect(host.state.get<Record<string, string[]>>('bookmarks')).toEqual({});
+  });
 });
 
 describe('ChatController in an untrusted workspace', () => {

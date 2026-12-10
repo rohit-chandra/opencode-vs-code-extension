@@ -72,7 +72,9 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks'; nonce: number };
+  /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
+  bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
   diagnostics: string;
   /** Kind and text the feedback form starts with (from `/feedback <text>` or "Report a problem"). */
@@ -115,6 +117,8 @@ export type WebviewToHost =
   | { type: 'rewindCode'; messageId: string }
   /** Take this session back to before a message; files stay, and the full conversation is kept in the history. */
   | { type: 'rewindSession'; messageId: string }
+  /** Bookmark a reply of the open session, or take the bookmark off. */
+  | { type: 'bookmark'; messageId: string; on: boolean }
   | { type: 'newSession' }
   /** `engine`: a session of another engine; the chat switches to that engine first. */
   | { type: 'switchSession'; sessionId: string; engine?: EngineId }

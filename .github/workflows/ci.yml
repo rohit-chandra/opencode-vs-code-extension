@@ -155,6 +155,7 @@ jobs:
           grep -qx 'dist/extension.js' files.txt
           grep -qx 'dist/webview.js' files.txt
           grep -qx 'dist/avatar.js' files.txt
+          grep -qx 'dist/mermaid.js' files.txt
           ! grep -E '(^|/)node_modules/|\.map$|^src/|^test/' files.txt
       - uses: actions/upload-artifact@v7
         with:

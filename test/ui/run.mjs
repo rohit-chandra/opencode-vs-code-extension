@@ -2588,6 +2588,43 @@ await test('diagrams: a mermaid block is drawn, switches to its code, and falls 
   await light.page.close();
 });
 
+await test('bookmarks: bookmark a reply, list the bookmarks and go to one', async () => {
+  const t = await open('dark', 420, 700);
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.msg.assistant .msg-action.bookmark');
+  // Replies only, and no header button while nothing is bookmarked.
+  assert.equal(await t.page.$$eval('.msg.user .bookmark', (els) => els.length), 0);
+  assert.equal(await t.page.$('.bookmarks-btn'), null);
+  await t.clearPosted();
+  await t.page.click('.msg.assistant .msg-action.bookmark');
+  assert.deepEqual(await t.posted('bookmark'), [{ type: 'bookmark', messageId: 'm2', on: true }]);
+  // The host answers with the session's bookmarks: the action shows it, and the header gains a button with the count.
+  await t.host({ type: 'patch', patch: { bookmarks: ['m2'] } });
+  await t.page.waitForSelector('.msg-action.bookmark.on');
+  assert.equal(await t.text('.msg-action.bookmark .msg-action-label'), 'Bookmarked');
+  assert.equal(await t.text('.bookmarks-btn .badge'), '1');
+  await t.page.hover('.msg.assistant .md');
+  await t.shot('48-bookmarked');
+  await t.page.click('.bookmarks-btn');
+  await t.page.waitForSelector('.sheet .bookmark-row');
+  assert.match(await t.text('.bookmark-row .row-title'), /The middleware re-validates the token/);
+  await t.shot('49-bookmarks-panel');
+  // Picking one closes the list and goes to the reply.
+  await t.page.click('.bookmark-row .row-main');
+  await t.page.waitForSelector('.sheet', { hidden: true, timeout: 2000 });
+  await t.page.waitForSelector('.msg.assistant.bookmark-flash');
+  // /bookmarks (the host opens the panel); removing from the list posts the removal.
+  await t.host({ type: 'patch', patch: { panel: { name: 'bookmarks', nonce: 99 } } });
+  await t.page.waitForSelector('.sheet .bookmark-row');
+  await t.clearPosted();
+  await t.page.click('.bookmark-row .icon-btn');
+  assert.deepEqual(await t.posted('bookmark'), [{ type: 'bookmark', messageId: 'm2', on: false }]);
+  await t.host({ type: 'patch', patch: { bookmarks: [] } });
+  await t.page.waitForSelector('.sheet .empty-note');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

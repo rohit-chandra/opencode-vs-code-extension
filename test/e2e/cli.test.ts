@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
@@ -110,8 +110,12 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     const rec = record(engine);
     const session = await engine.createSession();
     const model = { providerId: 'claude-code', modelId: 'sonnet' };
-    const file = path.join(project, 'rewind.txt');
+    // The real path: on Windows the temp folder's short name (RUNNER~1) reads as outside the project, and the edit is not made.
+    const file = path.join(realpathSync.native(project), 'rewind.txt');
     writeFileSync(file, 'v0\n');
+    const approve = engine.onEvent((e) => {
+      if (e.type === 'permission.asked') void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
+    });
     const write = (label: string, content: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
     await engine.sendPrompt(session.id, { text: write('rewind one', 'v1\n'), attachments: [], model });
     await rec.waitIdle(session.id, 100_000);
@@ -155,6 +159,7 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     await rec.waitIdle(fresh.id, 100_000);
     const freshSent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('fresh start')).pop()!.body.messages);
     expect(freshSent).not.toContain('rewind one');
+    approve.dispose();
   });
 
   it('resumes the same Claude Code conversation on the next turn', async () => {

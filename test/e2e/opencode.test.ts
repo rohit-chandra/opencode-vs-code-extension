@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
@@ -260,9 +260,14 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
   it('rewinds files to before a message with the conversation kept, and forks from a message', async () => {
     const rec = record(engine);
     const session = await engine.createSession();
-    const file = path.join(project.dir, 'rewind.txt');
-    const added = path.join(project.dir, 'added.txt');
+    // The real path: on Windows the temp folder's short name (RUNNER~1) reads as a folder outside the project, and opencode asks first.
+    const dir = realpathSync.native(project.dir);
+    const file = path.join(dir, 'rewind.txt');
+    const added = path.join(dir, 'added.txt');
     writeFileSync(file, 'v0\n');
+    const approve = engine.onEvent((e) => {
+      if (e.type === 'permission.asked') void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
+    });
     const write = (label: string, filePath: string, content: string) => `${label} [[tool:write ${JSON.stringify({ filePath, content })}]]`;
     for (const [label, target, content] of [['rewind one', file, 'v1\n'], ['rewind two', file, 'v2\n'], ['rewind three', added, 'new\n']] as const) {
       await engine.sendPrompt(session.id, { text: write(label, target, content), attachments: [], model: MODEL, agent: 'build' });
@@ -294,6 +299,7 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     expect(readFileSync(file, 'utf8')).toBe('v0\n');
     await engine.deleteSession(fork.id);
     await engine.deleteSession(session.id);
+    approve.dispose();
   });
 
   it('reports provider errors', async () => {

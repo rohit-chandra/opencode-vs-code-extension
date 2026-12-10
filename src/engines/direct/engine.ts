@@ -50,6 +50,9 @@ export class DirectEngine extends LocalEngine {
   readonly capabilities: EngineCapabilities = {
     agents: false,
     fork: true,
+    forkAt: true,
+    rewind: false,
+    checkpointed: false,
     share: false,
     undo: false,
     compact: false,

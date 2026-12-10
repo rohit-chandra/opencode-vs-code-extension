@@ -58,6 +58,17 @@ export const IconUser = svg(
   </>,
 );
 export const IconTrash = svg(<path d="M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4" />);
+/** A curved arrow back: go back to this point. */
+export const IconRewind = svg(<path d="M6 3 3 6l3 3M3.2 6h6.3a3.5 3.5 0 0 1 0 7H7" />);
+/** One line splitting into two: a new session from this point. */
+export const IconFork = svg(
+  <>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="5.5" r="1.5" />
+    <path d="M4.5 5v6M11.5 7c0 2.5-7 1.5-7 4" />
+  </>,
+);
 export const IconPencil = svg(<path d="m10.5 3 2.5 2.5L6 12.5l-3 .5.5-3L10.5 3Z" />);
 export const IconRefresh = svg(
   <>

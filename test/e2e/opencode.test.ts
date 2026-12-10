@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as path from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
@@ -254,6 +255,45 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     expect(ids).not.toContain(session.id);
     expect(ids).not.toContain(fork.id);
     expect(rec.events.some((e) => e.type === 'session.deleted' && e.sessionId === session.id)).toBe(true);
+  });
+
+  it('rewinds files to before a message with the conversation kept, and forks from a message', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const file = path.join(project.dir, 'rewind.txt');
+    const added = path.join(project.dir, 'added.txt');
+    writeFileSync(file, 'v0\n');
+    const write = (label: string, filePath: string, content: string) => `${label} [[tool:write ${JSON.stringify({ filePath, content })}]]`;
+    for (const [label, target, content] of [['rewind one', file, 'v1\n'], ['rewind two', file, 'v2\n'], ['rewind three', added, 'new\n']] as const) {
+      await engine.sendPrompt(session.id, { text: write(label, target, content), attachments: [], model: MODEL, agent: 'build' });
+      await rec.waitIdle(session.id);
+    }
+    expect(readFileSync(file, 'utf8')).toBe('v2\n');
+    expect(existsSync(added)).toBe(true);
+    const before = await engine.getMessages(session.id);
+    const users = before.filter((m) => m.role === 'user');
+    const sessionsBefore = (await engine.listSessions()).length;
+
+    // Rewind code to the second message: both later edits are undone, every message is still there.
+    await engine.rewindFiles(session.id, users[1].id);
+    expect(readFileSync(file, 'utf8')).toBe('v1\n');
+    expect(existsSync(added)).toBe(false);
+    expect((await engine.getMessages(session.id)).map((m) => m.id)).toEqual(before.map((m) => m.id));
+    // The copy the revert ran in is gone.
+    expect((await engine.listSessions()).length).toBe(sessionsBefore);
+    // And further back.
+    await engine.rewindFiles(session.id, users[0].id);
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+
+    // Fork from the second message: the first exchange only; the files are left alone.
+    const fork = await engine.forkSession(session.id, users[1].id);
+    const forked = await engine.getMessages(fork.id);
+    expect(forked.filter((m) => m.role === 'user').length).toBe(1);
+    expect(JSON.stringify(forked)).toContain('rewind one');
+    expect(JSON.stringify(forked)).not.toContain('rewind two');
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+    await engine.deleteSession(fork.id);
+    await engine.deleteSession(session.id);
   });
 
   it('reports provider errors', async () => {

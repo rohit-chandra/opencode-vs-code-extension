@@ -269,6 +269,7 @@ await test('slash commands: popup, filtering, keyboard selection and argument hi
   await t.page.keyboard.press('ArrowDown');
   assert.match(await t.text('.popup-item.active'), /\/sessions/);
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   assert.equal(await t.page.$('.popup'), null);
   // Shift+Enter makes a new line instead of sending.
   await t.page.$eval('textarea', (el) => (el.value = ''));
@@ -360,6 +361,7 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await dragFiles('dragover');
   await t.page.waitForSelector('.drop-hint');
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await hintGoneNow();
   // Moving between parts of the chat keeps it; dragging text (nothing to attach) never shows it.
   await dragFiles('dragover');
@@ -487,6 +489,7 @@ await test('MCP panel: status of every server and a working toggle switch', asyn
   await t.page.keyboard.press('Space');
   assert.deepEqual((await t.posted('mcpToggle')).pop(), { type: 'mcpToggle', name: 'sentry', enabled: false });
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   assert.equal(await t.page.$('.sheet'), null);
   // The host can open the panel too (the /mcp command and the title-bar button do this).
   await t.host({ type: 'patch', patch: { panel: { name: 'mcp', nonce: 5 } } });
@@ -1297,6 +1300,7 @@ await test('model details: effort, context size and pricing, only what the engin
   assert.equal(await t.page.$('.md-card'), null);
   assert.match(await t.text('.md-section:last-of-type .md-note'), /No price is known/);
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await t.page.waitForFunction(() => !document.querySelector('.sheet'));
 
   // An engine with effort levels: they are chosen right here, in dollars for an API provider.
@@ -1765,6 +1769,7 @@ await test('send later: menu, presets, a time of your own, and the Scheduled lis
   assert.ok(await t.page.$('.row.session.active .row-clock'));
   // An edited message comes back into the box (the host sends its text).
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await t.host({ type: 'insertText', text: 'run the tests again' });
   await t.page.waitForFunction(() => document.querySelector('.input-box textarea').value.includes('run the tests again'));
   // Nothing scheduled: no list.
@@ -2037,6 +2042,7 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   // The sheet starts listening for keys once it has been drawn.
   await t.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await t.page.waitForFunction(() => !document.querySelector('.sheet'));
 
   // An agent still marked running when its session is idle was left behind: it is shown as stopped.
@@ -2222,6 +2228,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   assert.equal(await t.text('.agent-read-limit'), "This engine does not report an agent's steps, and the agent has not reported back yet.");
   // Escape closes the whole sheet.
   await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await t.page.waitForFunction(() => !document.querySelector('.sheet'));
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
@@ -2405,6 +2412,81 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   await light.page.click('.steps:first-of-type .step:nth-child(3) .step-head');
   await light.shot('36-steps-light-narrow');
   assert.deepEqual(light.consoleErrors, []);
+  await light.page.close();
+});
+
+await test('rewind menu: fork or rewind from one of your own messages', async () => {
+  const t = await open('dark', 420, 620);
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.msg.user .rewind-btn');
+  // The button belongs to the user's messages only, and is out of the way until the message is hovered.
+  assert.equal(await t.page.$$eval('.msg.assistant .rewind-btn', (els) => els.length), 0);
+  assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el).opacity), '0');
+  await t.page.hover('.msg.user .bubble');
+  await sleep(200);
+  assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el).opacity), '1');
+  await t.shot('40-rewind-button');
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Fork session from here', 'Rewind code to here', 'Fork session and rewind code']);
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, false, false]);
+  // The menu stays inside a narrow side bar.
+  assert.ok(await t.page.$eval('.rewind-menu', (el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= document.documentElement.clientWidth));
+  await t.shot('41-rewind-menu');
+  await t.clearPosted();
+  await t.page.click('.rewind-menu .menu-item:nth-child(2)');
+  assert.deepEqual(await t.posted('rewindCode'), [{ type: 'rewindCode', messageId: 'm1' }]);
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  await t.page.click('.rewind-menu .menu-item:nth-child(3)');
+  assert.deepEqual(await t.posted('forkFrom'), [{ type: 'forkFrom', messageId: 'm1', rewind: true }]);
+  // Escape and a click elsewhere close it.
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  await sleep(50);
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
+
+  // An engine that forks but keeps no restore points for files: rewinding is greyed out, with the reason.
+  await t.host({ type: 'patch', patch: { capabilities: { ...conversation.capabilities, rewind: false } } });
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, true, true]);
+  assert.match(await t.text('.rewind-menu .menu-note'), /no restore points/);
+  await t.shot('42-rewind-menu-fork-only');
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
+
+  // Claude Code, a message from before restore points were recorded: nothing to go back to, and the menu says why.
+  await t.host({ type: 'patch', patch: { capabilities: { ...conversation.capabilities, checkpointed: true } } });
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [true, true, true]);
+  assert.match(await t.text('.rewind-menu .menu-note'), /No restore point/);
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
+
+  // While a reply is being written the actions wait.
+  await t.host({ type: 'patch', patch: { capabilities: conversation.capabilities, activity: 'busy' } });
+  await t.page.click('.msg.user .rewind-btn');
+  await t.page.waitForSelector('.rewind-menu');
+  assert.match(await t.text('.rewind-menu .menu-note'), /Wait for the reply/);
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
+
+  // An engine that can do neither shows no button at all.
+  await t.host({ type: 'patch', patch: { activity: 'idle', capabilities: { ...conversation.capabilities, forkAt: false, rewind: false } } });
+  assert.equal(await t.page.$eval('.msg.user .rewind-anchor', (el) => getComputedStyle(el).display), 'none');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+
+  const light = await open('light', 420, 620);
+  await light.host({ type: 'state', state: conversation });
+  await light.page.waitForSelector('.msg.user .rewind-btn');
+  await light.page.click('.msg.user .rewind-btn');
+  await light.page.waitForSelector('.rewind-menu');
+  await light.shot('43-rewind-menu-light');
   await light.page.close();
 });
 

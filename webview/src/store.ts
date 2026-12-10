@@ -15,7 +15,7 @@ export const send = (message: WebviewToHost): void => vscode.postMessage(message
 const EMPTY: ViewState = {
   engine: 'opencode',
   engines: [],
-  capabilities: { agents: false, fork: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false },
+  capabilities: { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false },
   sessions: [],
   otherSessions: [],
   sessionId: undefined,

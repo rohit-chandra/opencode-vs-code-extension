@@ -24,6 +24,7 @@ import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/s
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
 import { clipOutput } from '../shared/steps';
+import { filesChangedFrom, messageActions, promptText } from '../shared/rewind';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
@@ -76,7 +77,7 @@ const SCHEDULE_KEY = 'sendLater';
 const MAX_SCHEDULED = 50;
 const MAX_SCHEDULED_INLINE = 1024 * 1024;
 
-const EMPTY_CAPS = { agents: false, fork: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false };
+const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false };
 
 /**
  * Glue between engines, the usage ledger and the chat view. Owns the view state, reduces
@@ -320,6 +321,55 @@ export class ChatController {
       this.notify('error', `${what}: ${errorMessage(err)}`);
       return undefined;
     }
+  }
+
+  /* ------------------------------------------------------- fork and rewind */
+
+  /**
+   * Put the files back to how they were before one of the user's messages. Asks first, naming
+   * the files, because edits made by hand since then are lost with the agent's.
+   */
+  private async rewindCode(messageId: string, andFork = false): Promise<boolean> {
+    const engine = this.engine;
+    const id = this.state.sessionId;
+    const message = this.state.messages.find((m) => m.id === messageId);
+    if (!id || !message) return false;
+    const can = messageActions(this.state.capabilities, message, this.state.activity !== 'idle');
+    if (!can.rewind || !engine.rewindFiles) {
+      this.notify('warn', can.why ?? `${ENGINE_LABELS[engine.id]} cannot rewind files.`);
+      return false;
+    }
+    const files = filesChangedFrom(this.state.messages, messageId);
+    const names = files.slice(0, 8).map((f) => f.split(/[\\/]/).pop()).join(', ');
+    const which = files.length === 0 ? 'No file edits are recorded after this message, so there may be nothing to put back.' : `Files to put back (${files.length}): ${names}${files.length > 8 ? ', …' : ''}.`;
+    const ok = await this.host.confirm(
+      `Rewind code to before this message? ${which} Changes you made to those files by hand since then are lost too. Files changed only by shell commands are not restored.`,
+      andFork ? 'Fork and Rewind' : 'Rewind Code',
+    );
+    if (!ok) return false;
+    const done = await this.guard('Could not rewind the files', () => engine.rewindFiles!(id, messageId));
+    if (!done) return false;
+    if (engine.capabilities.remoteSessions) void this.refreshSessions();
+    if (!andFork) this.notify('info', `Files are back to how they were before that message.${done.note ? ' ' + done.note : ''}`);
+    return true;
+  }
+
+  /** A new session that ends just before one of the user's messages, with that message back in the prompt box. */
+  private async forkFrom(messageId: string, rewind: boolean): Promise<void> {
+    const engine = this.engine;
+    const id = this.state.sessionId;
+    const message = this.state.messages.find((m) => m.id === messageId);
+    if (!id || !message) return;
+    const can = messageActions(this.state.capabilities, message, this.state.activity !== 'idle');
+    if (!can.fork || !engine.forkSession || (rewind && !can.rewind)) return this.notify('warn', can.why ?? `${ENGINE_LABELS[engine.id]} cannot fork from a message.`);
+    if (rewind && !(await this.rewindCode(messageId, true))) return;
+    const forked = await this.guard('Could not fork', () => engine.forkSession!(id, messageId));
+    if (!forked || engine !== this.engine) return;
+    await this.refreshSessions();
+    await this.openSession(forked.id);
+    const text = promptText(message);
+    if (text) this.host.post({ type: 'insertText', text });
+    this.notify('info', rewind ? 'Forked: this is a new session from before that message, and the files are back to that point.' : 'Forked: this is a new session from before that message. Your files were not changed.');
   }
 
   /* ----------------------------------------------------------- refreshers */
@@ -1917,6 +1967,10 @@ export class ChatController {
         return this.abort();
       case 'retry':
         return this.retry();
+      case 'forkFrom':
+        return this.forkFrom(msg.messageId, msg.rewind === true);
+      case 'rewindCode':
+        return this.rewindCode(msg.messageId).then(() => undefined);
       case 'newSession':
         return this.newSession();
       case 'switchSession':

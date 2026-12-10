@@ -109,6 +109,10 @@ export type WebviewToHost =
   | { type: 'scheduledEdit'; id: string }
   | { type: 'abort' }
   | { type: 'retry' }
+  /** From a message of the user's: start a new session that ends before it, optionally with the files put back too. */
+  | { type: 'forkFrom'; messageId: string; rewind: boolean }
+  /** Put the files back to how they were before a message; the conversation stays. */
+  | { type: 'rewindCode'; messageId: string }
   | { type: 'newSession' }
   /** `engine`: a session of another engine; the chat switches to that engine first. */
   | { type: 'switchSession'; sessionId: string; engine?: EngineId }

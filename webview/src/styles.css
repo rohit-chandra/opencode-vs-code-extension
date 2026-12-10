@@ -2984,3 +2984,58 @@ button.agent-node.selected {
   flex-direction: column;
   gap: 14px;
 }
+
+/* Fork or rewind from one of the user's messages. */
+.bubble-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+}
+.bubble-row > .bubble {
+  max-width: min(92%, calc(100% - 30px));
+}
+/* The menu hangs under the right edge of the row, so it fits however long the message is. */
+.rewind-anchor {
+  position: static;
+  flex: none;
+  margin-top: 3px;
+}
+.rewind-btn {
+  opacity: 0;
+  color: var(--oh-muted);
+  transition: opacity 0.12s;
+}
+.msg.user:hover .rewind-btn,
+.rewind-btn:focus-visible,
+.rewind-anchor.open .rewind-btn {
+  opacity: 1;
+}
+.app.no-rewind .rewind-anchor {
+  display: none;
+}
+.rewind-menu {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+  width: max-content;
+  max-width: min(320px, 86vw);
+}
+.rewind-menu .menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.menu-note {
+  margin: 4px 8px 4px;
+  font-size: 0.88em;
+  color: var(--oh-muted);
+  white-space: normal;
+}
+/* Each message is a stacking context of its own (`contain: layout`); the one with the open menu goes on top of those after it. */
+.msg.user:has(.rewind-anchor.open) {
+  z-index: 5;
+}

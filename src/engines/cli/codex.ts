@@ -31,6 +31,9 @@ export class CodexEngine extends LocalEngine {
   readonly capabilities: EngineCapabilities = {
     agents: false,
     fork: false,
+    forkAt: false,
+    rewind: false,
+    checkpointed: false,
     share: false,
     undo: false,
     compact: false,

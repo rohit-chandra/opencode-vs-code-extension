@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
+import { filesChangedFrom } from '../../src/shared/rewind';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
@@ -103,6 +104,57 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     expect(sent).toContain('compare these three');
     for (const p of paths) expect(sent).toContain(JSON.stringify(p).slice(1, -1));
     expect(sent).toContain('GAMMA_MARKER');
+  });
+
+  it('rewinds files to before a message and forks the session from a message', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const model = { providerId: 'claude-code', modelId: 'sonnet' };
+    const file = path.join(project, 'rewind.txt');
+    writeFileSync(file, 'v0\n');
+    const write = (label: string, content: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
+    await engine.sendPrompt(session.id, { text: write('rewind one', 'v1\n'), attachments: [], model });
+    await rec.waitIdle(session.id, 100_000);
+    await engine.sendPrompt(session.id, { text: write('rewind two', 'v2\n'), attachments: [], model });
+    await rec.waitIdle(session.id, 100_000);
+    expect(readFileSync(file, 'utf8')).toBe('v2\n');
+    const [first, , second] = await engine.getMessages(session.id);
+    // Each prompt that started a turn has a restore point.
+    expect(first.checkpoint).toBe(true);
+    expect(second.checkpoint).toBe(true);
+    expect(filesChangedFrom(await engine.getMessages(session.id), second.id)).toEqual([file]);
+
+    // Rewind code to the second message: its edit is undone, the conversation is untouched.
+    await engine.rewindFiles(session.id, second.id);
+    expect(readFileSync(file, 'utf8')).toBe('v1\n');
+    expect((await engine.getMessages(session.id)).length).toBe(4);
+    await engine.rewindFiles(session.id, first.id);
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+
+    // Fork from the second message: the fork holds the first exchange only, and the model is not shown the second.
+    const fork = await engine.forkSession(session.id, second.id);
+    const forked = await engine.getMessages(fork.id);
+    expect(forked.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(forked[0].checkpoint).toBe(true);
+    await engine.sendPrompt(fork.id, { text: 'after the fork', attachments: [], model });
+    await rec.waitIdle(fork.id, 100_000);
+    expect((await engine.getMessages(fork.id))[3].error).toBeUndefined();
+    const sent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('after the fork')).pop()!.body.messages);
+    expect(sent).toContain('rewind one');
+    expect(sent).not.toContain('rewind two');
+    // The original still has both exchanges, and the fork can still rewind to a point it inherited.
+    expect((await engine.getMessages(session.id)).length).toBe(4);
+    writeFileSync(file, 'v9\n');
+    await engine.rewindFiles(fork.id, (await engine.getMessages(fork.id))[0].id);
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+
+    // A fork from the very first message is a new conversation.
+    const fresh = await engine.forkSession(session.id, first.id);
+    expect(await engine.getMessages(fresh.id)).toEqual([]);
+    await engine.sendPrompt(fresh.id, { text: 'fresh start', attachments: [], model });
+    await rec.waitIdle(fresh.id, 100_000);
+    const freshSent = JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes('fresh start')).pop()!.body.messages);
+    expect(freshSent).not.toContain('rewind one');
   });
 
   it('resumes the same Claude Code conversation on the next turn', async () => {

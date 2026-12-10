@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { EngineError } from '../../core/engine';
 import type { Logger } from '../../core/engine';
-import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
+import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
 import { OpencodeClient } from './client';
 import type { OpencodeConnection } from './client';
 import { mergeProviderLists } from './mapping';
@@ -621,6 +621,21 @@ export class OpencodeV2 {
     const last = visible.filter((m) => m.type === 'user').pop();
     if (!last) throw new EngineError('Nothing to undo.');
     await this.client.post(`api/session/${sessionId}/revert/stage`, { messageID: last.id, files: true });
+  }
+
+  /** Files back, conversation kept: the staged revert runs in a throw-away copy (see the OpenCode 1 engine). */
+  async rewindFiles(sessionId: string, messageId: string): Promise<RewindResult> {
+    const at = (await this.rawMessages(sessionId)).findIndex((m) => m.id === messageId);
+    if (at < 0) throw new EngineError('That message is no longer in this session.');
+    const copy = (await this.client.post<{ data: V2Session }>(`api/session/${sessionId}/fork`, {})).data;
+    try {
+      const target = (await this.rawMessages(copy.id))[at];
+      if (!target || target.type !== 'user') throw new EngineError('opencode could not find that message in its copy of the session.');
+      await this.client.post(`api/session/${copy.id}/revert/stage`, { messageID: target.id, files: true });
+    } finally {
+      await this.deleteSession(copy.id).catch(() => undefined);
+    }
+    return {};
   }
 
   async redo(sessionId: string): Promise<void> {

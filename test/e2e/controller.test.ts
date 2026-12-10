@@ -1135,6 +1135,49 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.usage!.total.input).toBe(0);
     expect(host.view!.usage!.byModel).toEqual([]);
   });
+
+  it('from a message: rewinds the files after asking, forks into a new session and puts the prompt back', async () => {
+    if (host.view!.engine !== 'opencode') {
+      await controller.handleMessage({ type: 'setEngine', engine: 'opencode' });
+      await host.until((s) => s.engine === 'opencode' && !s.loading, 20_000, 'opencode');
+    }
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.capabilities).toMatchObject({ forkAt: true, rewind: true, checkpointed: false });
+    const file = path.join(project.dir, 'from-message.txt');
+    writeFileSync(file, 'v0\n');
+    const write = (label: string, content: string) => `${label} [[tool:write ${JSON.stringify({ filePath: file, content })}]]`;
+    for (const [label, content] of [['fm one', 'v1\n'], ['fm two', 'v2\n']]) {
+      await controller.handleMessage({ type: 'send', text: write(label, content) });
+      await host.until((s) => s.activity === 'idle' && texts(s.messages.at(-1)?.parts ?? []).join('').includes('TOOL_RESULT') && JSON.stringify(s.messages.at(-2)?.parts ?? s.messages).length > 0 && s.messages.some((m) => m.role === 'user' && texts(m.parts).join('').startsWith(label)), 30_000, `${label} written`);
+    }
+    expect(readFileSync(file, 'utf8')).toBe('v2\n');
+    const original = host.view!.sessionId!;
+    const count = host.view!.messages.length;
+    const second = host.view!.messages.find((m) => m.role === 'user' && texts(m.parts).join('').startsWith('fm two'))!;
+
+    // Declining the question changes nothing.
+    host.confirms.push(false);
+    await controller.handleMessage({ type: 'rewindCode', messageId: second.id });
+    expect(readFileSync(file, 'utf8')).toBe('v2\n');
+    // Accepting puts the file back; the conversation is as it was.
+    host.confirms.push(true);
+    await controller.handleMessage({ type: 'rewindCode', messageId: second.id });
+    expect(readFileSync(file, 'utf8')).toBe('v1\n');
+    expect(host.view!.notice!.text).toMatch(/Files are back/);
+    expect(host.view!.sessionId).toBe(original);
+    expect(host.view!.messages.length).toBe(count);
+
+    // Fork and rewind from the first message: a new, empty session, the file as it was at the start, the prompt back in the box.
+    const first = host.view!.messages.find((m) => m.role === 'user' && texts(m.parts).join('').startsWith('fm one'))!;
+    host.confirms.push(true);
+    host.posted.length = 0;
+    await controller.handleMessage({ type: 'forkFrom', messageId: first.id, rewind: true });
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+    expect(host.view!.sessionId).not.toBe(original);
+    expect(host.view!.messages.filter((m) => !m.id.startsWith('local_'))).toEqual([]);
+    expect(host.posted.find((m) => m.type === 'insertText')).toMatchObject({ text: write('fm one', 'v1\n') });
+    expect(host.view!.sessions.some((x) => x.id === original)).toBe(true);
+  });
 });
 
 describe('ChatController in an untrusted workspace', () => {

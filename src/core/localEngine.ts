@@ -1,7 +1,7 @@
 import { Emitter } from './emitter';
 import type { Disposable } from './emitter';
 import type { Engine, EngineContext } from './engine';
-import { errorMessage } from './engine';
+import { EngineError, errorMessage } from './engine';
 import { newId } from './ids';
 import type { Pricing } from './listPrices';
 import { LocalSessionStore } from './localSessions';
@@ -151,6 +151,11 @@ export class AssistantWriter {
   }
 }
 
+export interface ForkCut {
+  ids: Map<string, string>;
+  before?: string;
+}
+
 export interface Turn {
   session: StoredSession;
   input: PromptInput;
@@ -271,19 +276,33 @@ export abstract class LocalEngine implements Engine {
     return (await this.store.get(sessionId))?.messages ?? [];
   }
 
-  async forkSession(sessionId: string): Promise<SessionInfo> {
+  async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
     const s = await this.store.get(sessionId);
     if (!s) throw new Error('Session not found');
+    if (messageId && this.running.has(sessionId)) throw new EngineError('This session is still responding. Stop it, or wait for the reply, before forking.');
+    const cut = messageId ? s.messages.findIndex((m) => m.id === messageId) : -1;
+    if (messageId && cut < 0) throw new EngineError('That message is no longer in this session.');
     const now = Date.now();
     const info: SessionInfo = { id: newId('ses'), engine: this.id, title: `${s.info.title} (fork)`, createdAt: now, updatedAt: now, parentId: undefined };
-    const messages = (JSON.parse(JSON.stringify(s.messages)) as ChatMessage[]).map((m) => ({ ...m, sessionId: info.id, id: newId('msg'), usage: undefined }));
-    await this.store.put({ info, messages, meta: this.forkMeta(JSON.parse(JSON.stringify(s.meta))) });
+    const kept = messageId ? s.messages.slice(0, cut) : s.messages;
+    const ids = new Map<string, string>();
+    const messages = (JSON.parse(JSON.stringify(kept)) as ChatMessage[]).map((m) => {
+      const id = newId('msg');
+      ids.set(m.id, id);
+      return { ...m, sessionId: info.id, id, usage: undefined };
+    });
+    const meta = this.forkMeta(JSON.parse(JSON.stringify(s.meta)), { ids, before: messageId });
+    await this.store.put({ info, messages, meta });
     this.emit({ type: 'session.updated', session: info });
     return info;
   }
 
-  /** Subclasses can drop engine-private state that must not be shared between forks. */
-  protected forkMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  /**
+   * Subclasses can drop engine-private state that must not be shared between forks.
+   * `ids` maps each kept message's id to its id in the fork; `before` is the message the
+   * fork ends in front of (absent for a copy of the whole session).
+   */
+  protected forkMeta(meta: Record<string, unknown>, _fork: ForkCut): Record<string, unknown> {
     return meta;
   }
 

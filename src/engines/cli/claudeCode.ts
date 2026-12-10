@@ -4,11 +4,11 @@ import * as path from 'node:path';
 import type { EngineAccount, EngineContext } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
-import type { Turn } from '../../core/localEngine';
+import type { ForkCut, Turn } from '../../core/localEngine';
 import { listPriceInfo, listedModels } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
-import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, SlashCommand } from '../../shared/types';
+import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SlashCommand } from '../../shared/types';
 import { FreshList } from './freshList';
 import { claudeInitInfo, claudeModelInfo, claudeVersions } from './modelDiscovery';
 import type { ClaudeVersion } from './modelDiscovery';
@@ -76,6 +76,9 @@ export class ClaudeCodeEngine extends LocalEngine {
   readonly capabilities: EngineCapabilities = {
     agents: false,
     fork: true,
+    forkAt: true,
+    rewind: true,
+    checkpointed: true,
     share: false,
     undo: false,
     compact: true,
@@ -218,7 +221,18 @@ export class ClaudeCodeEngine extends LocalEngine {
     await this.sendPrompt(sessionId, { text: '/compact', attachments: [], model });
   }
 
-  protected override forkMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  protected override forkMeta(meta: Record<string, unknown>, fork: ForkCut): Record<string, unknown> {
+    const old = checkpointsOf(meta);
+    const checkpoints: Record<string, Checkpoint> = {};
+    for (const [from, to] of fork.ids) if (old[from]) checkpoints[to] = old[from];
+    meta = { ...meta, checkpoints };
+    if (fork.before) {
+      const at = old[fork.before];
+      if (!at) throw new EngineError('Claude Code has no restore point for that message, so the session cannot be forked from it. Messages sent before this version of the extension have none.');
+      // Nothing came before the first message: the fork is a new conversation.
+      if (!at.resumeAt) return { ...meta, claudeSessionId: undefined, forkPending: undefined, resumeAt: undefined, lastAssistantUuid: undefined, claudeCostTotal: 0 };
+      return { ...meta, forkPending: true, resumeAt: at.resumeAt, lastAssistantUuid: at.resumeAt };
+    }
     // Continue from the same Claude Code conversation, but under a new session id.
     return { ...meta, forkPending: true };
   }
@@ -279,12 +293,55 @@ export class ClaudeCodeEngine extends LocalEngine {
     return session.messages;
   }
 
+  /* ----------------------------------------------------------- checkpoints */
+
+  /**
+   * Claude Code keeps a restore point per prompt, named by the id it gives the prompt. That id
+   * is kept with the session, next to the id of the reply before it (where a fork from this
+   * message has to end).
+   */
+  private noteCheckpoint(turn: Turn, ev: Record<string, unknown>, resumeAt: string | undefined): void {
+    if (ev.parent_tool_use_id || typeof ev.uuid !== 'string') return;
+    const { session, user } = turn;
+    if (ev.type === 'assistant') {
+      session.meta.lastAssistantUuid = ev.uuid;
+    } else if (ev.type === 'user' && ev.isReplay === true && !user.checkpoint) {
+      session.meta.checkpoints = { ...checkpointsOf(session.meta), [user.id]: { uuid: ev.uuid, ...(resumeAt ? { resumeAt } : {}) } };
+      user.checkpoint = true;
+      this.emit({ type: 'message.updated', message: structuredClone(user) });
+    }
+  }
+
+  async rewindFiles(sessionId: string, messageId: string): Promise<RewindResult> {
+    if (!this.exe) throw new EngineError('Claude Code CLI not found.');
+    const session = await this.store.get(sessionId);
+    if (!session) throw new EngineError('Session not found');
+    if (this.isRunning(sessionId)) throw new EngineError('Claude is still working in this session. Stop it, or wait for the reply, before rewinding.');
+    const at = checkpointsOf(session.meta)[messageId];
+    const claudeSession = session.meta.claudeSessionId;
+    if (!at || typeof claudeSession !== 'string') throw new EngineError('Claude Code has no restore point for that message.');
+    const res = await runCapture(this.exe, ['-p', '--resume', claudeSession, '--rewind-files', at.uuid], {
+      env: checkpointEnv(await this.runEnv()),
+      cwd: this.ctx.cwd() ?? this.ctx.storageDir,
+      timeoutMs: 120_000,
+    });
+    const said = `${res.stdout}\n${res.stderr}`.trim();
+    if (res.code !== 0 || !/Files rewound/i.test(said)) {
+      if (/No file checkpoint found/i.test(said)) throw new EngineError('Claude Code has no restore point for that message. It keeps them for about 30 days, and only for files it changed with its own editing tools.');
+      throw new EngineError(`Claude Code could not rewind the files.${said ? ' ' + said.slice(-400) : ''}`);
+    }
+    const skipped = /skipped \d+ files?/i.exec(said)?.[0];
+    return skipped ? { note: `Claude Code ${skipped} (links are left alone).` } : {};
+  }
+
   /* ------------------------------------------------------------------ turn */
 
   protected async runTurn(turn: Turn): Promise<void> {
     if (!this.exe) throw new EngineError('Claude Code CLI not found.');
     const { session, input, assistant, signal } = turn;
-    const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages'];
+    // `--replay-user-messages` makes the CLI report the id it gave the prompt, which is the
+    // restore point for "Rewind code to here".
+    const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages'];
     const mode = this.ctx.config<string>('claudeCode.permissionMode', 'acceptEdits');
     if (mode && mode !== 'default') args.push('--permission-mode', mode);
     if (input.model && input.model.modelId !== 'default') args.push('--model', input.model.modelId);
@@ -292,10 +349,15 @@ export class ClaudeCodeEngine extends LocalEngine {
     const resume = session.meta.claudeSessionId as string | undefined;
     if (resume) {
       args.push('--resume', resume);
-      if (session.meta.forkPending) args.push('--fork-session');
+      if (session.meta.forkPending) {
+        args.push('--fork-session');
+        // A fork from a message: the new conversation ends at the reply before that message.
+        if (typeof session.meta.resumeAt === 'string') args.push('--resume-session-at', session.meta.resumeAt);
+      }
     }
 
-    const env = await this.runEnv();
+    const env = checkpointEnv(await this.runEnv());
+    const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
     const state = await this.stateFile.read();
     const servers: McpDefs = {};
     const strict = state.disabledMcp.length > 0;
@@ -337,10 +399,12 @@ export class ClaudeCodeEngine extends LocalEngine {
         signal,
         onEvent: (ev) => {
           translator.handle(ev);
+          this.noteCheckpoint(turn, ev, resumeAt);
           // Keep the CLI's session id from the first event, so --resume works even if VS Code closes mid-reply.
           if (translator.init.sessionId && session.meta.claudeSessionId !== translator.init.sessionId) {
             session.meta.claudeSessionId = translator.init.sessionId;
             delete session.meta.forkPending;
+            delete session.meta.resumeAt;
           }
         },
         onText: (line) => this.ctx.log.debug(`[claude] ${line}`),
@@ -349,6 +413,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       if (translator.init.sessionId) {
         session.meta.claudeSessionId = translator.init.sessionId;
         delete session.meta.forkPending;
+        delete session.meta.resumeAt;
       }
       if (translator.costTotal !== undefined) {
         session.meta.claudeCostTotal = translator.costTotal;
@@ -378,6 +443,23 @@ export class ClaudeCodeEngine extends LocalEngine {
       await fs.rm(mcpFile, { force: true }).catch(() => undefined);
     }
   }
+}
+
+interface Checkpoint {
+  /** Claude Code's id of the prompt: the restore point. */
+  uuid: string;
+  /** Claude Code's id of the reply before the prompt; absent for a conversation's first prompt. */
+  resumeAt?: string;
+}
+
+function checkpointsOf(meta: Record<string, unknown>): Record<string, Checkpoint> {
+  const c = meta.checkpoints;
+  return c && typeof c === 'object' ? (c as Record<string, Checkpoint>) : {};
+}
+
+/** `claude -p` records restore points only when asked to (the interactive CLI always does). */
+function checkpointEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: 'true' };
 }
 
 /**

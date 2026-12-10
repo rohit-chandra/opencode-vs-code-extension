@@ -158,7 +158,7 @@ export function App() {
 
   return (
     <div
-      class={`app ${empty ? 'is-empty' : 'has-messages'} ${s.avatar.enabled ? 'with-avatar' : 'no-avatar'} ${brand ? 'branded' : ''}`}
+      class={`app ${empty ? 'is-empty' : 'has-messages'} ${s.avatar.enabled ? 'with-avatar' : 'no-avatar'} ${brand ? 'branded' : ''} ${s.capabilities.forkAt || s.capabilities.rewind ? '' : 'no-rewind'}`}
       data-provider={brand?.id}
       onDragOver={drag.over}
       onDragLeave={drag.leave}

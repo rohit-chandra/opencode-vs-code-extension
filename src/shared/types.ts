@@ -267,6 +267,14 @@ export interface ChatMessage {
   /** Model calls this reply took, when the engine reports them. */
   calls?: number;
   error?: string;
+  /** A user message the engine holds a restore point for (see `EngineCapabilities.checkpointed`). */
+  checkpoint?: boolean;
+}
+
+/** What putting the files back reported. */
+export interface RewindResult {
+  /** A line from the engine about what it did or left alone, when it says anything. */
+  note?: string;
 }
 
 export interface Attachment {
@@ -369,6 +377,15 @@ export interface SlashCommand {
 export interface EngineCapabilities {
   agents: boolean;
   fork: boolean;
+  /** A new session can be started from a message of this one: everything before that message is kept. */
+  forkAt: boolean;
+  /** Files can be put back to how they were before a message, with the conversation kept. */
+  rewind: boolean;
+  /**
+   * True when fork-from and rewind work only from messages marked `checkpoint` (Claude Code:
+   * messages sent before checkpoints were recorded have nothing to go back to).
+   */
+  checkpointed: boolean;
   share: boolean;
   undo: boolean;
   compact: boolean;

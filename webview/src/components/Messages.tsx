@@ -3,14 +3,15 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconAgent, IconBrain, IconCheck, IconChevron, IconClose, IconCopy, IconFile, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconBrain, IconCheck, IconChevron, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
 import type { StepKind } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { still, useReveal } from '../reveal';
-import { send } from '../store';
+import { messageActions } from '../../../src/shared/rewind';
+import { send, store } from '../store';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
 function memo<P extends object>(render: FunctionComponent<P>): FunctionComponent<P> {
@@ -342,6 +343,81 @@ function CopyReply({ message }: { message: ChatMessage }) {
   );
 }
 
+/**
+ * The curved arrow on one of the user's messages: fork the session from there, put the files
+ * back to that point, or both. What is possible is read when the menu opens, so the button
+ * itself costs nothing while a reply streams.
+ */
+function RewindMenu({ message }: { message: ChatMessage }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (!anchor.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    // Captured: the chat has its own Escape handling further down.
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  const s = store.state;
+  const can = open ? messageActions(s.capabilities, message, s.activity !== 'idle') : undefined;
+  const pick = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <span class={`menu-anchor rewind-anchor ${open ? 'open' : ''}`} ref={anchor}>
+      <button
+        type="button"
+        class="icon-btn rewind-btn"
+        title="Fork or rewind from this message"
+        aria-label="Fork or rewind from this message"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        onContextMenu={(e) => (e.preventDefault(), setOpen(true))}
+      >
+        <IconRewind size={14} />
+      </button>
+      {can && (
+        <div class="menu rewind-menu align-right" role="menu" aria-label="Fork or rewind from this message">
+          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: false }))}>
+            <IconFork size={14} />
+            <span class="menu-text">
+              <span class="menu-label">Fork session from here</span>
+              <span class="menu-sub">A new session from before this message. Files stay as they are.</span>
+            </span>
+          </button>
+          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.rewind} onClick={pick(() => send({ type: 'rewindCode', messageId: message.id }))}>
+            <IconRewind size={14} />
+            <span class="menu-text">
+              <span class="menu-label">Rewind code to here</span>
+              <span class="menu-sub">Files go back to before this message. The conversation stays.</span>
+            </span>
+          </button>
+          <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork || !can.rewind} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: true }))}>
+            <IconFork size={14} />
+            <span class="menu-text">
+              <span class="menu-label">Fork session and rewind code</span>
+              <span class="menu-sub">A new session from before this message, with the files put back.</span>
+            </span>
+          </button>
+          {can.why && <p class="menu-note">{can.why}</p>}
+          {!can.why && !can.rewind && <p class="menu-note">This engine keeps no restore points for files, so only forking is offered.</p>}
+        </div>
+      )}
+    </span>
+  );
+}
+
 const Message = memo(function Message({ message, live }: { message: ChatMessage; live: boolean }) {
   if (message.role === 'user') {
     const files = message.parts.filter((p) => p.type === 'file');
@@ -355,13 +431,16 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
     return (
       <div class="msg user" data-message-id={message.id}>
         {text && (
-          <div class="bubble">
-            {text}
-            {preview && (
-              <span class="bubble-tag" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
-                HTML preview
-              </span>
-            )}
+          <div class="bubble-row">
+            {!message.id.startsWith('local_') && <RewindMenu message={message} />}
+            <div class="bubble">
+              {text}
+              {preview && (
+                <span class="bubble-tag" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
+                  HTML preview
+                </span>
+              )}
+            </div>
           </div>
         )}
         {files.length > 0 && <div class="chips">{files.map((p) => <FileChip key={p.id} part={p as Extract<Part, { type: 'file' }>} />)}</div>}

@@ -12,6 +12,7 @@ import type {
   PermissionReply,
   PromptInput,
   ProviderInfo,
+  RewindResult,
   SessionActivity,
   SignInAttempt,
   SessionInfo,
@@ -91,7 +92,13 @@ export interface Engine {
   sessionActivity?(sessionId: string): Promise<SessionActivity>;
   replyPermission?(sessionId: string, requestId: string, reply: PermissionReply): Promise<void>;
   replyQuestion?(sessionId: string, requestId: string, answers: string[][] | null): Promise<void>;
+  /** A copy of the session. With `messageId`: a copy that ends just before that message. */
   forkSession?(sessionId: string, messageId?: string): Promise<SessionInfo>;
+  /**
+   * Put the files the agent changed back to how they were just before `messageId` was sent.
+   * The conversation is left as it is.
+   */
+  rewindFiles?(sessionId: string, messageId: string): Promise<RewindResult>;
   shareSession?(sessionId: string, share: boolean): Promise<SessionInfo>;
   compactSession?(sessionId: string, model?: ModelRef): Promise<void>;
   undo?(sessionId: string): Promise<void>;

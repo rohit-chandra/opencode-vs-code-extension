@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Engine } from '../../src/core/engine';
 import { spawnCli } from '../../src/core/process';
@@ -370,6 +370,39 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     const ids = (await engine.listSessions()).map((s) => s.id);
     expect(ids).not.toContain(session.id);
     expect(ids).not.toContain(fork.id);
+  });
+
+  it('rewinds files to before a message with the conversation kept, and forks from a message', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const file = path.join(project.dir, 'rewind.txt');
+    const added = path.join(project.dir, 'added.txt');
+    writeFileSync(file, 'v0\n');
+    const write = (label: string, target: string, content: string) => `${label} [[tool:write ${JSON.stringify({ path: target, content })}]]`;
+    for (const [label, target, content] of [['rewind one', file, 'v1\n'], ['rewind two', file, 'v2\n'], ['rewind three', added, 'new\n']] as const) {
+      await engine.sendPrompt(session.id, { text: write(label, target, content), attachments: [], model: MODEL, agent: 'build' });
+      await rec.waitIdle(session.id);
+    }
+    expect(readFileSync(file, 'utf8')).toBe('v2\n');
+    expect(existsSync(added)).toBe(true);
+    const before = await engine.getMessages(session.id);
+    const users = before.filter((m) => m.role === 'user');
+    expect(users.length).toBe(3);
+
+    await engine.rewindFiles(session.id, users[1].id);
+    expect(readFileSync(file, 'utf8')).toBe('v1\n');
+    expect(existsSync(added)).toBe(false);
+    expect((await engine.getMessages(session.id)).map((m) => m.id)).toEqual(before.map((m) => m.id));
+    await engine.rewindFiles(session.id, users[0].id);
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+
+    const fork = await engine.forkSession(session.id, users[1].id);
+    const forked = await engine.getMessages(fork.id);
+    expect(forked.filter((m) => m.role === 'user').length).toBe(1);
+    expect(JSON.stringify(forked)).not.toContain('rewind two');
+    expect(readFileSync(file, 'utf8')).toBe('v0\n');
+    await engine.deleteSession(fork.id);
+    await engine.deleteSession(session.id);
   });
 
   it('stops a reply', async () => {

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.15.0
+
+### Added
+
+- **Fork or rewind from any message you sent.** Hover one of your messages and click the curved arrow next to it (or right-click the arrow) for three actions:
+  - **Fork session from here:** a new session that ends just before that message, with the message back in the prompt box so you can change it and send it again. Your files are not touched, and the original session stays in the history.
+  - **Rewind code to here:** the files the agent edited go back to how they were before that message. The conversation stays as it is. You are asked first, with the files named.
+  - **Fork session and rewind code:** both.
+- **Which engines:** opencode (1 and 2) and Claude Code do all three. Copilot and Direct BYOK can fork from a message but keep no restore points for files, so the two rewind actions are greyed out there. Codex has neither, and shows no arrow.
+
+### Good to know
+
+- Rewinding puts back what the agent's editing tools changed. A file that only a shell command changed is not restored, and most edits made by sub-agents are not either: use Git for those.
+- Rewinding also discards changes you made by hand to those same files after that message.
+- **Claude Code:** restore points are recorded from this version on. Messages in conversations from before it have none, and the menu says so. Claude Code keeps restore points for about 30 days.
+- The actions wait while a reply is being written.
+
 ## v0.14.0
 
 ### Added

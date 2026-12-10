@@ -19,6 +19,7 @@ import type {
   PermissionReply,
   PromptInput,
   ProviderInfo,
+  RewindResult,
   SessionActivity,
   SessionInfo,
   SignInAttempt,
@@ -45,7 +46,7 @@ interface OcEvent {
 /** How often the credentials file is checked for a sign-in made outside the extension. */
 const CREDENTIAL_POLL_MS = 1500;
 
-const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true };
+const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true };
 /** OpenCode 2 has no share links in its API. */
 const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false };
 
@@ -682,6 +683,28 @@ export class OpencodeEngine implements Engine {
     }
     if (!messageId) throw new EngineError('Nothing to undo.');
     await this.api().post(`session/${sessionId}/revert`, { messageID: messageId });
+  }
+
+  /**
+   * opencode can only take files back together with the messages (`revert`). To keep the
+   * conversation, the revert runs in a throw-away copy of the session: the copy carries the
+   * same file snapshots, the files go back, and the copy is deleted with its hidden messages.
+   */
+  async rewindFiles(sessionId: string, messageId: string): Promise<RewindResult> {
+    if (this.v2) return this.v2.rewindFiles(sessionId, messageId);
+    type Raw = { info: OcMessageInfo; parts: OcPart[] }[];
+    const raw = await this.api().get<Raw>(`session/${sessionId}/message`);
+    const at = raw.findIndex((m) => m.info.id === messageId);
+    if (at < 0) throw new EngineError('That message is no longer in this session.');
+    const copy = await this.api().post<OcSession>(`session/${sessionId}/fork`, {});
+    try {
+      const target = (await this.api().get<Raw>(`session/${copy.id}/message`))[at];
+      if (!target || target.info.role !== 'user') throw new EngineError('opencode could not find that message in its copy of the session.');
+      await this.api().post(`session/${copy.id}/revert`, { messageID: target.info.id });
+    } finally {
+      await this.api().request('DELETE', `session/${copy.id}`).catch((err) => this.ctx.log.warn(`Could not remove the copy used for rewinding: ${errorMessage(err)}`));
+    }
+    return {};
   }
 
   async redo(sessionId: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
@@ -111,35 +111,39 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     const session = await engine.createSession();
     const model = { providerId: 'claude-code', modelId: 'sonnet' };
     // The real path: on Windows the temp folder's short name (RUNNER~1) reads as outside the project, and the edit is not made.
-    const file = path.join(realpathSync.native(project), 'rewind.txt');
-    writeFileSync(file, 'v0\n');
+    // Each turn creates a file of its own. Claude Code's Write refuses to overwrite a file it has not read
+    // ("File has not been read yet"), which a real model does first and this scripted one does not.
+    const file = path.join(realpathSync.native(project), 'rewind-one.txt');
+    const fileTwo = path.join(realpathSync.native(project), 'rewind-two.txt');
     const approve = engine.onEvent((e) => {
       if (e.type === 'permission.asked') void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
     });
     // Released even when the test fails: left in place it would answer the permission tests that follow.
     try {
-      const write = (label: string, content: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: file, content })}]]`;
-      await engine.sendPrompt(session.id, { text: write('rewind one', 'v1\n'), attachments: [], model });
+      const write = (label: string, target: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: target, content: `${label}\n` })}]]`;
+      await engine.sendPrompt(session.id, { text: write('rewind one', file), attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
-      await engine.sendPrompt(session.id, { text: write('rewind two', 'v2\n'), attachments: [], model });
+      await engine.sendPrompt(session.id, { text: write('rewind two', fileTwo), attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
       // What the Write calls came back with, so a run where the file was not written says why.
       const writes = (await engine.getMessages(session.id)).flatMap((m) => m.parts).filter((p): p is ToolPart => p.type === 'tool').map((p) => ({ tool: p.tool, status: p.status, error: p.error, output: p.output?.slice(0, 300) }));
       expect(writes.filter((w) => w.status !== 'completed')).toEqual([]);
       expect(writes.length).toBe(2);
-      expect(readFileSync(file, 'utf8')).toBe('v2\n');
+      expect(readFileSync(file, 'utf8')).toBe('rewind one\n');
+      expect(readFileSync(fileTwo, 'utf8')).toBe('rewind two\n');
       const [first, , second] = await engine.getMessages(session.id);
       // Each prompt that started a turn has a restore point.
       expect(first.checkpoint).toBe(true);
       expect(second.checkpoint).toBe(true);
-      expect(filesChangedFrom(await engine.getMessages(session.id), second.id)).toEqual([file]);
+      expect(filesChangedFrom(await engine.getMessages(session.id), second.id)).toEqual([fileTwo]);
 
       // Rewind code to the second message: its edit is undone, the conversation is untouched.
       await engine.rewindFiles(session.id, second.id);
-      expect(readFileSync(file, 'utf8')).toBe('v1\n');
+      expect(existsSync(fileTwo)).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe('rewind one\n');
       expect((await engine.getMessages(session.id)).length).toBe(4);
       await engine.rewindFiles(session.id, first.id);
-      expect(readFileSync(file, 'utf8')).toBe('v0\n');
+      expect(existsSync(file)).toBe(false);
 
       // Fork from the second message: the fork holds the first exchange only, and the model is not shown the second.
       const fork = await engine.forkSession(session.id, second.id);
@@ -154,9 +158,9 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
       expect(sent).not.toContain('rewind two');
       // The original still has both exchanges, and the fork can still rewind to a point it inherited.
       expect((await engine.getMessages(session.id)).length).toBe(4);
-      writeFileSync(file, 'v9\n');
+      writeFileSync(file, 'put back by hand\n');
       await engine.rewindFiles(fork.id, (await engine.getMessages(fork.id))[0].id);
-      expect(readFileSync(file, 'utf8')).toBe('v0\n');
+      expect(existsSync(file)).toBe(false);
 
       // A fork from the very first message is a new conversation.
       const fresh = await engine.forkSession(session.id, first.id);

@@ -47,6 +47,15 @@ const targets = [
     format: 'iife',
     target: 'es2022',
   },
+  {
+    // Mermaid, for diagrams in replies. Its own file: loaded only when a reply has a diagram.
+    ...common,
+    entryPoints: ['webview/src/mermaid/index.ts'],
+    outfile: 'dist/mermaid.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
 ];
 
 mkdirSync('dist', { recursive: true });
@@ -56,7 +65,7 @@ if (watch) {
 } else {
   const results = await Promise.all(targets.map((t) => build(t)));
   writeNotices(results);
-  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js']) {
+  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js']) {
     console.log(`${f}  ${(statSync(f).size / 1024).toFixed(0)} kB`);
   }
 }

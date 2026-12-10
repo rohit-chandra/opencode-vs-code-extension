@@ -3095,3 +3095,31 @@ button.agent-node.selected {
   outline-offset: 1px;
   border-radius: 4px;
 }
+
+/* Mermaid diagrams in replies. */
+.code[data-mermaid].previewing .diagram-host {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  overflow: auto;
+  max-height: 520px;
+}
+.code[data-mermaid].previewing .diagram-host svg {
+  max-width: 100%;
+  height: auto;
+}
+.code[data-mermaid].expanded .diagram-host {
+  justify-content: flex-start;
+  max-height: none;
+}
+.code[data-mermaid].expanded .diagram-host svg {
+  max-width: none !important;
+}
+.code[data-mermaid].diagram-failed .code-lang::after {
+  content: ' (could not be drawn; showing the code)';
+  font-weight: normal;
+}
+.code[data-mermaid].previewing:not(.expanded) .diagram-host svg {
+  max-height: 440px;
+  width: auto;
+}

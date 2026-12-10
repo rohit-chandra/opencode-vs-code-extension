@@ -138,7 +138,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <title>OpenCode Hub</title>
 </head>
 <body>
-<div id="root" data-avatar-src="${asset('dist', 'avatar.js')}"></div>
+<div id="root" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}"></div>
 <script nonce="${nonce}" src="${asset('dist', 'webview.js')}"></script>
 </body>
 </html>`;

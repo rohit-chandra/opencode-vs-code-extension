@@ -1,3 +1,4 @@
+import { mountDiagram } from './diagram';
 import DOMPurify from 'dompurify';
 
 /**
@@ -114,8 +115,24 @@ export function showPreview(block: HTMLElement, on: boolean): void {
     host.className = 'preview-host';
     block.insertBefore(host, block.querySelector('pre'));
   }
-  if (on && host) mountPreview(host, block.querySelector('code')?.textContent ?? '');
-  block.classList.toggle('previewing', on);
+  const source = block.querySelector('code')?.textContent ?? '';
   const button = block.querySelector<HTMLElement>('[data-action="preview"]');
+  if (block.dataset.mermaid) {
+    block.classList.toggle('previewing', on);
+    if (button) button.textContent = on ? 'Code' : 'Diagram';
+    // A diagram that does not parse is shown as its code, with a line saying so.
+    if (on && host) {
+      const target = host;
+      void mountDiagram(target, source).then((drawn) => {
+        if (drawn || !target.isConnected) return;
+        block.classList.remove('previewing');
+        block.classList.add('diagram-failed');
+        if (button) button.textContent = 'Diagram';
+      });
+    }
+    return;
+  }
+  if (on && host) mountPreview(host, source);
+  block.classList.toggle('previewing', on);
   if (button) button.textContent = on ? 'Source' : 'Preview';
 }

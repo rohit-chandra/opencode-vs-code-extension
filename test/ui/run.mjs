@@ -2545,6 +2545,49 @@ await test('search: Ctrl+F marks the matches, steps through them and opens a ste
   await t.page.close();
 });
 
+await test('diagrams: a mermaid block is drawn, switches to its code, and falls back when it does not parse', async () => {
+  const t = await open('dark', 420, 700);
+  const reply = (text) => ({ ...conversation, messages: [conversation.messages[0], { ...conversation.messages[1], parts: [{ id: 'd1', type: 'text', text }] }] });
+  const good = 'The flow:\n\n```mermaid\nflowchart TD\n  A[Request] --> B{Path is /healthz?}\n  B -- yes --> C[next]\n  B -- no --> D[verify and store]\n```\n\nDone.';
+  await t.host({ type: 'state', state: reply(good) });
+  // The bundle is not loaded until a diagram needs it; then the drawing replaces the code.
+  await t.page.waitForSelector('.code[data-mermaid].previewing .diagram-host svg', { timeout: 20000 });
+  assert.equal(await t.page.$eval('.code[data-mermaid] > pre', (el) => getComputedStyle(el).display), 'none');
+  assert.match(await t.page.$eval('.diagram-host svg', (el) => el.textContent), /Request/);
+  // Nothing from the diagram runs or links out.
+  assert.equal(await t.page.$$eval('.diagram-host script, .diagram-host foreignObject, .diagram-host a', (els) => els.length), 0);
+  assert.ok(await t.page.$eval('.diagram-host svg', (el) => el.getBoundingClientRect().width <= document.documentElement.clientWidth));
+  await t.page.hover('.code[data-mermaid]');
+  await sleep(200);
+  await t.shot('46-diagram');
+  // Code and back.
+  await t.page.click('.code[data-mermaid] [data-action="preview"]');
+  assert.equal(await t.page.$eval('.code[data-mermaid]', (el) => el.classList.contains('previewing')), false);
+  assert.match(await t.text('.code[data-mermaid] code'), /flowchart TD/);
+  assert.equal(await t.text('.code[data-mermaid] [data-action="preview"]'), 'Diagram');
+  await t.page.click('.code[data-mermaid] [data-action="preview"]');
+  await t.page.waitForSelector('.code[data-mermaid].previewing .diagram-host svg');
+
+  // A block that is still being written stays code.
+  await t.host({ type: 'state', state: { ...reply('```mermaid\nflowchart TD\n  A --> '), activity: 'busy' } });
+  await sleep(300);
+  assert.equal(await t.page.$('.diagram-host svg'), null);
+
+  // Source that is not a diagram: the code is shown, with a line saying why.
+  await t.host({ type: 'state', state: reply('```mermaid\nthis is <b>not</b> a diagram ((\n```') });
+  await t.page.waitForSelector('.code[data-mermaid].diagram-failed', { timeout: 10000 });
+  assert.equal(await t.page.$eval('.code[data-mermaid]', (el) => el.classList.contains('previewing')), false);
+  assert.equal(await t.page.$$eval('body > [id^="doh-mermaid"], body > [id^="oh-mermaid"]', (els) => els.length), 0);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+
+  const light = await open('light', 420, 560);
+  await light.host({ type: 'state', state: reply(good) });
+  await light.page.waitForSelector('.code[data-mermaid].previewing .diagram-host svg', { timeout: 20000 });
+  await light.shot('47-diagram-light');
+  await light.page.close();
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

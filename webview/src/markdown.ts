@@ -67,10 +67,16 @@ const marked = new Marked({
     code({ text, lang }) {
       const name = (lang ?? '').trim().split(/\s+/)[0];
       // `auto`: drawn in place of the code once the block is complete. `manual`: a Preview button.
-      const preview = !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
-      const attrs = `${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
-      const label = preview === 'auto' ? 'preview' : name || 'text';
-      const toggle = preview ? `<button type="button" data-action="preview" title="Switch between the rendered preview and its source">${preview === 'auto' ? 'Source' : 'Preview'}</button>${preview === 'auto' ? '<button type="button" data-action="expand" title="Show the whole preview, or fit it to the chat again">Expand</button><button type="button" data-action="save-html" title="Save as a self-contained HTML file">Save HTML</button>' : ''}` : '';
+      // A `mermaid` block is drawn as a diagram, whatever the HTML preview setting says.
+      const diagram = name.toLowerCase() === 'mermaid';
+      const preview = diagram ? 'auto' : !previews ? '' : isPreviewLang(name) ? 'auto' : isPreviewable(name, text) ? 'manual' : '';
+      const attrs = `${diagram ? ' data-mermaid="1"' : ''}${preview ? ` data-preview="${preview}"` : ''}${openFence ? ' data-open="1"' : ''}`;
+      const label = diagram ? 'diagram' : preview === 'auto' ? 'preview' : name || 'text';
+      const toggle = diagram
+        ? '<button type="button" data-action="preview" title="Switch between the diagram and its code">Code</button><button type="button" data-action="expand" title="Show the diagram at its full size, or fit it to the chat again">Expand</button>'
+        : preview
+          ? `<button type="button" data-action="preview" title="Switch between the rendered preview and its source">${preview === 'auto' ? 'Source' : 'Preview'}</button>${preview === 'auto' ? '<button type="button" data-action="expand" title="Show the whole preview, or fit it to the chat again">Expand</button><button type="button" data-action="save-html" title="Save as a self-contained HTML file">Save HTML</button>' : ''}`
+          : '';
       // The toolbar buttons are wired up by event delegation in MessageList (data-action).
       return `<div class="code"${attrs}><div class="code-bar"><span class="code-lang">${escapeHtml(label)}</span><span class="code-actions">${toggle}<button type="button" data-action="insert" title="Insert at cursor">Insert</button><button type="button" data-action="copy" title="Copy code">Copy</button></span></div><pre><code class="hljs">${highlight(text, name)}</code></pre></div>`;
     },
@@ -93,7 +99,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 const SANITIZE = {
-  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open'],
+  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid'],
   FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'object', 'embed', 'video', 'audio', 'link', 'meta', 'base'],
   FORBID_ATTR: ['style', 'onerror', 'onclick'],
 };

@@ -3039,3 +3039,59 @@ button.agent-node.selected {
 .msg.user:has(.rewind-anchor.open) {
   z-index: 5;
 }
+
+/* Search in the conversation. */
+.find-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 8px 12px 0;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--vscode-focusBorder, var(--oh-border));
+  border-radius: var(--oh-radius);
+  background: var(--oh-surface);
+}
+.find-input {
+  flex: 1;
+  min-width: 60px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--vscode-input-foreground, inherit);
+  font: inherit;
+}
+.find-count {
+  flex: none;
+  padding: 0 6px;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.find-open {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, var(--oh-hover));
+  color: var(--vscode-button-secondaryForeground, inherit);
+  font-size: 0.88em;
+}
+.find-bar .icon .up,
+.find-bar .icon.up {
+  transform: rotate(180deg);
+}
+::highlight(oh-find) {
+  background-color: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+  color: inherit;
+}
+::highlight(oh-find-current) {
+  background-color: var(--vscode-editor-findMatchBackground, #e8c547);
+  color: var(--vscode-editor-findMatchForeground, #1a1a1a);
+}
+/* A closed step that holds matches: the search has stopped on it. */
+.step.find-inside > .step-main > .step-head {
+  outline: 1px solid var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder, #e8c547));
+  outline-offset: 1px;
+  border-radius: 4px;
+}

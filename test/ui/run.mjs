@@ -2495,6 +2495,56 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await light.page.close();
 });
 
+await test('search: Ctrl+F marks the matches, steps through them and opens a step that holds some', async () => {
+  const t = await open('dark', 420, 700);
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.msg.assistant .md');
+  assert.equal(await t.page.$('.find-bar'), null);
+  await t.page.click('.msg.assistant .md');
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('f');
+  await t.page.keyboard.up('Control');
+  await t.page.waitForSelector('.find-bar .find-input');
+  await t.page.type('.find-input', 'VERIFY');
+  await t.page.waitForFunction(() => /^1 of \d+$/.test(document.querySelector('.find-count')?.textContent ?? ''));
+  const total = Number((await t.text('.find-count')).split(' of ')[1]);
+  // On the page: the grep step's title and the code in the reply. Folded: the thinking and the grep step's input.
+  const onPage = await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find').size);
+  assert.ok(onPage >= 2, `matches on the page are marked (${onPage})`);
+  assert.ok(total > onPage, `matches inside closed steps are counted too (${total} > ${onPage})`);
+  // Typing does not touch the messages: no <mark> elements, the text is as it was.
+  assert.equal(await t.page.$$eval('.messages-list mark', (els) => els.length), 0);
+  await t.shot('44-search');
+  // A stop inside a closed step says so, and Enter opens the step; the count stays the same.
+  assert.equal(await t.page.$eval('.step.reasoning', (el) => el.classList.contains('open')), false);
+  for (let i = 0; i < 8 && !(await t.page.$('.find-open')); i++) {
+    await t.page.keyboard.press('Enter');
+    await sleep(80);
+  }
+  assert.match(await t.text('.find-open'), /open step/);
+  assert.ok(await t.page.$('.step.find-inside'));
+  await t.shot('45-search-step');
+  const opened = await t.page.$$eval('.step.open', (els) => els.length);
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForFunction((n) => document.querySelectorAll('.step.open').length === n + 1, {}, opened);
+  await t.page.waitForFunction(() => !document.querySelector('.find-open'));
+  assert.equal(Number((await t.text('.find-count')).split(' of ')[1]), total);
+  assert.equal(await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find-current').size), 1);
+  // Shift+Enter goes back; nothing found says so.
+  await t.page.keyboard.down('Shift');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.up('Shift');
+  await t.page.$eval('.find-input', (el) => el.select());
+  await t.page.type('.find-input', 'zzzz-not-there');
+  await t.page.waitForFunction(() => document.querySelector('.find-count')?.textContent === 'No matches');
+  // Escape closes the bar and removes the marks.
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.find-bar', { hidden: true, timeout: 2000 });
+  assert.equal(await t.page.evaluate(() => globalThis.CSS.highlights.has('oh-find')), false);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

@@ -12,6 +12,7 @@ import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { still, useReveal } from '../reveal';
 import { messageActions } from '../../../src/shared/rewind';
 import { send, store } from '../store';
+import { FindBar } from './FindBar';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
 function memo<P extends object>(render: FunctionComponent<P>): FunctionComponent<P> {
@@ -106,7 +107,7 @@ function Step({ kind, state, part, extra, label, title, mono, meta, children }: 
 function Reasoning({ part, live }: { part: Extract<Part, { type: 'reasoning' }>; live: boolean }) {
   if (!part.text.trim()) return null;
   return (
-    <Step kind="think" state={live ? 'running' : 'done'} label={<i>{live ? 'Thinking' : 'Thought'}</i>} extra="reasoning">
+    <Step kind="think" state={live ? 'running' : 'done'} part={part.id} label={<i>{live ? 'Thinking' : 'Thought'}</i>} extra="reasoning">
       {() => <div class="reasoning-text">{part.text}</div>}
     </Step>
   );
@@ -762,6 +763,7 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
 
   return (
     <div class="messages-wrap">
+      <FindBar />
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
         <div class="messages-list" ref={content}>
           {chunks.map((c, i) => (

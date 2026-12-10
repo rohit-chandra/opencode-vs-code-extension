@@ -407,7 +407,17 @@ function RewindMenu({ message }: { message: ChatMessage }) {
     action();
   };
   return (
-    <span class={`menu-anchor rewind-anchor ${open ? 'open' : ''}`} ref={anchor}>
+    <span
+      class={`menu-anchor rewind-anchor ${open ? 'open' : ''}`}
+      ref={anchor}
+      // Escape closes the menu from the first moment it is open (the document listener is added a frame later).
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
       <button
         type="button"
         class="icon-btn rewind-btn"

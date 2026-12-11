@@ -63,6 +63,17 @@ export interface Engine {
   renameSession(sessionId: string, title: string): Promise<void>;
   getMessages(sessionId: string): Promise<ChatMessage[]>;
   /**
+   * The sessions of every project in the engine's store, each with its `directory`. The history
+   * is per project; this is for the "All projects" view, to find a conversation without knowing
+   * which folder it was in.
+   */
+  listAllSessions?(): Promise<SessionInfo[]>;
+  /**
+   * The messages of a session of another project (one that `listAllSessions` returned), to
+   * read. Nothing is opened, resumed or changed: continuing it happens in its own folder.
+   */
+  peekMessages?(session: SessionInfo): Promise<ChatMessage[]>;
+  /**
    * Everything a sub-agent did, for engines that run an agent in a session of its own
    * (`SubAgentRun.sessionId`). Engines that keep the agent's steps in the reply do not need it.
    */

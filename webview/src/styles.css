@@ -3200,3 +3200,145 @@ button.agent-node.selected {
   font-size: 0.8em;
   margin-left: 2px;
 }
+
+/* ------------------------------------------------- history: projects */
+.search.with-filter {
+  padding-right: 3px;
+}
+.engine-filter {
+  flex: none;
+  max-width: 45%;
+  border: 0;
+  border-radius: 3px;
+  padding: 2px 4px;
+  background: var(--oh-hover);
+  color: var(--vscode-foreground, inherit);
+  font: inherit;
+  font-size: 0.9em;
+}
+.project-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 3px;
+  font-size: 0.9em;
+}
+.project-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.project-now {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--oh-accent);
+  border-radius: 9px;
+  color: var(--oh-accent);
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+.project-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--oh-muted);
+}
+.row.session.elsewhere .row-title {
+  opacity: 0.85;
+}
+.more-here {
+  display: block;
+  padding: 3px 8px;
+  border: 0;
+  background: none;
+  color: var(--oh-muted);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.more-here:hover,
+.more-here:focus-visible {
+  color: var(--vscode-foreground, inherit);
+  text-decoration: underline;
+}
+.elsewhere-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--oh-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--oh-muted);
+  font: inherit;
+  font-size: 0.9em;
+  text-align: left;
+  cursor: pointer;
+}
+.elsewhere-hint > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.elsewhere-go {
+  flex: none;
+  color: var(--oh-accent);
+}
+.elsewhere-hint:hover {
+  background: var(--oh-hover);
+}
+
+/* A session of another project, open to read. */
+.peek-back svg {
+  transform: rotate(90deg);
+}
+.peek-session {
+  padding: 0 4px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peek-banner {
+  flex: none;
+  margin: 10px 12px 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--oh-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-accent) 12%, transparent);
+}
+.peek-banner p {
+  margin: 0 0 6px;
+}
+.peek-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.peek-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+}
+.peek-banner .callout-actions {
+  margin-top: 8px;
+}
+.app.peek .msg-action.bookmark {
+  display: none;
+}
+.peek-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  color: var(--oh-muted);
+}

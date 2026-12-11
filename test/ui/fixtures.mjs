@@ -21,6 +21,7 @@ export const base = {
     { engine: 'vscode-lm', state: 'idle' },
   ],
   capabilities: { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true },
+  folder: '/work/app',
   sessions: [
     { id: 'ses_1', engine: 'opencode', title: 'Refactor the auth middleware', createdAt: now - 3600_000, updatedAt: now - 120_000 },
     { id: 'ses_2', engine: 'opencode', title: 'Why is the CI job flaky?', createdAt: now - 86400_000, updatedAt: now - 5 * 3600_000 },

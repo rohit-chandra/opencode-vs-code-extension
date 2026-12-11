@@ -398,23 +398,36 @@ export class OpencodeV2 {
 
   /* ---------------------------------------------------------------- sessions */
 
-  async listSessions(): Promise<SessionInfo[]> {
-    // Every page: a project with more sessions than one page holds must not lose the older ones.
+  /** Root sessions, every page of them: of one folder, or of every folder when none is given. */
+  private async sessionPages(directory: string | false | undefined): Promise<V2Session[]> {
     const all: V2Session[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < MAX_SESSION_PAGES; page++) {
-      const res = await this.client.get<{ data: V2Session[]; cursor?: { next?: string | null } }>('api/session', { limit: PAGE, parentID: 'null', directory: this.directory, ...(cursor ? { cursor } : {}) });
+      const res = await this.client.get<{ data: V2Session[]; cursor?: { next?: string | null } }>('api/session', { limit: PAGE, parentID: 'null', directory, ...(cursor ? { cursor } : {}) });
       const data = res.data ?? [];
       all.push(...data);
       cursor = data.length >= PAGE ? (res.cursor?.next ?? undefined) : undefined;
       if (!cursor) break;
     }
     const seen = new Set<string>();
-    return all
-      .filter((s) => !seen.has(s.id) && seen.add(s.id))
-      .filter((s) => !s.parentID)
-      .map((s) => this.remember(s))
+    return all.filter((s) => !s.parentID && !seen.has(s.id) && seen.add(s.id));
+  }
+
+  async listSessions(): Promise<SessionInfo[]> {
+    // Every page: a project with more sessions than one page holds must not lose the older ones.
+    return (await this.sessionPages(this.directory)).map((s) => this.remember(s)).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async listAllSessions(): Promise<SessionInfo[]> {
+    return (await this.sessionPages(false))
+      .filter((s) => s.location?.directory)
+      .map((s) => ({ ...mapV2Session(s), directory: s.location!.directory }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  /** A session of another folder, to read: nothing is remembered or replayed. */
+  async peekMessages(session: SessionInfo): Promise<ChatMessage[]> {
+    return mapV2Messages(session.id, await this.rawMessages(session.id));
   }
 
   async createSession(title?: string): Promise<SessionInfo> {

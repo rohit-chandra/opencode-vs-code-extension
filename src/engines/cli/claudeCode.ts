@@ -1,4 +1,4 @@
-import { claudeSessions, readClaudeSession } from './cliHistory';
+import { claudeAllSessions, claudeSessions, readClaudeSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
@@ -99,6 +99,10 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   protected override cliSessions(): Promise<CliSession[]> {
     return claudeSessions(this.ctx.env ?? process.env, this.ctx.cwd());
+  }
+
+  protected override cliAllSessions(): Promise<CliSession[]> {
+    return claudeAllSessions(this.ctx.env ?? process.env);
   }
 
   protected override readCliSession(session: CliSession, sessionId: string, from: number): Promise<CliTranscript> {

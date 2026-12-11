@@ -208,6 +208,31 @@ export abstract class LocalEngine implements Engine {
     return { messages: [], size: 0 };
   }
 
+  /** The CLI's conversations of every project, each with its `directory`. */
+  protected async cliAllSessions(): Promise<CliSession[]> {
+    return [];
+  }
+
+  /** Every project's sessions: the ones kept here (the store knows each one's folder) and the CLI's own. */
+  async listAllSessions(): Promise<SessionInfo[]> {
+    const kept = await this.store.listAll();
+    if (!this.cliRefKey) return kept;
+    const all = await this.cliAllSessions().catch(() => [] as CliSession[]);
+    const [refs, hidden] = await Promise.all([this.store.refs(), this.store.hidden()]);
+    const listed: SessionInfo[] = all.filter((c) => c.directory && !refs.has(c.cliId) && !hidden.has(c.cliId)).map((c) => ({ id: CLI_PREFIX + c.cliId, engine: this.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, directory: c.directory }));
+    return [...kept, ...listed].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  /** A session of another project, to read: nothing is taken into this workspace's sessions. */
+  async peekMessages(session: SessionInfo): Promise<ChatMessage[]> {
+    const kept = await this.store.peek(session.id);
+    if (kept) return kept;
+    if (!this.cliRefKey || !session.id.startsWith(CLI_PREFIX)) return [];
+    const cliId = session.id.slice(CLI_PREFIX.length);
+    const found = (await this.cliAllSessions()).find((c) => c.cliId === cliId);
+    return found ? (await this.readCliSession(found, session.id, 0)).messages : [];
+  }
+
   /** The CLI's conversations of this project that are not kept here yet and were not deleted here. */
   private async foreignSessions(): Promise<CliSession[]> {
     if (!this.cliRefKey) return [];
@@ -633,6 +658,8 @@ export interface CliSession {
   updatedAt: number;
   /** Size of the file in bytes when it was listed. */
   size: number;
+  /** The project folder the conversation was held in. */
+  directory?: string;
 }
 
 export interface CliTranscript {

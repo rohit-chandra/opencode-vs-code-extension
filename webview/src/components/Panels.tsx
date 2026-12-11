@@ -8,7 +8,8 @@ import { ENGINE_LABELS } from '../../../src/shared/types';
 import { modelListNote } from '../../../src/shared/modelList';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconCheck, IconChevron, IconClock, IconClose, IconLink, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
+import { IconCheck, IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
+import { folderName, otherProjects } from '../../../src/shared/projects';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
 
@@ -49,12 +50,25 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
   const [editing, setEditing] = useState<string>();
   const [draft, setDraft] = useState('');
   const [scope, setScope] = useState<'all' | 'engine'>('all');
-  useEffect(() => send({ type: 'sessionsRefresh' }), []);
+  // This project's sessions (the default), or every project's, grouped by folder.
+  const [where, setWhere] = useState<'project' | 'all'>('project');
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    send({ type: 'sessionsRefresh' });
+    // The other projects' sessions are counted under the list, and shown under "All projects".
+    send({ type: 'sessionsAll' });
+  }, []);
   const usage = useMemo(() => new Map((s.usage?.sessions ?? []).map((u) => [`${u.engine}|${u.sessionId}`, u])), [s.usage]);
   const q = query.trim().toLowerCase();
   const all = scope === 'all' ? [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt) : s.sessions;
-  const sessions = all.filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
+  const matching = all.filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
+  // Under "All projects" this project is one group among several: its newest few, the rest on request.
+  const folded = where === 'all' && !more && !q && matching.length > HERE_ROWS;
+  const sessions = folded ? matching.slice(0, HERE_ROWS) : matching;
   const otherCount = s.otherSessions?.length ?? 0;
+  const elsewhere = otherProjects((s.allSessions ?? []).filter((x) => scope === 'all' || x.engine === s.engine), q);
+  const elsewhereAll = otherProjects(s.allSessions ?? [], '');
+  const elsewhereCount = elsewhereAll.reduce((n, g) => n + g.sessions.length, 0);
   const committed = useRef(false);
   // Enter commits and unmounts the input, which then also fires blur: only send once.
   const commit = (id: string) => {
@@ -74,19 +88,31 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
         </button>
       }
     >
-      <div class="segmented" role="tablist" aria-label="Which sessions">
-        <button type="button" role="tab" aria-selected={scope === 'all'} class={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>
-          All engines
+      <div class="segmented" role="tablist" aria-label="Which projects">
+        <button type="button" role="tab" aria-selected={where === 'project'} class={where === 'project' ? 'on' : ''} onClick={() => setWhere('project')}>
+          This project
         </button>
-        <button type="button" role="tab" aria-selected={scope === 'engine'} class={scope === 'engine' ? 'on' : ''} onClick={() => setScope('engine')}>
-          {ENGINE_LABELS[s.engine]}
+        <button type="button" role="tab" aria-selected={where === 'all'} class={where === 'all' ? 'on' : ''} onClick={() => (setWhere('all'), send({ type: 'sessionsAll' }))}>
+          All projects
         </button>
       </div>
-      <label class="search">
+      <div class="search with-filter">
         <IconSearch size={13} />
-        <input type="text" placeholder={scope === 'all' ? 'Search sessions' : `Search ${ENGINE_LABELS[s.engine]} sessions`} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
-      </label>
-      {sessions.length === 0 && <p class="empty-note">{all.length ? 'No session matches.' : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet. Send a message to start one.'}</p>}
+        <input type="text" aria-label="Search sessions" placeholder={where === 'all' ? 'Search sessions in every project' : scope === 'all' ? 'Search sessions' : `Search ${ENGINE_LABELS[s.engine]} sessions`} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <select class="engine-filter" aria-label="Which engines" value={scope} onChange={(e) => setScope(e.currentTarget.value === 'engine' ? 'engine' : 'all')}>
+          <option value="all">All engines</option>
+          <option value="engine">{ENGINE_LABELS[s.engine]}</option>
+        </select>
+      </div>
+      {where === 'all' && (
+        <div class="project-head here">
+          <IconFolder size={13} />
+          <span class="project-name">{s.folder ? folderName(s.folder) : 'This project'}</span>
+          <span class="project-now">open now</span>
+          <span class="project-path">{matching.length === 1 ? '1 session' : `${matching.length} sessions`}</span>
+        </div>
+      )}
+      {sessions.length === 0 && <p class="empty-note">{all.length ? 'No session matches.' : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet.'}</p>}
       <ul class="list">
         {sessions.map((x) => {
           const u = usage.get(`${x.engine}|${x.id}`);
@@ -156,9 +182,67 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           );
         })}
       </ul>
+      {folded && (
+        <button type="button" class="more-here" onClick={() => setMore(true)}>
+          {matching.length - HERE_ROWS} more in this project
+        </button>
+      )}
+      {where === 'all' &&
+        elsewhere.map((g) => (
+          <section key={g.directory} class="project-group" aria-label={`Sessions of ${g.name}`}>
+            <div class="project-head">
+              <IconFolder size={13} />
+              <span class="project-name">{g.name}</span>
+              <span class="project-path" title={g.directory}>
+                {g.directory}
+              </span>
+            </div>
+            <ul class="list">
+              {g.sessions.map((x) => (
+                <li key={`${x.engine}|${x.id}`} class="row session elsewhere">
+                  <button type="button" class="row-main" title={`Read this session of ${g.name}. It continues in its own folder.`} onClick={() => (send({ type: 'peekSession', sessionId: x.id, engine: x.engine }), onClose())}>
+                    <span class="row-title">{x.title}</span>
+                    <span class="row-sub">
+                      <span class={`engine-tag ${s.providerColors ? 'tinted' : ''}`} style={s.providerColors ? { '--oh-tag': engineBrand(x.engine).color } : undefined}>
+                        {ENGINE_LABELS[x.engine]}
+                      </span>
+                      {relativeTime(x.updatedAt)}
+                    </span>
+                  </button>
+                  <span class="row-actions">
+                    <button type="button" class="icon-btn" title="Use as context: attach a condensed copy to your next message" aria-label={`Use ${x.title} as context`} onClick={() => (send({ type: 'attachSession', sessionId: x.id, engine: x.engine }), onClose())}>
+                      <IconLink size={13} />
+                    </button>
+                    <button type="button" class="icon-btn" title={`Open ${g.name} and continue this session there`} aria-label={`Open ${g.name} for ${x.title}`} onClick={() => send({ type: 'openSessionFolder', sessionId: x.id, engine: x.engine })}>
+                      <IconOpen size={13} />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      {where === 'all' && s.allSessions === undefined && (
+        <p class="empty-note" role="status">
+          <span class="spinner" aria-hidden="true" /> Looking through your other projects…
+        </p>
+      )}
+      {where === 'all' && s.allSessions !== undefined && elsewhere.length === 0 && <p class="empty-note">{q || scope === 'engine' ? 'No session of another project matches.' : 'No sessions in other projects.'}</p>}
+      {where === 'project' && elsewhereCount > 0 && (
+        <button type="button" class="elsewhere-hint" onClick={() => setWhere('all')}>
+          <IconFolder size={13} />
+          <span>
+            {elsewhereCount} more {elsewhereCount === 1 ? 'session' : 'sessions'} in {elsewhereAll.length === 1 ? '1 other project' : `${elsewhereAll.length} other projects`}
+          </span>
+          <span class="elsewhere-go">Show all projects</span>
+        </button>
+      )}
     </Sheet>
   );
 }
+
+/** Sessions of the open project shown under "All projects" before "N more in this project". */
+const HERE_ROWS = 5;
 
 /* ------------------------------------------------------------------ models */
 

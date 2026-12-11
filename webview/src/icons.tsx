@@ -30,6 +30,19 @@ export const IconHistory = svg(
     <path d="M2.5 2.5v2.8h2.8M8 5v3.2l2 1.3" />
   </>,
 );
+export const IconFolder = svg(<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z" />);
+export const IconOpen = svg(
+  <>
+    <path d="M9.5 3H13v3.5M13 3 7.5 8.5" />
+    <path d="M6.5 4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9.5" />
+  </>,
+);
+export const IconLock = svg(
+  <>
+    <path d="M4.5 7.5h7a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z" />
+    <path d="M5.5 7.5v-2a2.5 2.5 0 0 1 5 0v2" />
+  </>,
+);
 export const IconPlug = svg(
   <>
     <path d="M6 2v3M10 2v3M4 5h8v2.5a4 4 0 0 1-8 0V5Z" />

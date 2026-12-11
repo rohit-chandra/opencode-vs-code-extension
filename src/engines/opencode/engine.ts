@@ -417,6 +417,21 @@ export class OpencodeEngine implements Engine {
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  async listAllSessions(): Promise<SessionInfo[]> {
+    if (this.v2) return this.v2.listAllSessions();
+    const sessions = await this.api().get<OcSession[]>('experimental/session', { directory: false, roots: true, limit: SESSION_LIMIT });
+    return sessions
+      .filter((s) => !s.parentID && s.directory)
+      .map((s) => ({ ...mapSession(s), directory: s.directory }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async peekMessages(session: SessionInfo): Promise<ChatMessage[]> {
+    if (this.v2) return this.v2.peekMessages(session);
+    const raw = await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${session.id}/message`, { directory: session.directory });
+    return raw.map((m) => mapMessage(m.info, m.parts));
+  }
+
   async createSession(title?: string): Promise<SessionInfo> {
     if (this.v2) return this.v2.createSession(title);
     return mapSession(await this.api().post<OcSession>('session', title ? { title } : {}));

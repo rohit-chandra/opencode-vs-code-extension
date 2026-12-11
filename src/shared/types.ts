@@ -162,6 +162,8 @@ export interface SessionInfo {
   updatedAt: number;
   parentId?: string;
   shareUrl?: string;
+  /** The project folder the session belongs to, when it was listed across projects (`Engine.listAllSessions`). */
+  directory?: string;
 }
 
 export type ToolStatus = 'pending' | 'running' | 'completed' | 'error';

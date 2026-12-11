@@ -170,6 +170,28 @@ export class LocalSessionStore {
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  /** Sessions of every workspace, newest first, each with the folder it belongs to. Reads only the index. */
+  async listAll(): Promise<SessionInfo[]> {
+    await this.load();
+    return [...this.index.values()]
+      .filter((e) => e.scope)
+      .map((e) => ({ ...e.info, directory: e.scope }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  /** The messages of a session of any workspace, to read: it is not loaded into this workspace's sessions. */
+  async peek(id: string): Promise<ChatMessage[] | undefined> {
+    await this.load();
+    if (!this.index.has(id)) return undefined;
+    const loaded = this.loadedSessions.get(id);
+    if (loaded) return loaded.messages;
+    try {
+      return (JSON.parse(await fs.readFile(this.file(id), 'utf8')) as StoredSession).messages ?? [];
+    } catch {
+      return undefined;
+    }
+  }
+
   async get(id: string): Promise<StoredSession | undefined> {
     await this.load();
     const loaded = this.loadedSessions.get(id);

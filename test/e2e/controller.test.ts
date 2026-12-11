@@ -16,7 +16,7 @@ import type { ViewState } from '../../src/shared/protocol';
 import type { EngineId, Part } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { multiAttachments } from '../helpers/attachments';
-import { MemoryStore, findBin, makeContext, sleep } from '../helpers/context';
+import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { FakeHost } from '../helpers/fakeHost';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
@@ -1015,6 +1015,74 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
       await host.until((s) => !s.providers.some((p) => p.id === 'zoo'), 10_000, 'back to the real list');
       controller.modelCheckIntervalMs = 15_000;
     }
+  });
+
+  it('all projects: lists the other folders\' sessions, opens one to read without touching the chat, and hands it to its folder', async () => {
+    // A session in another folder of the same user, made by the same opencode.
+    const elsewhere = path.join(path.dirname(project.dir), 'docs-site');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(path.join(elsewhere, 'opencode.json'), readFileSync(path.join(project.dir, 'opencode.json')));
+    const otherCtx = makeContext({ cwd: elsewhere, env: project.env, settings: { 'opencode.path': bin } });
+    const other = new OpencodeEngine(otherCtx);
+    expect((await other.start()).state).toBe('ready');
+    const theirs = await other.createSession('Check the docs build');
+    const rec = record(other);
+    await other.sendPrompt(theirs.id, { text: 'is the docs build green', attachments: [], model: { providerId: 'mock', modelId: 'mock-small' } });
+    await rec.waitIdle(theirs.id, 60_000);
+    await other.dispose();
+    otherCtx.cleanup();
+
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: 'a chat in this project' });
+    const before = await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && !!m.completedAt), 60_000, 'a reply here');
+    expect(before.folder).toBe(project.dir);
+    expect(before.allSessions).toBeUndefined();
+    expect(before.sessions.map((s) => s.id)).not.toContain(theirs.id);
+
+    await controller.handleMessage({ type: 'sessionsAll' });
+    const listed = host.view!.allSessions!;
+    // Only other folders' sessions: this project's own are in the history already.
+    expect(listed.find((s) => s.id === theirs.id)).toMatchObject({ engine: 'opencode', title: 'Check the docs build', directory: elsewhere });
+    for (const s of listed) expect(s.directory).not.toBe(project.dir);
+    for (const s of host.view!.sessions) expect(listed.map((x) => x.id)).not.toContain(s.id);
+
+    // Read it: the open session, its messages and the engine are as they were.
+    await controller.handleMessage({ type: 'peekSession', sessionId: theirs.id, engine: 'opencode' });
+    const peeked = host.view!;
+    expect(peeked.peek!.session).toMatchObject({ id: theirs.id, directory: elsewhere });
+    expect(texts(peeked.peek!.messages.find((m) => m.role === 'user')!.parts).join('')).toBe('is the docs build green');
+    expect(texts(peeked.peek!.messages.find((m) => m.role === 'assistant')!.parts).join('')).toContain('is the docs build green');
+    expect(peeked.sessionId).toBe(before.sessionId);
+    expect(peeked.messages).toEqual(before.messages);
+    expect(peeked.sessions.map((s) => s.id)).not.toContain(theirs.id);
+
+    // Use it as context in this chat.
+    await controller.handleMessage({ type: 'attachSession', sessionId: theirs.id, engine: 'opencode' });
+    expect(host.view!.attachments).toHaveLength(1);
+    expect(host.view!.attachments[0]).toMatchObject({ name: 'Session: Check the docs build', mime: 'text/markdown' });
+    expect(host.view!.attachments[0].text).toContain('is the docs build green');
+    await controller.handleMessage({ type: 'removeAttachment', id: host.view!.attachments[0].id });
+
+    // Open its folder: the window is asked for that folder, and for that session in it.
+    await controller.handleMessage({ type: 'openSessionFolder', sessionId: theirs.id, engine: 'opencode' });
+    expect(host.folders).toEqual([{ directory: elsewhere, then: { engine: 'opencode', sessionId: theirs.id } }]);
+    await controller.handleMessage({ type: 'peekClose' });
+    expect(host.view!.peek).toBeUndefined();
+    expect(host.view!.sessionId).toBe(before.sessionId);
+
+    // A session that is not in the list (any more) is refused, not guessed at.
+    await controller.handleMessage({ type: 'peekSession', sessionId: 'ses_unknown', engine: 'opencode' });
+    expect(host.view!.peek).toBeUndefined();
+    expect(host.view!.notice).toMatchObject({ level: 'warn', text: 'That session is no longer in the list.' });
+    await controller.handleMessage({ type: 'openSessionFolder', sessionId: 'ses_unknown', engine: 'opencode' });
+    expect(host.folders).toHaveLength(1);
+
+    // A window that was opened for a session opens it when the chat starts.
+    const mine = (await engines.get('opencode')!.listSessions())[1] ?? (await engines.get('opencode')!.listSessions())[0];
+    host.pendingSession = { engine: 'opencode', sessionId: mine.id };
+    await controller.activate();
+    await host.until((s) => !s.loading && s.sessionId === mine.id, 30_000, 'the session the folder was opened for');
+    expect(host.pendingSession).toBeUndefined();
   });
 
   it('/feedback opens the form with diagnostics, and sending it opens a pre-filled GitHub issue', async () => {

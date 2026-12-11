@@ -165,6 +165,20 @@ describe.each([
     const here = await engine.createSession('in this project');
     expect((await other.listSessions()).map((s) => s.id)).not.toContain(here.id);
     expect((await other.listSessions()).map((s) => s.id)).toContain(there.id);
+
+    // "All projects": every folder's sessions of this user's store, each with its folder; never another user's.
+    await ask(other, there.id, 'asked in the other project');
+    const all = await engine.listAllSessions();
+    expect(all.find((s) => s.id === there.id)).toMatchObject({ title: 'in the other project', directory: elsewhere });
+    expect(all.find((s) => s.id === here.id)?.directory).toBe(mine.dir);
+    for (const s of all) expect(s.directory).toBeTruthy();
+    const theirStore = (await others[0].engine.listAllSessions()).map((s) => s.id);
+    for (const s of all) expect(theirStore).not.toContain(s.id);
+    // Reading one changes nothing here: it is not in this project's history afterwards either.
+    const read = await engine.peekMessages(all.find((s) => s.id === there.id)!);
+    expect(said(read, 'user').map((t) => t.replace(/^"|"$/g, ''))).toEqual(['asked in the other project']);
+    expect(said(read, 'assistant').join('')).toContain('asked in the other project');
+    expect((await engine.listSessions()).map((s) => s.id)).not.toContain(there.id);
   });
 
   it.skipIf(!bin)('every session of the project is listed, not only the newest ones', async () => {
@@ -315,6 +329,24 @@ describe.skipIf(!claudeBin)('sessions: Claude Code keeps them, the extension sho
     expect(mine).not.toContain('asked somewhere else');
     const twinEngine = await engineFor(twin, env);
     expect(await titles(twinEngine)).toEqual(['asked in the twin project']);
+
+    // "All projects": the other folders' conversations, each with its folder, to read without taking them in.
+    const all = await engine.listAllSessions();
+    const farOne = all.find((s) => s.title === 'asked somewhere else')!;
+    expect(farOne.directory && realpathSync.native(farOne.directory)).toBe(realpathSync.native(far));
+    expect(all.find((s) => s.title === 'asked in the twin project')?.directory).toBeTruthy();
+    expect(all.filter((s) => s.title === 'started in the extension')).toHaveLength(1);
+    const read = await engine.peekMessages(farOne);
+    expect(said(read, 'user')).toEqual(['asked somewhere else']);
+    expect(said(read, 'assistant').join('')).toContain('asked somewhere else');
+    expect(await titles(engine)).toEqual(mine);
+    // A conversation kept in the extension's own storage for another folder is listed with that folder too.
+    const kept = await twinEngine.createSession();
+    await ask(twinEngine, kept.id, 'kept for the twin', { providerId: 'anthropic', modelId: 'default' });
+    const again = await engine.listAllSessions();
+    expect(again.filter((s) => s.title === 'kept for the twin')).toHaveLength(1);
+    expect(said(await engine.peekMessages(again.find((s) => s.title === 'kept for the twin')!), 'user')).toEqual(['kept for the twin']);
+    expect(await titles(engine)).toEqual(mine);
   });
 
   it('another user\'s conversations are never listed: a different home is a different store', async () => {
@@ -327,6 +359,9 @@ describe.skipIf(!claudeBin)('sessions: Claude Code keeps them, the extension sho
     expect(await titles(theirs)).toEqual(['their private question']);
     expect(await titles(engine)).not.toContain('their private question');
     for (const t of await titles(engine)) expect(await titles(theirs)).not.toContain(t);
+    // Not under "All projects" either.
+    expect((await engine.listAllSessions()).map((s) => s.title)).not.toContain('their private question');
+    expect((await theirs.listAllSessions()).map((s) => s.title)).toEqual(['their private question']);
     // Their store holds only their conversation; mine holds none of theirs.
     expect(transcripts(theirHome)).toHaveLength(1);
     for (const f of transcripts(theirHome)) expect(transcripts()).not.toContain(f);
@@ -448,6 +483,14 @@ describe.skipIf(!codexBin)('sessions: Codex keeps them, the extension shows the 
     await terminal(['asked somewhere else'], far);
     expect(await titles(engine)).not.toContain('asked somewhere else');
     expect(await titles(await engineFor(far, env))).toEqual(['asked somewhere else']);
+    // "All projects": listed with its folder, and readable without becoming part of this project.
+    const mineBefore = await titles(engine);
+    const all = await engine.listAllSessions();
+    const farOne = all.find((s) => s.title === 'asked somewhere else')!;
+    expect(farOne.directory && realpathSync.native(farOne.directory)).toBe(realpathSync.native(far));
+    expect(all.filter((s) => s.title === 'started in the extension')).toHaveLength(1);
+    expect(said(await engine.peekMessages(farOne), 'user')).toEqual(['asked somewhere else']);
+    expect(await titles(engine)).toEqual(mineBefore);
 
     const theirEnv = codexEnv('their-codex-home');
     await terminal(['their private question'], project, theirEnv);
@@ -455,5 +498,7 @@ describe.skipIf(!codexBin)('sessions: Codex keeps them, the extension shows the 
     expect(await titles(theirs)).toEqual(['their private question']);
     expect(await titles(engine)).not.toContain('their private question');
     for (const t of await titles(engine)) expect(await titles(theirs)).not.toContain(t);
+    expect((await engine.listAllSessions()).map((s) => s.title)).not.toContain('their private question');
+    expect((await theirs.listAllSessions()).map((s) => s.title)).toEqual(['their private question']);
   });
 });

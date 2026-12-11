@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.18.0
+
+### Added
+
+- **All projects in the session history.** The history still opens on the sessions of the open folder. A switch at the top, **This project / All projects**, lists every session in your store instead, grouped by folder with the open one first, and search then covers all of them. A line under the list says how many sessions your other projects hold.
+- **A session of another project opens to read.** The agent works on the files of the folder that is open, so such a session is not continued in place: **Open <folder>** switches VS Code to that folder and opens the session there, and **Use as context here** attaches a condensed copy to your next message. It cannot be renamed or deleted from another project.
+- Works for every engine: opencode 1 and 2, Claude Code and Codex (their own stores and conversations started in a terminal included), Copilot and Direct BYOK.
+
+### Changed
+
+- The engine filter of the history ("All engines" or the current engine) is now a small list in the search row instead of a second row of buttons.
+
 ## v0.17.0
 
 ### Added

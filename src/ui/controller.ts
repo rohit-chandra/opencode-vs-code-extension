@@ -56,6 +56,13 @@ export interface ControllerHost {
   pickFiles(): Promise<string[]>;
   findFiles(query: string, limit: number): Promise<{ path: string; relative: string }[]>;
   openFile(file: string): Promise<void>;
+  /**
+   * Open another project folder in this window. `then` is a session to open once the chat has
+   * started there; the host keeps it until `takePendingSession` is called in that folder.
+   */
+  openFolder(directory: string, then?: { engine: EngineId; sessionId: string }): Promise<void>;
+  /** The session `openFolder` asked for, if this folder was opened for one. Returned once. */
+  takePendingSession(): { engine: EngineId; sessionId: string } | undefined;
   openExternal(url: string): Promise<void>;
   copy(text: string): Promise<void>;
   insertIntoEditor(text: string): Promise<void>;
@@ -133,7 +140,10 @@ export class ChatController {
       engines: [...engines.values()].map((e) => e.status()),
       capabilities: engines.get(engine)?.capabilities ?? EMPTY_CAPS,
       sessions: [],
+      folder: host.cwd(),
       otherSessions: [],
+      allSessions: undefined,
+      peek: undefined,
       sessionId: undefined,
       bookmarks: [],
       messages: [],
@@ -238,6 +248,8 @@ export class ChatController {
     else this.set({ sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle' });
     this.set({ loading: false });
     this.pushUsage();
+    // This folder may have been opened from another project's history, for one of its sessions.
+    await this.openPendingSession();
     // Messages whose time came while the chat was not running.
     this.debounce('sendLater', 800, () => void this.deliverDue());
   }
@@ -574,6 +586,55 @@ export class ChatController {
     );
     if (active !== this.state.engine) return;
     this.set({ otherSessions: lists.flat().filter((s) => !s.parentId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 300) });
+  }
+
+  /* ---------------------------------------------- sessions of other projects */
+
+  /**
+   * Every engine's sessions of the user's other project folders, for the history's "All projects".
+   * Read from the same stores as the history itself: this computer, this user account.
+   */
+  async refreshAllSessions(): Promise<void> {
+    if (!this.host.workspaceTrusted()) return;
+    const here = this.host.cwd();
+    const lists = await Promise.all(
+      [...this.engines.values()]
+        .filter((e) => e.listAllSessions && (!e.capabilities.remoteSessions || e.status().state === 'ready'))
+        .map((e) => e.listAllSessions!().catch((err) => (this.host.log.warn(`[${e.id}] sessions of other projects: ${errorMessage(err)}`), [] as SessionInfo[]))),
+    );
+    const others = lists
+      .flat()
+      .filter((s) => !s.parentId && s.directory && !(here && sameFolder(s.directory, here)))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 2000);
+    this.set({ allSessions: others });
+  }
+
+  private otherProjectSession(engineId: EngineId, sessionId: string): SessionInfo | undefined {
+    return this.state.allSessions?.find((x) => x.id === sessionId && x.engine === engineId);
+  }
+
+  /** Show a session of another project, to read. The open session is left as it is. */
+  async peekSession(engineId: EngineId, sessionId: string): Promise<void> {
+    const engine = this.engines.get(engineId);
+    const session = this.otherProjectSession(engineId, sessionId);
+    if (!engine?.peekMessages || !session) return this.notify('warn', 'That session is no longer in the list.');
+    const messages = await this.guard('Could not read that session', () => engine.peekMessages!(session));
+    if (messages) this.set({ peek: { session, messages } });
+  }
+
+  /** Open the folder a session belongs to, and the session in it once the chat has started there. */
+  async openSessionFolder(engineId: EngineId, sessionId: string): Promise<void> {
+    const session = this.otherProjectSession(engineId, sessionId);
+    if (!session?.directory) return this.notify('warn', 'That session is no longer in the list.');
+    await this.guard(`Could not open ${session.directory}`, () => this.host.openFolder(session.directory!, { engine: engineId, sessionId }));
+  }
+
+  /** In a folder that was opened for a session: open it. */
+  private async openPendingSession(): Promise<void> {
+    const pending = this.host.takePendingSession();
+    if (!pending || !this.engines.has(pending.engine)) return;
+    await this.openAnySession(pending.sessionId, pending.engine).catch((err) => this.notify('warn', `Could not open the session this folder was opened for: ${errorMessage(err)}`));
   }
 
   /** Open a session of any engine: switch to its engine first when needed. */
@@ -1002,8 +1063,10 @@ export class ChatController {
     const engine = this.engines.get(engineId);
     if (!engine) return;
     if (engineId === this.state.engine && sessionId === this.state.sessionId) return this.notify('info', 'That is the session you are in: the model already has it.');
-    const info = [...this.state.sessions, ...this.state.otherSessions].find((x) => x.id === sessionId && x.engine === engineId);
-    const messages = await this.guard('Could not read that session', () => engine.getMessages(sessionId));
+    // A session of another project is read where it is; it is not opened in this one.
+    const elsewhere = this.otherProjectSession(engineId, sessionId);
+    const info = elsewhere ?? [...this.state.sessions, ...this.state.otherSessions].find((x) => x.id === sessionId && x.engine === engineId);
+    const messages = await this.guard('Could not read that session', () => (elsewhere && engine.peekMessages ? engine.peekMessages(elsewhere) : engine.getMessages(sessionId)));
     if (!messages) return;
     const title = info?.title ?? 'Earlier session';
     const digest = sessionDigest(title, ENGINE_LABELS[engineId], messages);
@@ -2142,6 +2205,14 @@ export class ChatController {
         return this.deleteSession(msg.sessionId);
       case 'sessionsRefresh':
         return this.refreshOtherSessions();
+      case 'sessionsAll':
+        return this.refreshAllSessions();
+      case 'peekSession':
+        return this.peekSession(msg.engine, msg.sessionId);
+      case 'peekClose':
+        return this.set({ peek: undefined });
+      case 'openSessionFolder':
+        return this.openSessionFolder(msg.engine, msg.sessionId);
       case 'renameSession':
         await this.guard('Could not rename', () => this.engine.renameSession(msg.sessionId, msg.title));
         return this.refreshSessions();
@@ -2344,4 +2415,13 @@ export function clipTranscript(messages: ChatMessage[]): ChatMessage[] {
     ...m,
     parts: m.parts.map((p) => (p.type === 'tool' && p.output ? { ...p, output: clipOutput(p.output, MAX_TRANSCRIPT_OUTPUT) } : p)),
   }));
+}
+
+/** Two spellings of one folder (Windows ignores case and takes either slash). */
+function sameFolder(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    const s = p.replace(/[\\/]+$/, '');
+    return /^[A-Za-z]:[\\/]|^\\\\/.test(s) ? s.replace(/\\/g, '/').toLowerCase() : s;
+  };
+  return norm(a) === norm(b);
 }

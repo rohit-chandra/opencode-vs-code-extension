@@ -5,6 +5,7 @@ import { AgentMapPanel } from './components/AgentMap';
 import { Avatar } from './components/Avatar';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
+import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelsPanel, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
@@ -155,6 +156,9 @@ export function App() {
       else reader.readAsText(file);
     }
   };
+
+  // A session of another project is open to read: it takes the whole view, and the chat is untouched underneath.
+  if (s.peek) return <PeekView s={s} brand={brand?.id} />;
 
   return (
     <div

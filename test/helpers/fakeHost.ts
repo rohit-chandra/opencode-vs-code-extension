@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import type { Attachment } from '../../src/shared/types';
+import type { Attachment, EngineId } from '../../src/shared/types';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
 import { applyMessageEvent } from '../../src/shared/reducer';
@@ -83,6 +83,18 @@ export class FakeHost implements ControllerHost {
   }
   async openFile(file: string): Promise<void> {
     this.opened.push(file);
+  }
+  /** Folders the controller asked to open, with the session each was opened for. */
+  folders: { directory: string; then?: { engine: EngineId; sessionId: string } }[] = [];
+  /** What a window opened for a session hands to its controller at start-up. */
+  pendingSession: { engine: EngineId; sessionId: string } | undefined;
+  async openFolder(directory: string, then?: { engine: EngineId; sessionId: string }): Promise<void> {
+    this.folders.push({ directory, then });
+  }
+  takePendingSession(): { engine: EngineId; sessionId: string } | undefined {
+    const p = this.pendingSession;
+    this.pendingSession = undefined;
+    return p;
   }
   async openExternal(url: string): Promise<void> {
     this.opened.push(url);

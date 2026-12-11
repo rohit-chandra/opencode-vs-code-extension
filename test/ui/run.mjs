@@ -833,11 +833,129 @@ await test('sessions panel: every engine\'s saved sessions in one list', async (
   await t.page.click('.row.session:nth-child(4) button[title="Delete"]');
   assert.deepEqual(await t.posted('deleteSession'), [{ type: 'deleteSession', sessionId: 'cx_1', engine: 'codex' }]);
   // Only this engine's sessions.
-  await t.page.$$eval('.segmented button', (els) => els[1].click());
+  await t.page.select('.engine-filter', 'engine');
   await t.page.waitForFunction(() => document.querySelectorAll('.row.session').length === 3);
   assert.equal(await t.page.$('.row.session .engine-tag'), null);
   await t.page.type('.sheet .search input', 'login');
   await t.page.waitForFunction(() => document.querySelector('.empty-note')?.textContent === 'No session matches.');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('sessions panel: all projects, a session of another project to read, and its folder to open', async () => {
+  const t = await open();
+  const now = Date.now();
+  const day = 86400_000;
+  const elsewhere = [
+    { id: 'ses_docs1', engine: 'opencode', title: 'Quick check-in on the build', createdAt: now - 5 * day, updatedAt: now - 5 * day, directory: '/work/docs-site' },
+    { id: 'cli_doc2', engine: 'claude-code', title: 'Rewrite the install guide', createdAt: now - 21 * day, updatedAt: now - 21 * day, directory: '/work/docs-site' },
+    { id: 'cx_m1', engine: 'codex', title: 'Crash on cold start', createdAt: now - 6 * day, updatedAt: now - 6 * day, directory: 'C:\\Users\\me\\Projects\\mobile-app' },
+    { id: 'ses_m2', engine: 'opencode', title: 'Plan the offline mode', createdAt: now - 9 * day, updatedAt: now - 9 * day, directory: 'c:/users/me/projects/mobile-app/' },
+  ];
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `ses_h${i}`, engine: 'opencode', title: `Here ${i + 1}`, createdAt: now - i * 3600_000, updatedAt: now - i * 3600_000 }));
+  await t.host({ type: 'state', state: { ...conversation, sessions: many, sessionId: 'ses_h0' } });
+  await t.page.click('.session-btn');
+  await t.page.waitForSelector('.sheet .row.session');
+  // Opening the history asks for the other projects' sessions too; until they arrive nothing about them is shown.
+  assert.deepEqual(await t.posted('sessionsAll'), [{ type: 'sessionsAll' }]);
+  assert.deepEqual(await t.page.$$eval('.segmented button', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-selected')])), [['This project', 'true'], ['All projects', 'false']]);
+  assert.equal(await t.page.$('.elsewhere-hint'), null);
+  assert.equal((await t.page.$$('.row.session')).length, 8);
+  assert.equal(await t.page.$('.project-head'), null);
+
+  // This project is the default; a line says what the other projects hold.
+  await t.host({ type: 'patch', patch: { allSessions: elsewhere } });
+  await t.page.waitForSelector('.elsewhere-hint');
+  assert.equal(await t.text('.elsewhere-hint'), '4 more sessions in 2 other projectsShow all projects');
+  assert.equal((await t.page.$$('.row.session')).length, 8);
+  assert.equal(await t.page.$('.row.session.elsewhere'), null);
+  await sleep(300);
+  await t.shot('48-history-this-project');
+
+  // All projects: this folder first (its newest few), then each other folder, most recently used first.
+  await t.page.click('.elsewhere-hint');
+  await t.page.waitForSelector('.project-group');
+  assert.equal(await t.page.$eval('.segmented button.on', (el) => el.textContent), 'All projects');
+  assert.deepEqual(await t.page.$$eval('.project-head', (els) => els.map((e) => [e.querySelector('.project-name').textContent, e.querySelector('.project-now')?.textContent ?? '', e.querySelector('.project-path').textContent])), [
+    ['app', 'open now', '8 sessions'],
+    ['docs-site', '', '/work/docs-site'],
+    // Two spellings of one Windows folder are one project.
+    ['mobile-app', '', 'C:\\Users\\me\\Projects\\mobile-app'],
+  ]);
+  assert.equal((await t.page.$$('.row.session:not(.elsewhere)')).length, 5);
+  assert.equal(await t.text('.more-here'), '3 more in this project');
+  assert.deepEqual(await t.page.$$eval('.row.session.elsewhere', (els) => els.map((e) => `${e.querySelector('.engine-tag').textContent}|${e.querySelector('.row-title').textContent}`)), ['opencode|Quick check-in on the build', 'Claude Code|Rewrite the install guide', 'Codex (ChatGPT)|Crash on cold start', 'opencode|Plan the offline mode']);
+  // A session of another project is read, used as context or opened in its folder: not renamed or deleted from here.
+  assert.equal(await t.page.$('.row.session.elsewhere button[title="Rename"]'), null);
+  assert.equal(await t.page.$('.row.session.elsewhere button[title="Delete"]'), null);
+  const inside = await t.page.evaluate(() => [...document.querySelectorAll('.project-head, .row.session')].every((el) => el.getBoundingClientRect().right <= document.documentElement.clientWidth));
+  assert.ok(inside, 'nothing runs out of the side bar');
+  await sleep(300);
+  await t.shot('49-history-all-projects');
+  await t.page.click('.more-here');
+  assert.equal((await t.page.$$('.row.session:not(.elsewhere)')).length, 8);
+
+  // Search covers every project, by title and by folder; the engine filter applies to all of it.
+  await t.page.type('.sheet .search input', 'mobile');
+  await t.page.waitForFunction(() => document.querySelectorAll('.row.session.elsewhere').length === 2 && document.querySelectorAll('.row.session:not(.elsewhere)').length === 0);
+  await t.page.$eval('.sheet .search input', (el) => ((el.value = ''), el.dispatchEvent(new Event('input', { bubbles: true }))));
+  await t.page.select('.engine-filter', 'engine');
+  await t.page.waitForFunction(() => document.querySelectorAll('.row.session.elsewhere').length === 2);
+  assert.deepEqual(await t.page.$$eval('.row.session.elsewhere .row-title', (els) => els.map((e) => e.textContent)), ['Quick check-in on the build', 'Plan the offline mode']);
+  await t.page.select('.engine-filter', 'all');
+
+  // The row's buttons.
+  await t.clearPosted();
+  await t.page.hover('.row.session.elsewhere');
+  await t.page.click('.row.session.elsewhere button[aria-label="Open docs-site for Quick check-in on the build"]');
+  assert.deepEqual(await t.posted('openSessionFolder'), [{ type: 'openSessionFolder', sessionId: 'ses_docs1', engine: 'opencode' }]);
+  await t.page.click('.row.session.elsewhere button[aria-label="Use Quick check-in on the build as context"]');
+  assert.deepEqual(await t.posted('attachSession'), [{ type: 'attachSession', sessionId: 'ses_docs1', engine: 'opencode' }]);
+
+  // Clicking the session opens it to read; the chat underneath is untouched.
+  await t.page.click('.session-btn');
+  await t.page.waitForSelector('.segmented');
+  await t.page.$$eval('.segmented button', (els) => els[1].click());
+  await t.page.waitForSelector('.row.session.elsewhere');
+  await t.clearPosted();
+  await t.page.click('.row.session.elsewhere .row-main');
+  assert.deepEqual(await t.posted('peekSession'), [{ type: 'peekSession', sessionId: 'ses_docs1', engine: 'opencode' }]);
+  assert.deepEqual(await t.posted('switchSession'), []);
+  const peeked = [
+    { id: 'pm1', sessionId: 'ses_docs1', role: 'user', createdAt: now - 5 * day, completedAt: now - 5 * day, parts: [{ id: 'pp1', type: 'text', text: 'Is the docs build green after the theme update?' }] },
+    { id: 'pm2', sessionId: 'ses_docs1', role: 'assistant', createdAt: now - 5 * day + 1, completedAt: now - 5 * day + 9000, parts: [{ id: 'pp2', type: 'text', text: 'Yes. The last build passed in 2 min 10 s.' }] },
+  ];
+  await t.host({ type: 'patch', patch: { peek: { session: elsewhere[0], messages: peeked } } });
+  await t.page.waitForSelector('.app.peek .peek-banner');
+  assert.equal(await t.text('.peek-title'), 'From another project: docs-site');
+  assert.match(await t.text('.peek-path'), /^\/work\/docs-site · opencode, /);
+  assert.equal(await t.text('.peek-session'), 'Quick check-in on the build');
+  assert.deepEqual(await t.page.$$eval('.app.peek .msg', (els) => els.map((e) => e.classList.contains('user') ? 'user' : 'assistant')), ['user', 'assistant']);
+  assert.match(await t.text('.app.peek .msg.user .bubble'), /docs build green/);
+  // Read-only: no message box, no fork or rewind, no bookmark.
+  assert.equal(await t.page.$('.app.peek textarea'), null);
+  assert.equal(await t.text('.peek-composer'), 'Open docs-site to continue this session');
+  assert.equal(await t.page.$eval('.app.peek .rewind-anchor', (el) => getComputedStyle(el).display), 'none');
+  const bookmark = await t.page.$('.app.peek .msg-action.bookmark');
+  if (bookmark) assert.equal(await t.page.$eval('.app.peek .msg-action.bookmark', (el) => getComputedStyle(el).display), 'none');
+  await sleep(300);
+  await t.shot('50-session-of-another-project');
+  await t.clearPosted();
+  await t.page.click('.peek-banner .btn.primary');
+  assert.deepEqual(await t.posted('openSessionFolder'), [{ type: 'openSessionFolder', sessionId: 'ses_docs1', engine: 'opencode' }]);
+  await t.page.click('.peek-banner .btn:not(.primary)');
+  assert.deepEqual(await t.posted('attachSession'), [{ type: 'attachSession', sessionId: 'ses_docs1', engine: 'opencode' }]);
+  assert.deepEqual(await t.posted('peekClose'), [{ type: 'peekClose' }]);
+  // Escape and Back close it too; closing brings the chat back as it was.
+  await t.clearPosted();
+  await t.page.keyboard.press('Escape');
+  await t.page.click('.peek-back');
+  assert.equal((await t.posted('peekClose')).length, 2);
+  await t.host({ type: 'patch', patch: { peek: null } });
+  await t.page.waitForSelector('textarea');
+  assert.equal(await t.page.$('.app.peek'), null);
+  assert.ok((await t.page.$$('.msg')).length >= 2, 'the conversation that was open is shown again');
+  assert.equal(await t.page.$('.peek-banner'), null);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

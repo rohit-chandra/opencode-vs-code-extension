@@ -33,7 +33,16 @@ export interface ViewState {
   capabilities: EngineCapabilities;
   sessions: SessionInfo[];
   /** Saved sessions of the other engines in this workspace, so the history shows everything. */
+  /** The project folder that is open (the first workspace folder), when there is one. */
+  folder: string | undefined;
   otherSessions: SessionInfo[];
+  /**
+   * Sessions of the user's other projects, from every engine's store, each with its `directory`.
+   * `undefined` until the history asks for them (`sessionsAll`): it is only needed for "All projects".
+   */
+  allSessions: SessionInfo[] | undefined;
+  /** A session of another project that is open to read. Continuing it happens in its own folder. */
+  peek: { session: SessionInfo; messages: ChatMessage[] } | undefined;
   sessionId: string | undefined;
   messages: ChatMessage[];
   activity: SessionActivity;
@@ -125,6 +134,13 @@ export type WebviewToHost =
   | { type: 'deleteSession'; sessionId: string; engine?: EngineId }
   /** The history panel opened: reload the other engines' sessions. */
   | { type: 'sessionsRefresh' }
+  /** List the sessions of the other projects too. */
+  | { type: 'sessionsAll' }
+  /** Read a session of another project (one of `allSessions`). */
+  | { type: 'peekSession'; sessionId: string; engine: EngineId }
+  | { type: 'peekClose' }
+  /** Open the folder of a session of another project, and that session in it. */
+  | { type: 'openSessionFolder'; sessionId: string; engine: EngineId }
   | { type: 'renameSession'; sessionId: string; title: string }
   | { type: 'setEngine'; engine: EngineId }
   | { type: 'setModel'; model: ModelRef }

@@ -15,8 +15,9 @@ export class OpencodeClient {
 
   url(pathname: string, query: Record<string, string | number | boolean | undefined> = {}): string {
     const u = new URL(pathname.replace(/^\//, ''), this.conn.baseUrl.endsWith('/') ? this.conn.baseUrl : this.conn.baseUrl + '/');
-    if (this.conn.directory) u.searchParams.set('directory', this.conn.directory);
-    for (const [k, v] of Object.entries(query)) if (v !== undefined) u.searchParams.set(k, String(v));
+    // `directory` in the query replaces the project's; `false` leaves it out (a question about every project).
+    if (this.conn.directory && query.directory === undefined) u.searchParams.set('directory', this.conn.directory);
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && !(k === 'directory' && v === false)) u.searchParams.set(k, String(v));
     return u.toString();
   }
 

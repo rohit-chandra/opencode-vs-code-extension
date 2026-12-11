@@ -19,6 +19,8 @@ import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
 
 const SECTION = 'opencodeHub';
+/** Global state: the session a folder is being opened for (see `ControllerHost.openFolder`). */
+const PENDING_SESSION = 'pendingSession';
 const CONTAINER_LEFT = 'workbench.view.extension.opencodeHub';
 const CONTAINER_RIGHT = 'workbench.view.extension.opencodeHubSecondary';
 
@@ -126,6 +128,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Openco
         .map((u) => ({ path: u.fsPath, relative: vscode.workspace.asRelativePath(u, false) }))
         .sort((a, b) => score(a.relative, q) - score(b.relative, q) || a.relative.length - b.relative.length)
         .slice(0, limit);
+    },
+    openFolder: async (directory, then) => {
+      // Kept for the window that opens next: the extension starts again there and asks for it.
+      await context.globalState.update(PENDING_SESSION, then ? { ...then, directory, at: Date.now() } : undefined);
+      // In a remote window (WSL, SSH, a container) the folder is on that machine, not on this one.
+      const here = vscode.workspace.workspaceFolders?.[0]?.uri;
+      const uri = here && here.scheme !== 'file' ? here.with({ path: directory.replace(/\\/g, '/') }) : vscode.Uri.file(directory);
+      await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: false });
+    },
+    takePendingSession: () => {
+      const pending = context.globalState.get<{ engine: EngineId; sessionId: string; directory: string; at: number }>(PENDING_SESSION);
+      const folder = cwd();
+      if (!pending || !folder) return undefined;
+      const same = (a: string, b: string) => a.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+      // Only in the folder it was meant for, and only right after it was asked for.
+      if (!same(pending.directory, folder) || Date.now() - pending.at > 10 * 60_000) return undefined;
+      void context.globalState.update(PENDING_SESSION, undefined);
+      return { engine: pending.engine, sessionId: pending.sessionId };
     },
     openFile: async (file) => {
       const target = path.isAbsolute(file) ? file : path.join(cwd() ?? '', file);

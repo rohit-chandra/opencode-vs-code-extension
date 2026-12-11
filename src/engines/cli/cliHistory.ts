@@ -149,12 +149,22 @@ async function claudeHead(file: string, stat: { mtimeMs: number; size: number })
 /** Conversations Claude Code has saved for this project, newest first. */
 export async function claudeSessions(env: NodeJS.ProcessEnv, cwd: string | undefined, platform: NodeJS.Platform = process.platform): Promise<CliSession[]> {
   if (!cwd) return [];
-  const projects = path.join(claudeHome(env), 'projects');
   const folders = await spellings(cwd);
   const wanted = folders.map(claudeProjectDir);
+  // The folder name is lossy ("my project" and "my-project" share one): the transcript says which project it is.
+  return claudeScan(env, (d) => wanted.some((w) => (platform === 'win32' ? d.toLowerCase() === w.toLowerCase() : d === w)), (head) => !head.cwd || folders.some((f) => samePath(head.cwd!, f, platform)));
+}
+
+/** Conversations Claude Code has saved for every project, each with its folder. */
+export function claudeAllSessions(env: NodeJS.ProcessEnv): Promise<CliSession[]> {
+  return claudeScan(env, () => true, (head) => !!head.cwd);
+}
+
+async function claudeScan(env: NodeJS.ProcessEnv, wantDir: (name: string) => boolean, wantHead: (head: Head) => boolean): Promise<CliSession[]> {
+  const projects = path.join(claudeHome(env), 'projects');
   let dirs: string[];
   try {
-    dirs = (await fs.readdir(projects)).filter((d) => wanted.some((w) => (platform === 'win32' ? d.toLowerCase() === w.toLowerCase() : d === w)));
+    dirs = (await fs.readdir(projects)).filter(wantDir);
   } catch {
     return [];
   }
@@ -173,10 +183,8 @@ export async function claudeSessions(env: NodeJS.ProcessEnv, cwd: string | undef
         const stat = await fs.stat(file);
         if (!stat.isFile() || stat.size === 0) continue;
         const head = await claudeHead(file, stat);
-        if (!head.usable) continue;
-        // The folder name is lossy ("my project" and "my-project" share one): the transcript says which project it is.
-        if (head.cwd && !folders.some((f) => samePath(head.cwd!, f, platform))) continue;
-        out.push({ cliId: name.slice(0, -'.jsonl'.length), file, title: head.title ?? 'Claude Code session', createdAt: head.createdAt ?? stat.birthtimeMs ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size });
+        if (!head.usable || !wantHead(head)) continue;
+        out.push({ cliId: name.slice(0, -'.jsonl'.length), file, title: head.title ?? 'Claude Code session', createdAt: head.createdAt ?? stat.birthtimeMs ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd });
       } catch {
         /* a file that went away or cannot be read is not listed */
       }
@@ -357,8 +365,17 @@ async function codexHead(file: string, stat: { mtimeMs: number; size: number }):
 /** Conversations Codex has saved for this project, newest first. */
 export async function codexSessions(env: NodeJS.ProcessEnv, cwd: string | undefined, platform: NodeJS.Platform = process.platform): Promise<CliSession[]> {
   if (!cwd) return [];
-  // File names start with the date and time, so sorting them is sorting by age.
   const folders = await spellings(cwd);
+  return codexScan(env, (dir) => folders.some((f) => samePath(dir, f, platform)));
+}
+
+/** Conversations Codex has saved for every project, each with its folder. */
+export function codexAllSessions(env: NodeJS.ProcessEnv): Promise<CliSession[]> {
+  return codexScan(env, () => true);
+}
+
+async function codexScan(env: NodeJS.ProcessEnv, want: (cwd: string) => boolean): Promise<CliSession[]> {
+  // File names start with the date and time, so sorting them is sorting by age.
   const files = (await rollouts(path.join(codexHome(env), 'sessions'))).sort((a, b) => path.basename(b).localeCompare(path.basename(a))).slice(0, MAX_CODEX_FILES);
   const out: CliSession[] = [];
   for (const file of files) {
@@ -366,8 +383,8 @@ export async function codexSessions(env: NodeJS.ProcessEnv, cwd: string | undefi
       const stat = await fs.stat(file);
       if (stat.size === 0) continue;
       const head = await codexHead(file, stat);
-      if (!head.usable || !head.id || !head.cwd || !folders.some((f) => samePath(head.cwd!, f, platform))) continue;
-      out.push({ cliId: head.id, file, title: head.title ?? 'Codex session', createdAt: head.createdAt ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size });
+      if (!head.usable || !head.id || !head.cwd || !want(head.cwd)) continue;
+      out.push({ cliId: head.id, file, title: head.title ?? 'Codex session', createdAt: head.createdAt ?? stat.mtimeMs, updatedAt: stat.mtimeMs, size: stat.size, directory: head.cwd });
     } catch {
       /* not listed */
     }

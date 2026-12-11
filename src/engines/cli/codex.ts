@@ -1,4 +1,4 @@
-import { codexSessions, readCodexSession } from './cliHistory';
+import { codexAllSessions, codexSessions, readCodexSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
@@ -35,6 +35,10 @@ export class CodexEngine extends LocalEngine {
 
   protected override cliSessions(): Promise<CliSession[]> {
     return codexSessions(this.ctx.env ?? process.env, this.ctx.cwd());
+  }
+
+  protected override cliAllSessions(): Promise<CliSession[]> {
+    return codexAllSessions(this.ctx.env ?? process.env);
   }
 
   protected override readCliSession(session: CliSession, sessionId: string, from: number): Promise<CliTranscript> {

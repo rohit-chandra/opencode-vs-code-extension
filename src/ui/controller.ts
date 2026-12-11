@@ -602,9 +602,12 @@ export class ChatController {
         .filter((e) => e.listAllSessions && (!e.capabilities.remoteSessions || e.status().state === 'ready'))
         .map((e) => e.listAllSessions!().catch((err) => (this.host.log.warn(`[${e.id}] sessions of other projects: ${errorMessage(err)}`), [] as SessionInfo[]))),
     );
+    // This project's sessions are in the history already. They are told by their ids as well as by the
+    // folder: an engine may spell the open folder differently (a link resolved, a Windows short name).
+    const mine = new Set([...this.state.sessions, ...this.state.otherSessions].map((s) => `${s.engine}|${s.id}`));
     const others = lists
       .flat()
-      .filter((s) => !s.parentId && s.directory && !(here && sameFolder(s.directory, here)))
+      .filter((s) => !s.parentId && s.directory && !mine.has(`${s.engine}|${s.id}`) && !(here && sameFolder(s.directory, here)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 2000);
     this.set({ allSessions: others });

@@ -50,6 +50,20 @@ function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, ...extra };
 }
 
+/** One folder, however it is spelled (links, Windows short names, slashes, letter case). */
+const sameDir = (a: string | undefined, b: string): boolean => {
+  const norm = (p: string) => {
+    let real = p;
+    try {
+      real = realpathSync.native(p);
+    } catch {
+      /* compare as written */
+    }
+    return process.platform === 'win32' ? real.replace(/\\/g, '/').toLowerCase() : real;
+  };
+  return !!a && norm(a) === norm(b);
+};
+
 /** What a terminal opened in `cwd` has in its environment (opencode goes by PWD, not only by the process's folder). */
 const shell = (cwd: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, PWD: cwd });
 
@@ -169,8 +183,9 @@ describe.each([
     // "All projects": every folder's sessions of this user's store, each with its folder; never another user's.
     await ask(other, there.id, 'asked in the other project');
     const all = await engine.listAllSessions();
-    expect(all.find((s) => s.id === there.id)).toMatchObject({ title: 'in the other project', directory: elsewhere });
-    expect(all.find((s) => s.id === here.id)?.directory).toBe(mine.dir);
+    expect(all.find((s) => s.id === there.id)).toMatchObject({ title: 'in the other project' });
+    expect(sameDir(all.find((s) => s.id === there.id)!.directory, elsewhere)).toBe(true);
+    expect(sameDir(all.find((s) => s.id === here.id)?.directory, mine.dir)).toBe(true);
     for (const s of all) expect(s.directory).toBeTruthy();
     const theirStore = (await others[0].engine.listAllSessions()).map((s) => s.id);
     for (const s of all) expect(theirStore).not.toContain(s.id);

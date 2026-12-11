@@ -26,6 +26,20 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
 const bin = await findBin('opencode', 'OPENCODE_BIN');
 const texts = (parts: Part[]) => parts.filter((p): p is Extract<Part, { type: 'text' }> => p.type === 'text').map((p) => p.text);
 
+/** One folder, however it is spelled (links, Windows short names, slashes, letter case). */
+const sameDir = (a: string | undefined, b: string): boolean => {
+  const norm = (p: string) => {
+    let real = p;
+    try {
+      real = realpathSync.native(p);
+    } catch {
+      /* compare as written */
+    }
+    return process.platform === 'win32' ? real.replace(/\\/g, '/').toLowerCase() : real;
+  };
+  return !!a && norm(a) === norm(b);
+};
+
 /**
  * The full chat flow as the webview drives it: every user action goes through
  * `controller.handleMessage`, and assertions are made on the view state the webview receives.
@@ -1042,14 +1056,16 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'sessionsAll' });
     const listed = host.view!.allSessions!;
     // Only other folders' sessions: this project's own are in the history already.
-    expect(listed.find((s) => s.id === theirs.id)).toMatchObject({ engine: 'opencode', title: 'Check the docs build', directory: elsewhere });
-    for (const s of listed) expect(s.directory).not.toBe(project.dir);
+    const found = listed.find((s) => s.id === theirs.id)!;
+    expect(found).toMatchObject({ engine: 'opencode', title: 'Check the docs build' });
+    expect(sameDir(found.directory, elsewhere), `${found.directory} is ${elsewhere}`).toBe(true);
+    for (const s of listed) expect(sameDir(s.directory, project.dir), `${s.title} is of another folder`).toBe(false);
     for (const s of host.view!.sessions) expect(listed.map((x) => x.id)).not.toContain(s.id);
 
     // Read it: the open session, its messages and the engine are as they were.
     await controller.handleMessage({ type: 'peekSession', sessionId: theirs.id, engine: 'opencode' });
     const peeked = host.view!;
-    expect(peeked.peek!.session).toMatchObject({ id: theirs.id, directory: elsewhere });
+    expect(peeked.peek!.session).toMatchObject({ id: theirs.id, directory: found.directory });
     expect(texts(peeked.peek!.messages.find((m) => m.role === 'user')!.parts).join('')).toBe('is the docs build green');
     expect(texts(peeked.peek!.messages.find((m) => m.role === 'assistant')!.parts).join('')).toContain('is the docs build green');
     expect(peeked.sessionId).toBe(before.sessionId);
@@ -1065,7 +1081,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
 
     // Open its folder: the window is asked for that folder, and for that session in it.
     await controller.handleMessage({ type: 'openSessionFolder', sessionId: theirs.id, engine: 'opencode' });
-    expect(host.folders).toEqual([{ directory: elsewhere, then: { engine: 'opencode', sessionId: theirs.id } }]);
+    expect(host.folders).toEqual([{ directory: found.directory, then: { engine: 'opencode', sessionId: theirs.id } }]);
     await controller.handleMessage({ type: 'peekClose' });
     expect(host.view!.peek).toBeUndefined();
     expect(host.view!.sessionId).toBe(before.sessionId);

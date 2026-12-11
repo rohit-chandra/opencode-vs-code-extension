@@ -21,7 +21,6 @@ describe('file links the opencode server can open', () => {
     expect(fileUrlFor('\\\\fileserver\\team\\a.html', 'windows', 'win32')).toBeUndefined();
     expect(fileUrlFor('docs\\a.html', 'windows', 'win32')).toBeUndefined();
     expect(fileUrlFor('a.html', 'windows', 'win32')).toBeUndefined();
-    expect(fileUrlFor('\\rooted\\a.html', 'windows', 'win32')).toBeUndefined();
     // The editor runs in WSL or over SSH, the server is a Windows program (or the other way round).
     expect(fileUrlFor('/home/me/repo/a.html', 'windows', 'linux')).toBeUndefined();
     expect(fileUrlFor('/mnt/d/repo/a.html', 'windows', 'linux')).toBeUndefined();

@@ -209,10 +209,11 @@ describe.skipIf(!claudeBin)('sessions: Claude Code keeps them, the extension sho
     made.push({ engine: eng, ctx: c });
     return eng;
   };
-  const transcripts = (h = home, cwd = project) => {
+  /** Every conversation file in a user's Claude Code store (the folder names are Claude Code's own spelling of each project). */
+  const transcripts = (h = home) => {
+    const projects = path.join(claudeHome({ HOME: h }), 'projects');
     try {
-      // Claude Code names the folder after the project's real path (no links, no short names).
-      return readdirSync(path.join(claudeHome({ HOME: h }), 'projects', claudeProjectDir(realpathSync.native(cwd)))).filter((f) => f.endsWith('.jsonl'));
+      return readdirSync(projects).flatMap((d) => readdirSync(path.join(projects, d)).filter((f) => f.endsWith('.jsonl')));
     } catch {
       return [];
     }

@@ -2655,8 +2655,8 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   assert.equal(await t.page.$$eval('.msg.assistant .rewind-btn', (els) => els.length), 0);
   assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el).opacity), '0');
   await t.page.hover('.msg.user .bubble');
-  await sleep(200);
-  assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el).opacity), '1');
+  // It fades in: wait for the end of the fade instead of for a fixed time.
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.msg.user .rewind-btn')).opacity === '1', { timeout: 5000 });
   // It sits on the right of the message, on its top right corner, and the message keeps its place at the right edge.
   const place = await t.page.evaluate(() => {
     const b = document.querySelector('.msg.user .bubble').getBoundingClientRect();

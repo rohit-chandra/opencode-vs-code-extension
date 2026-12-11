@@ -9,7 +9,7 @@ import { LocalSessionStore } from '../../src/core/localSessions';
 import { sessionDigest } from '../../src/core/sessionDigest';
 import { estimateCost } from '../../src/core/usageLedger';
 import type { ChatMessage } from '../../src/shared/types';
-import { envWithExeDir, findExecutable, quoteWindowsArg, runCapture, terminalCommand, wellKnownDirs } from '../../src/core/process';
+import { envWithExeDir, findExecutable, quoteWindowsArg, runCapture, searchOrder, terminalCommand, wellKnownDirs } from '../../src/core/process';
 
 describe('attachments', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-att-'));
@@ -106,6 +106,15 @@ describe('process helpers', () => {
     expect(await findExecutable('node', '/definitely/not/here')).toBeUndefined();
     expect(await findExecutable('node', '', { PATH: path.dirname(process.execPath), PATHEXT: '.EXE;.CMD' })).toBeTruthy();
     expect(await findExecutable('surely-not-a-real-binary-name', '', { PATH: path.dirname(process.execPath) })).toBeUndefined();
+  });
+
+  it('in WSL, a CLI installed in Linux is preferred to the Windows one that is also on PATH', () => {
+    const onPath = ['/usr/local/bin', '/mnt/c/Users/me/AppData/Roaming/npm', '/usr/bin', '/mnt/c/Program Files/nodejs', '/mnt/wsl/tools'];
+    const wellKnown = ['/home/me/.opencode/bin', '/home/me/.npm-global/bin'];
+    expect(searchOrder(onPath, wellKnown, 'linux')).toEqual(['/usr/local/bin', '/usr/bin', '/mnt/wsl/tools', '/home/me/.opencode/bin', '/home/me/.npm-global/bin', '/mnt/c/Users/me/AppData/Roaming/npm', '/mnt/c/Program Files/nodejs']);
+    // Elsewhere the order is PATH, then the usual folders.
+    expect(searchOrder(['C:\\tools', 'D:\\bin'], ['C:\\Users\\me\\.bun\\bin'], 'win32')).toEqual(['C:\\tools', 'D:\\bin', 'C:\\Users\\me\\.bun\\bin']);
+    expect(searchOrder(['/opt/homebrew/bin'], ['/Users/me/.opencode/bin'], 'darwin')).toEqual(['/opt/homebrew/bin', '/Users/me/.opencode/bin']);
   });
 
   it('looks where macOS and Linux installers put CLIs when the editor was started without the shell PATH', async () => {

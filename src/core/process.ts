@@ -21,7 +21,7 @@ export async function findExecutable(name: string, explicit?: string, env: NodeJ
   }
   const windows = platform === 'win32';
   const exts = windows ? (env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const dirs = [...pathDirs(env, platform), ...(await wellKnownDirs(home, env, platform))];
+  const dirs = searchOrder(pathDirs(env, platform), await wellKnownDirs(home, env, platform), platform);
   const seen = new Set<string>();
   for (const dir of dirs) {
     if (seen.has(dir)) continue;
@@ -33,6 +33,18 @@ export async function findExecutable(name: string, explicit?: string, env: NodeJ
     }
   }
   return undefined;
+}
+
+/**
+ * Where to look, in order: PATH, then the usual install folders. In WSL, Windows' own folders are
+ * on PATH too (`/mnt/c/Users/…/npm`), and a CLI found there is the Windows program: it cannot work
+ * on files in WSL by their Linux paths. So those folders come last, after every Linux location,
+ * and a CLI installed inside WSL wins even when the editor's PATH does not have its folder.
+ */
+export function searchOrder(onPath: string[], wellKnown: string[], platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === 'win32') return [...onPath, ...wellKnown];
+  const windows = (dir: string) => /^\/mnt\/[a-z](\/|$)/i.test(dir);
+  return [...onPath.filter((d) => !windows(d)), ...wellKnown, ...onPath.filter(windows)];
 }
 
 /** The value of PATH, whatever its letter case (`Path` on Windows). */

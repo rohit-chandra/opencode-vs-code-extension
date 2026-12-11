@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.16.3
+
+### Fixed
+
+- **In WSL, the opencode (or Claude Code, or Codex) installed inside WSL is the one that starts.** Windows' folders are on WSL's PATH as well, and when the editor's PATH lacked the Linux install folder (`~/.opencode/bin`, a Node version manager), the Windows program found there was started instead. Windows folders are now looked at last. This is the likely reason a Windows opencode answered in a WSL window although opencode was installed in WSL.
+
 ## v0.16.2
 
 ### Fixed

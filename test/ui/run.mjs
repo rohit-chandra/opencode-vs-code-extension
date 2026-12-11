@@ -2742,7 +2742,8 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
 
   // An engine that can do neither shows no button at all.
   await t.host({ type: 'patch', patch: { activity: 'idle', capabilities: { ...conversation.capabilities, forkAt: false, rewind: false } } });
-  assert.equal(await t.page.$eval('.msg.user .rewind-anchor', (el) => getComputedStyle(el).display), 'none');
+  // The view redraws a moment after the state arrives: wait for it instead of reading at once.
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.msg.user .rewind-anchor')).display === 'none', { timeout: 5000 });
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 
@@ -2767,6 +2768,10 @@ await test('search: Ctrl+F marks the matches, steps through them and opens a ste
   await t.page.waitForSelector('.find-bar .find-input');
   await t.page.type('.find-input', 'VERIFY');
   await t.page.waitForFunction(() => /^1 of \d+$/.test(document.querySelector('.find-count')?.textContent ?? ''));
+  // The count and the marks settle a moment after the last key: wait until they agree before reading them.
+  await t.page
+    .waitForFunction(() => Number((document.querySelector('.find-count')?.textContent ?? '').split(' of ')[1]) > (globalThis.CSS.highlights.get('oh-find')?.size ?? Infinity), { timeout: 5000 })
+    .catch(() => undefined);
   const total = Number((await t.text('.find-count')).split(' of ')[1]);
   // On the page: the grep step's title and the code in the reply. Folded: the thinking and the grep step's input.
   const onPage = await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find').size);

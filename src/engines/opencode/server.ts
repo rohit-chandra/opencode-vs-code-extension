@@ -10,6 +10,8 @@ export interface RunningServer {
   /** True when we spawned the process (and must stop it). */
   owned: boolean;
   version?: string;
+  /** The program we started, when we started one. */
+  exe?: string;
   /** Which API the server speaks: OpenCode 1 (`/session`, `/config/providers`) or OpenCode 2 (`/api/*`). */
   api: OpencodeApi;
   stop(): void;
@@ -123,6 +125,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   return {
     connection,
     owned: true,
+    exe,
     version,
     api,
     stop: () => {

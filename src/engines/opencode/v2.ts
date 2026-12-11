@@ -48,6 +48,8 @@ export class OpencodeV2 {
   private readonly client: OpencodeClient;
   /** The server's own spelling of the project directory; filters the session list. */
   private directory: string | undefined;
+  /** Set when the program that was started says which system the server runs on (the Windows opencode started from WSL). */
+  serverOs: ServerOs | undefined;
   private sessions = new Map<string, SessionInfo>();
   private selections = new Map<string, Selection>();
   private steps = new Map<string, StepInfo>();
@@ -569,13 +571,13 @@ export class OpencodeV2 {
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
     if (!input.text && input.attachments.length === 0) return;
     await this.select(sessionId, input);
-    const files = await Promise.all(input.attachments.map((a) => toV2File(a, osOfPath(this.directory) ?? hostOs())));
+    const files = await Promise.all(input.attachments.map((a) => toV2File(a, this.serverOs ?? osOfPath(this.directory) ?? hostOs())));
     await this.client.post(`api/session/${sessionId}/prompt`, { text: input.text, ...(files.length ? { files } : {}) });
   }
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
     await this.select(sessionId, input);
-    const files = await Promise.all(input.attachments.map((a) => toV2File(a, osOfPath(this.directory) ?? hostOs())));
+    const files = await Promise.all(input.attachments.map((a) => toV2File(a, this.serverOs ?? osOfPath(this.directory) ?? hostOs())));
     await this.client.post(`api/session/${sessionId}/command`, { name, text: args, ...(files.length ? { files } : {}) });
   }
 

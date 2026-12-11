@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withoutStack } from '../../src/core/engine';
 import { toFilePartFor } from '../../src/engines/opencode/engine';
-import { fileUrlFor, osOfPath } from '../../src/engines/opencode/fileRef';
+import { fileUrlFor, osOfExe, osOfPath } from '../../src/engines/opencode/fileRef';
 import { toV2File } from '../../src/engines/opencode/v2';
 
 const text = (url: string) => Buffer.from(url.split(',')[1], 'base64').toString('utf8');
@@ -23,7 +23,7 @@ describe('file links the opencode server can open', () => {
     expect(fileUrlFor('a.html', 'windows', 'win32')).toBeUndefined();
     // The editor runs in WSL or over SSH, the server is a Windows program (or the other way round).
     expect(fileUrlFor('/home/me/repo/a.html', 'windows', 'linux')).toBeUndefined();
-    expect(fileUrlFor('/mnt/d/repo/a.html', 'windows', 'linux')).toBeUndefined();
+    expect(fileUrlFor('/mnt/wsl/shared/a.html', 'windows', 'linux')).toBeUndefined();
     expect(fileUrlFor('D:\\repo\\a.html', 'posix', 'win32')).toBeUndefined();
     expect(fileUrlFor(undefined, 'windows', 'win32')).toBeUndefined();
     expect(fileUrlFor('', 'posix', 'linux')).toBeUndefined();
@@ -33,6 +33,26 @@ describe('file links the opencode server can open', () => {
     expect(fileUrlFor('/home/me/my repo/a.html', 'posix', 'linux')?.href).toBe('file:///home/me/my%20repo/a.html');
     expect(fileUrlFor('/Users/me/a.html', 'posix', 'darwin')?.href).toBe('file:///Users/me/a.html');
     expect(fileUrlFor('repo/a.html', 'posix', 'linux')).toBeUndefined();
+  });
+
+  it('VS Code in WSL with the Windows opencode: files on a Windows drive are linked by their Windows path, WSL\'s own files are not linked', () => {
+    expect(fileUrlFor('/mnt/d/Courses/my repo/docs/xoe-etl-architecture.html', 'windows', 'linux')?.href).toBe('file:///D:/Courses/my%20repo/docs/xoe-etl-architecture.html');
+    expect(fileUrlFor('/mnt/c/Users/me/a.html', 'windows', 'linux')?.href).toBe('file:///C:/Users/me/a.html');
+    expect(fileUrlFor('/home/me/repo/docs/xoe-etl-architecture.html', 'windows', 'linux')).toBeUndefined();
+    // A Linux opencode in WSL opens both by the path it was given.
+    expect(fileUrlFor('/mnt/d/Courses/a.html', 'posix', 'linux')?.href).toBe('file:///mnt/d/Courses/a.html');
+    expect(fileUrlFor('/home/me/repo/a.html', 'posix', 'linux')?.href).toBe('file:///home/me/repo/a.html');
+  });
+
+  it('recognises the Windows opencode started from Linux by the program\'s path', () => {
+    expect(osOfExe('/mnt/c/Users/me/AppData/Roaming/npm/opencode', 'linux')).toBe('windows');
+    expect(osOfExe('/mnt/c/Users/me/.bun/bin/opencode.exe', 'linux')).toBe('windows');
+    expect(osOfExe('/home/me/tools/opencode.cmd', 'linux')).toBe('windows');
+    expect(osOfExe('/home/me/.npm-global/bin/opencode', 'linux')).toBeUndefined();
+    expect(osOfExe('/usr/local/bin/opencode', 'darwin')).toBeUndefined();
+    // On Windows itself the program's path says nothing new.
+    expect(osOfExe('C:\\Users\\me\\AppData\\Roaming\\npm\\opencode.cmd', 'win32')).toBeUndefined();
+    expect(osOfExe(undefined, 'linux')).toBeUndefined();
   });
 
   it('tells the server\'s system from a path it reports', () => {
@@ -67,6 +87,18 @@ describe('attachments the server cannot open by path are sent as their content',
     expect(sent).toMatchObject({ type: 'file', mime: 'text/plain', filename: 'docs/xoe-etl-architecture.html' });
     expect(sent.url.startsWith('data:text/plain;base64,')).toBe(true);
     expect(text(sent.url)).toBe('<h1>one</h1>\n<p>two</p>\n<p>three</p>\n');
+  });
+
+  it('VS Code in WSL, Windows opencode: a file in the WSL folder goes out as its content, on both APIs', async () => {
+    const att = { id: '1', kind: 'file' as const, name: 'docs/xoe-etl-architecture.html', mime: 'text/plain', path: file };
+    const v1 = await toFilePartFor(att, 'windows', 'linux');
+    expect(v1.url.startsWith('data:text/plain;base64,')).toBe(true);
+    expect(text(v1.url)).toContain('<h1>one</h1>');
+    expect(text((await toV2File(att, 'windows', 'linux')).uri)).toContain('<h1>one</h1>');
+    // …and one on a Windows drive as a link the Windows server can open (nothing is read here).
+    const onDrive = { ...att, path: '/mnt/d/work/docs/xoe-etl-architecture.html' };
+    expect((await toFilePartFor(onDrive, 'windows', 'linux')).url).toBe('file:///D:/work/docs/xoe-etl-architecture.html');
+    expect((await toV2File(onDrive, 'windows', 'linux')).uri).toBe('file:///D:/work/docs/xoe-etl-architecture.html');
   });
 
   it('OpenCode 1: selections, folders, images and missing files never become a broken link', async () => {

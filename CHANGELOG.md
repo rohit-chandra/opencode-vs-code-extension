@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.16.2
+
+### Fixed
+
+- **VS Code running in WSL with the Windows opencode: attaching a file failed with "File URL path must be an absolute path".** When VS Code runs in WSL and opencode is installed only on the Windows side, the Windows opencode is what starts, and it cannot open a Linux path such as `/home/you/project/notes.html`. The extension now notices this pairing. A file in the WSL file system is sent as its content, and a file on a Windows drive (`/mnt/d/…`) is linked by its Windows path (`D:\…`).
+
+### Good to know
+
+- With that pairing, opencode's own tools (reading, editing, running commands) still work from the Windows side of the folder. Installing opencode inside WSL (`npm i -g opencode-ai`) makes it work on the project where it lives; the Output log says so when the Windows opencode is started from WSL.
+
 ## v0.16.1
 
 ### Fixed

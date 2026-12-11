@@ -7,7 +7,7 @@ import type { Disposable } from '../../core/emitter';
 import type { Engine, EngineContext } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
 import { readSse } from '../../core/sse';
-import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
+import { fileUrlFor, hostOs, inlineAttachment, osOfExe, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
 import type {
   AgentInfo,
@@ -113,8 +113,12 @@ export class OpencodeEngine implements Engine {
         },
       });
       this.client = new OpencodeClient(this.server.connection);
+      if (osOfExe(this.server.exe)) {
+        this.ctx.log.warn(`${this.server.exe} is the Windows opencode, started from Linux (WSL). Attached files are sent as their content, but its tools see this folder through Windows. Install opencode inside WSL (npm i -g opencode-ai) for it to work on this folder properly.`);
+      }
       if (this.server.api === 'v2') {
         this.v2 = new OpencodeV2(this.server.connection, this.server.owned, (event) => this.emitter.fire(event), this.ctx.log);
+        this.v2.serverOs = osOfExe(this.server.exe);
         await this.v2.init();
       }
       this.server.onExit((reason) => {
@@ -582,10 +586,14 @@ export class OpencodeEngine implements Engine {
 
   /** The system the server runs on, from a path it reports: it decides which `file:` links the server can open. */
   private async serverOs(): Promise<ServerOs> {
-    this.serverOsAsked ??= this.api()
-      .get<{ directory?: string; home?: string }>('path')
-      .then((p) => osOfPath(p?.directory) ?? osOfPath(p?.home) ?? hostOs())
-      .catch(() => hostOs());
+    // `home` and `state` are the server's own; `directory` can be our spelling of the project handed back.
+    const hint = osOfExe(this.server?.exe);
+    this.serverOsAsked ??= hint
+      ? Promise.resolve(hint)
+      : this.api()
+          .get<{ directory?: string; home?: string; state?: string }>('path')
+          .then((p) => osOfPath(p?.home) ?? osOfPath(p?.state) ?? osOfPath(p?.directory) ?? hostOs())
+          .catch(() => hostOs());
     return this.serverOsAsked;
   }
   private serverOsAsked: Promise<ServerOs> | undefined;
@@ -753,19 +761,21 @@ export type FilePart = { type: 'file'; mime: string; filename: string; url: stri
  * its path (a network share or WSL folder on Windows, a path from another system) is sent as its content.
  */
 export async function toFilePartFor(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<FilePart> {
-  if (a.dataUrl || (a.text !== undefined && !a.path) || fileUrlFor(a.path, os, platform)) return toFilePart(a);
+  if (a.dataUrl || (a.text !== undefined && !a.path)) return toFilePart(a);
+  const link = fileUrlFor(a.path, os, platform);
+  if (link) return toFilePart(a, link);
   const inline = await inlineAttachment(a);
   return { type: 'file', mime: inline.mime, filename: a.name, url: inline.url };
 }
 
 /** Convert an attachment into an opencode `FilePartInput`. */
-export function toFilePart(a: Attachment): FilePart {
+export function toFilePart(a: Attachment, link?: URL): FilePart {
   if (a.dataUrl) return { type: 'file', mime: a.mime, filename: a.name, url: a.dataUrl };
   // Text that has no file on disk: an unsaved selection, a file dropped from outside the editor, a session digest.
   if (a.text !== undefined && !a.path) {
     return { type: 'file', mime: 'text/plain', filename: a.name, url: `data:text/plain;base64,${Buffer.from(a.text, 'utf8').toString('base64')}` };
   }
-  const url = pathToFileURL(a.path ?? a.name);
+  const url = link ?? pathToFileURL(a.path ?? a.name);
   if (a.range) {
     url.searchParams.set('start', String(a.range.startLine));
     url.searchParams.set('end', String(a.range.endLine));

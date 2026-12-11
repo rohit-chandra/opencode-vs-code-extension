@@ -20,9 +20,24 @@ export function osOfPath(p: string | undefined): ServerOs | undefined {
   return p.startsWith('/') ? 'posix' : undefined;
 }
 
+/**
+ * VS Code running in WSL (or another Linux) can end up starting the Windows opencode: Windows'
+ * folders are on WSL's PATH. The program's own path gives that away.
+ */
+export function osOfExe(exe: string | undefined, platform: NodeJS.Platform = process.platform): ServerOs | undefined {
+  if (!exe || platform === 'win32') return undefined;
+  return /\.(exe|cmd|bat)$/i.test(exe) || /^\/mnt\/[a-z]\//i.test(exe) ? 'windows' : undefined;
+}
+
 /** A `file:` link the server can open, or undefined when the file's content has to be sent instead. */
 export function fileUrlFor(file: string | undefined, os: ServerOs, platform: NodeJS.Platform = process.platform): URL | undefined {
   if (!file) return undefined;
+  // From WSL, a Windows drive is /mnt/<letter>/…; the Windows server knows the same file as <letter>:\….
+  const mounted = os === 'windows' && platform !== 'win32' ? /^\/mnt\/([a-z])\/(.+)$/i.exec(file) : null;
+  if (mounted) {
+    file = `${mounted[1].toUpperCase()}:\\${mounted[2].split('/').join('\\')}`;
+    platform = 'win32';
+  }
   const p = platform === 'win32' ? path.win32 : path.posix;
   if (!p.isAbsolute(file)) return undefined;
   // Long-path and device prefixes (\\?\D:\…) name an ordinary file.

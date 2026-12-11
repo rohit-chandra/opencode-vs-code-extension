@@ -1,3 +1,5 @@
+import { codexSessions, readCodexSession } from './cliHistory';
+import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { EngineAccount, EngineContext } from '../../core/engine';
@@ -28,6 +30,17 @@ interface CodexState {
  */
 export class CodexEngine extends LocalEngine {
   readonly id = 'codex' as const;
+  /** Codex keeps every conversation under `~/.codex/sessions`; the history here and `codex resume` are one. */
+  protected override readonly cliRefKey = 'codexThreadId';
+
+  protected override cliSessions(): Promise<CliSession[]> {
+    return codexSessions(this.ctx.env ?? process.env, this.ctx.cwd());
+  }
+
+  protected override readCliSession(session: CliSession, sessionId: string, from: number): Promise<CliTranscript> {
+    return readCodexSession(session.file, sessionId, from);
+  }
+
   readonly capabilities: EngineCapabilities = {
     agents: false,
     fork: false,
@@ -218,7 +231,7 @@ export class CodexEngine extends LocalEngine {
 
   /** Opening a session saved by an earlier version puts its replies' usage right (see `usageRepair.ts`). */
   override async getMessages(sessionId: string): Promise<ChatMessage[]> {
-    const session = await this.store.get(sessionId);
+    const session = await this.load(sessionId);
     if (!session) return [];
     if (!session.meta.usagePerTurn && !this.isRunning(sessionId) && session.messages.some((m) => m.usage)) {
       this.usageSoFar(session);

@@ -185,8 +185,113 @@ export abstract class LocalEngine implements Engine {
   }
 
   protected get store(): LocalSessionStore {
-    this._store ??= new LocalSessionStore(this.ctx.storageDir, this.id, this.ctx.cwd() ?? '', keepDays(this.ctx.config<number>('sessions.keepDays', 30)));
+    this._store ??= new LocalSessionStore(this.ctx.storageDir, this.id, this.ctx.cwd() ?? '', keepDays(this.ctx.config<number>('sessions.keepDays', 30)), this.cliRefKey);
     return this._store;
+  }
+
+  /* ---------------------------------------- conversations the engine's CLI keeps itself */
+
+  /**
+   * Engines that run a CLI with a session store of its own (Claude Code, Codex) name the `meta`
+   * key that holds the CLI's id of a conversation, and say how to list and read what the CLI
+   * has saved for this project. Then the history here and the CLI's are one: a conversation
+   * started in a terminal is listed and can be opened and continued, and one continued in a
+   * terminal shows the turns made there.
+   */
+  protected readonly cliRefKey: string | undefined = undefined;
+
+  protected async cliSessions(): Promise<CliSession[]> {
+    return [];
+  }
+
+  protected async readCliSession(_session: CliSession, _sessionId: string, _from: number): Promise<CliTranscript> {
+    return { messages: [], size: 0 };
+  }
+
+  /** The CLI's conversations of this project that are not kept here yet and were not deleted here. */
+  private async foreignSessions(): Promise<CliSession[]> {
+    if (!this.cliRefKey) return [];
+    // The history asks often (every change of a session); the CLI's folder is looked through at most every few seconds.
+    if (!this.cliListed || Date.now() - this.cliListed.at > CLI_LIST_TTL_MS) {
+      const list = await this.cliSessions().catch((e) => (this.ctx.log.warn(`[${this.id}] could not read the CLI's sessions: ${errorMessage(e)}`), [] as CliSession[]));
+      this.cliListed = { at: Date.now(), list };
+    }
+    const all = this.cliListed.list;
+    if (all.length === 0) return [];
+    const [refs, hidden] = await Promise.all([this.store.refs(), this.store.hidden()]);
+    return all.filter((c) => !refs.has(c.cliId) && !hidden.has(c.cliId));
+  }
+
+  private cliListed: { at: number; list: CliSession[] } | undefined;
+  private adopting = new Map<string, Promise<StoredSession | undefined>>();
+
+  /**
+   * A session by its id. A conversation of the CLI that is only listed so far is taken into
+   * the store first; one kept here that the CLI has added to since (it was continued in a
+   * terminal) gets those turns appended.
+   */
+  protected async load(sessionId: string): Promise<StoredSession | undefined> {
+    const kept = await this.store.get(sessionId);
+    if (kept) return this.cliRefKey && !this.running.has(sessionId) ? this.catchUp(kept) : kept;
+    if (!this.cliRefKey || !sessionId.startsWith(CLI_PREFIX)) return undefined;
+    let adopting = this.adopting.get(sessionId);
+    if (!adopting) {
+      adopting = this.adopt(sessionId).finally(() => this.adopting.delete(sessionId));
+      this.adopting.set(sessionId, adopting);
+    }
+    return adopting;
+  }
+
+  private async adopt(sessionId: string): Promise<StoredSession | undefined> {
+    const cliId = sessionId.slice(CLI_PREFIX.length);
+    const found = (await this.cliSessions()).find((c) => c.cliId === cliId);
+    if (!found) return undefined;
+    const read = await this.readCliSession(found, sessionId, 0);
+    const session: StoredSession = {
+      info: { id: sessionId, engine: this.id, title: found.title, createdAt: found.createdAt, updatedAt: found.updatedAt },
+      messages: read.messages,
+      // `titled`: the title comes from the conversation's first message and must not be replaced by the next one.
+      meta: { [this.cliRefKey!]: cliId, cliSize: read.size, titled: true },
+    };
+    await this.store.put(session);
+    return session;
+  }
+
+  /** Append what the CLI has added to a conversation since we last looked. */
+  private async catchUp(session: StoredSession): Promise<StoredSession> {
+    const cliId = session.meta[this.cliRefKey!];
+    if (typeof cliId !== 'string') return session;
+    try {
+      const found = (await this.cliSessions()).find((c) => c.cliId === cliId);
+      if (!found) return session;
+      const seen = session.meta.cliSize;
+      if (typeof seen !== 'number') {
+        // Saved before sizes were kept: everything in the file so far is taken as already here.
+        session.meta.cliSize = found.size;
+        await this.store.persist(session.info.id);
+        return session;
+      }
+      if (found.size <= seen) return session;
+      const read = await this.readCliSession(found, session.info.id, seen);
+      session.meta.cliSize = read.size;
+      if (read.messages.length) {
+        session.messages.push(...read.messages);
+        session.info = { ...session.info, updatedAt: Math.max(session.info.updatedAt, found.updatedAt) };
+        this.emit({ type: 'session.updated', session: session.info });
+      }
+      await this.store.persist(session.info.id);
+    } catch (err) {
+      this.ctx.log.warn(`[${this.id}] could not read what the CLI added to this session: ${errorMessage(err)}`);
+    }
+    return session;
+  }
+
+  /** After a turn of ours: what the CLI wrote for it is already on screen, so it is not read back. */
+  private async markCliRead(session: StoredSession): Promise<void> {
+    const cliId = this.cliRefKey ? session.meta[this.cliRefKey] : undefined;
+    if (typeof cliId !== 'string') return;
+    const found = (await this.cliSessions().catch(() => [] as CliSession[])).find((c) => c.cliId === cliId);
+    if (found) session.meta.cliSize = found.size;
   }
 
   onEvent(listener: (event: EngineEvent) => void): Disposable {
@@ -245,8 +350,12 @@ export abstract class LocalEngine implements Engine {
     this.emitter.dispose();
   }
 
-  listSessions(): Promise<SessionInfo[]> {
-    return this.store.list();
+  async listSessions(): Promise<SessionInfo[]> {
+    const kept = await this.store.list();
+    const foreign = await this.foreignSessions();
+    if (foreign.length === 0) return kept;
+    const listed: SessionInfo[] = foreign.map((c) => ({ id: CLI_PREFIX + c.cliId, engine: this.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt }));
+    return [...kept, ...listed].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async createSession(title?: string): Promise<SessionInfo> {
@@ -259,12 +368,18 @@ export abstract class LocalEngine implements Engine {
 
   async deleteSession(sessionId: string): Promise<void> {
     this.running.get(sessionId)?.abort();
+    if (this.cliRefKey) {
+      // The CLI keeps its own copy, which is not ours to delete: remember not to list it again.
+      const kept = await this.store.get(sessionId);
+      const cliId = kept ? kept.meta[this.cliRefKey] : sessionId.startsWith(CLI_PREFIX) ? sessionId.slice(CLI_PREFIX.length) : undefined;
+      if (typeof cliId === 'string' && cliId) await this.store.hide(cliId);
+    }
     await this.store.delete(sessionId);
     this.emit({ type: 'session.deleted', sessionId });
   }
 
   async renameSession(sessionId: string, title: string): Promise<void> {
-    const s = await this.store.get(sessionId);
+    const s = await this.load(sessionId);
     if (!s) return;
     s.info = { ...s.info, title, updatedAt: Date.now() };
     s.meta.titled = true;
@@ -273,11 +388,11 @@ export abstract class LocalEngine implements Engine {
   }
 
   async getMessages(sessionId: string): Promise<ChatMessage[]> {
-    return (await this.store.get(sessionId))?.messages ?? [];
+    return (await this.load(sessionId))?.messages ?? [];
   }
 
   async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
-    const s = await this.store.get(sessionId);
+    const s = await this.load(sessionId);
     if (!s) throw new Error('Session not found');
     if (messageId && this.running.has(sessionId)) throw new EngineError('This session is still responding. Stop it, or wait for the reply, before forking.');
     const cut = messageId ? s.messages.findIndex((m) => m.id === messageId) : -1;
@@ -335,7 +450,7 @@ export abstract class LocalEngine implements Engine {
   }
 
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
-    const session = await this.store.get(sessionId);
+    const session = await this.load(sessionId);
     if (!session) throw new Error('Session not found');
     if (this.running.has(sessionId)) throw new Error('This session is still responding. Stop it first.');
     const controller = new AbortController();
@@ -405,6 +520,7 @@ export abstract class LocalEngine implements Engine {
           assistantMessage.calls = writer.context.calls;
         }
         session.info = { ...session.info, updatedAt: assistantMessage.completedAt };
+        await this.markCliRead(session).catch(() => undefined);
         await save();
         this.store.unpin(sessionId);
         this.emit({ type: 'message.updated', message: structuredClone(assistantMessage) });
@@ -506,6 +622,33 @@ export abstract class LocalEngine implements Engine {
     return { text: answers ? answersAsText(questions, answers) : QUESTIONS_SKIPPED, isError: false };
   }
 }
+
+/** A conversation as the engine's CLI keeps it in its own store. */
+export interface CliSession {
+  /** The CLI's own id of the conversation (what its `resume` takes). */
+  cliId: string;
+  file: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Size of the file in bytes when it was listed. */
+  size: number;
+}
+
+export interface CliTranscript {
+  messages: ChatMessage[];
+  /** How far the file was read, in bytes: the next read starts here. */
+  size: number;
+}
+
+/** How long a listing of the CLI's own sessions is reused (0 in tests that need every change at once). */
+export let CLI_LIST_TTL_MS = 3000;
+export function setCliListTtl(ms: number): void {
+  CLI_LIST_TTL_MS = ms;
+}
+
+/** Ids of conversations that are listed from the CLI's own store start with this. */
+export const CLI_PREFIX = 'cli_';
 
 function keepDays(value: unknown): number {
   const n = Number(value);

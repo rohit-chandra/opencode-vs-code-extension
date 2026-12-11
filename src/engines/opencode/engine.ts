@@ -408,7 +408,9 @@ export class OpencodeEngine implements Engine {
 
   async listSessions(): Promise<SessionInfo[]> {
     if (this.v2) return this.v2.listSessions();
-    const sessions = await this.api().get<OcSession[]>('session', { roots: true });
+    // Without a limit the server answers with the 100 most recent sessions only: older ones would
+    // be missing from the history although the terminal still has them.
+    const sessions = await this.api().get<OcSession[]>('session', { roots: true, limit: SESSION_LIMIT });
     return sessions
       .filter((s) => !s.parentID)
       .map(mapSession)
@@ -767,6 +769,9 @@ export async function toFilePartFor(a: Attachment, os: ServerOs = hostOs(), plat
   const inline = await inlineAttachment(a);
   return { type: 'file', mime: inline.mime, filename: a.name, url: inline.url };
 }
+
+/** Sessions of one project asked for at once: all of them, for any history a person can build up. */
+const SESSION_LIMIT = 100_000;
 
 /** Convert an attachment into an opencode `FilePartInput`. */
 export function toFilePart(a: Attachment, link?: URL): FilePart {

@@ -12,6 +12,8 @@ export interface StoredSession {
 interface IndexEntry {
   info: SessionInfo;
   scope: string;
+  /** The id the engine's CLI knows this conversation by, when it has one (see `refKey`). */
+  ref?: string;
 }
 
 /** Conversations kept in memory at once. Others stay on disk until opened. */
@@ -39,12 +41,49 @@ export class LocalSessionStore {
   private writes = new Map<string, Promise<void>>();
   private indexWrite: Promise<void> = Promise.resolve();
   private loading: Promise<void> | undefined;
+  /** CLI conversations the user deleted from the history here: not listed again (the CLI's own copy is left alone). */
+  private hiddenRefs = new Set<string>();
 
   /**
    * @param keepDays Sessions not updated for this many days are deleted when the store is
    *   first read (once per VS Code session). 0 keeps everything. Default 30, like Claude Code.
+   * @param refKey The `meta` key under which the engine keeps its CLI's id of a conversation
+   *   (`claudeSessionId`, `codexThreadId`). The index remembers it, so the conversations the CLI
+   *   has saved can be told from the ones already kept here without opening every file.
    */
-  constructor(private readonly storageDir: string, private readonly engine: EngineId, private readonly scope: string, private readonly keepDays = 30) {}
+  constructor(private readonly storageDir: string, private readonly engine: EngineId, private readonly scope: string, private readonly keepDays = 30, private readonly refKey?: string) {}
+
+  private refOf(meta: Record<string, unknown> | undefined): string | undefined {
+    const v = this.refKey ? meta?.[this.refKey] : undefined;
+    return typeof v === 'string' && v ? v : undefined;
+  }
+
+  /** The CLI ids of every conversation kept here (any workspace). */
+  async refs(): Promise<Set<string>> {
+    await this.load();
+    const out = new Set<string>();
+    for (const e of this.index.values()) if (e.ref) out.add(e.ref);
+    return out;
+  }
+
+  /** The session kept here for a CLI conversation, if there is one in this workspace. */
+  async byRef(ref: string): Promise<SessionInfo | undefined> {
+    await this.load();
+    for (const e of this.index.values()) if (e.ref === ref && e.scope === this.scope) return e.info;
+    return undefined;
+  }
+
+  async hidden(): Promise<Set<string>> {
+    await this.load();
+    return this.hiddenRefs;
+  }
+
+  async hide(ref: string): Promise<void> {
+    await this.load();
+    if (this.hiddenRefs.has(ref)) return;
+    this.hiddenRefs.add(ref);
+    await this.writeIndex();
+  }
 
   private get dir(): string {
     return path.join(this.storageDir, 'sessions', this.engine);
@@ -78,8 +117,20 @@ export class LocalSessionStore {
 
   private async readIndex(): Promise<void> {
     try {
-      const raw = JSON.parse(await fs.readFile(this.indexFile, 'utf8')) as { version?: number; sessions?: IndexEntry[] };
-      for (const e of raw.sessions ?? []) if (e?.info?.id) this.index.set(e.info.id, { info: e.info, scope: e.scope ?? '' });
+      const raw = JSON.parse(await fs.readFile(this.indexFile, 'utf8')) as { version?: number; sessions?: IndexEntry[]; hidden?: string[] };
+      for (const e of raw.sessions ?? []) if (e?.info?.id) this.index.set(e.info.id, { info: e.info, scope: e.scope ?? '', ref: e.ref });
+      for (const h of raw.hidden ?? []) if (typeof h === 'string') this.hiddenRefs.add(h);
+      // An index written before CLI ids were kept in it: read them from the session files, once.
+      if (this.refKey && (raw.version ?? 1) < 2 && this.index.size) {
+        for (const e of this.index.values()) {
+          try {
+            e.ref = this.refOf((JSON.parse(await fs.readFile(this.file(e.info.id), 'utf8')) as StoredSession).meta);
+          } catch {
+            /* a session whose file is gone has no CLI id to remember */
+          }
+        }
+        await this.writeIndex();
+      }
       return;
     } catch {
       /* no index yet: build it from the session files (sessions saved by older versions) */
@@ -94,7 +145,7 @@ export class LocalSessionStore {
       if (!n.endsWith('.json') || n === 'index.json') continue;
       try {
         const s = JSON.parse(await fs.readFile(path.join(this.dir, n), 'utf8')) as StoredSession & { scope?: string };
-        if (s?.info?.id) this.index.set(s.info.id, { info: s.info, scope: s.scope ?? '' });
+        if (s?.info?.id) this.index.set(s.info.id, { info: s.info, scope: s.scope ?? '', ref: this.refOf(s.meta) });
       } catch {
         /* ignore corrupt files */
       }
@@ -103,7 +154,7 @@ export class LocalSessionStore {
   }
 
   private writeIndex(): Promise<void> {
-    const snapshot = JSON.stringify({ version: 1, sessions: [...this.index.values()] });
+    const snapshot = JSON.stringify({ version: 2, sessions: [...this.index.values()], hidden: this.hiddenRefs.size ? [...this.hiddenRefs] : undefined });
     this.indexWrite = this.indexWrite
       .catch(() => undefined)
       .then(() => atomicWrite(this.dir, this.indexFile, snapshot));
@@ -175,7 +226,7 @@ export class LocalSessionStore {
   persist(id: string): Promise<void> {
     const session = this.loadedSessions.get(id);
     if (!session) return Promise.resolve();
-    this.index.set(id, { info: session.info, scope: this.scope });
+    this.index.set(id, { info: session.info, scope: this.scope, ref: this.refOf(session.meta) });
     const prev = this.writes.get(id) ?? Promise.resolve();
     const next = prev
       .catch(() => undefined)

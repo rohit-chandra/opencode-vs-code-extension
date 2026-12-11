@@ -1,3 +1,5 @@
+import { claudeSessions, readClaudeSession } from './cliHistory';
+import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -91,6 +93,17 @@ export class ClaudeCodeEngine extends LocalEngine {
     providerAuth: false,
     remoteSessions: false,
   };
+
+  /** Claude Code keeps every conversation in `~/.claude/projects`; the history here and `claude --resume` are one. */
+  protected override readonly cliRefKey = 'claudeSessionId';
+
+  protected override cliSessions(): Promise<CliSession[]> {
+    return claudeSessions(this.ctx.env ?? process.env, this.ctx.cwd());
+  }
+
+  protected override readCliSession(session: CliSession, sessionId: string, from: number): Promise<CliTranscript> {
+    return readClaudeSession(session.file, sessionId, from);
+  }
 
   private exe: string | undefined;
   private stateFile: StateFile<ClaudeState>;
@@ -286,7 +299,7 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   /** Opening a session saved by an earlier version puts its replies' cost right (see `usageRepair.ts`). */
   override async getMessages(sessionId: string): Promise<ChatMessage[]> {
-    const session = await this.store.get(sessionId);
+    const session = await this.load(sessionId);
     if (!session) return [];
     if (!session.meta.costPerTurn && !this.isRunning(sessionId) && session.messages.some((m) => m.usage)) {
       costSoFar(session);

@@ -20,6 +20,10 @@ All engines implement `Engine` and emit the same `EngineEvent`s.
 
 The last four extend `LocalEngine` (`src/core/localEngine.ts`), which stores sessions as JSON files in the extension's global storage, scoped per workspace.
 
+### Whose sessions the history shows
+
+The history is the CLI's own, of the user account VS Code runs as, for the open project. opencode keeps the sessions itself and the engine lists them from its server (all of them: `limit` on OpenCode 1, every page on OpenCode 2). Claude Code and Codex also keep every conversation in their own files, so `LocalEngine` joins two sources for them: the sessions in the extension's storage, and the CLI's conversations of this project that are not there yet (`cliSessions`, read by `src/engines/cli/cliHistory.ts` from `~/.claude/projects/<project>/` and `~/.codex/sessions/`). The index of the storage keeps each session's CLI id (`refKey`), which is how a conversation is listed once. Opening a listed CLI conversation takes it into the storage (`adopt`, id `cli_<CLI id>`); opening one the CLI has added to since reads the added lines (`catchUp`, from the byte offset in `meta.cliSize`). Deleting hides the CLI id; the CLI's files are never written. Direct BYOK and Copilot have no CLI, so their sessions exist only in the extension's storage. `test/e2e/sessionSync.test.ts` checks all of this with the real CLIs, including that a second home or data folder (another user) and another project never show up.
+
 ## Data flow of one message
 
 1. The webview posts `{ type: 'send', text }`.

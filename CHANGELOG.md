@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.17.0
+
+### Added
+
+- **Claude Code and Codex: the history here and the terminal's are one.** A conversation started with `claude` or `codex` in a terminal, in this project, is now listed in the history, opens with its messages and tool calls, and continues from here. A conversation started here and continued in a terminal (`claude --resume`, `codex resume`) shows the turns made there the next time it is opened. Until now only conversations started in the extension were listed for these two engines. Everything is read from the CLI's own files on your computer (`~/.claude/projects`, `~/.codex/sessions`); nothing is sent anywhere.
+- Deleting such a conversation from the history removes it from the list for good. The CLI's own copy is left alone.
+
+### Fixed
+
+- **opencode: only the 100 most recent sessions of a project were listed** (OpenCode 1), and only the first 200 on OpenCode 2. The history now has all of them, as the terminal does.
+
+### Good to know
+
+- The history shows the sessions of the open project, from the CLI's store of the user account VS Code runs as. Sessions of other projects are in the same store (the terminal's `opencode session list` shows them in their own folders) but are not mixed into this project's history.
+- opencode on Windows and opencode inside WSL keep separate stores. Sessions made while the Windows opencode was answering in a WSL window (before 0.16.3) are in the Windows store; `opencode export <id>` in a Windows terminal and `opencode import <file>` in WSL move one across.
+- For contributors: `test/e2e/sessionSync.test.ts` checks, with the real CLIs, that every engine's history is the CLI's own, in both directions, and that another user's or another project's sessions never appear; `test/unit/privacy.test.ts` fails when a network request appears outside the code that talks to the chosen engine.
+
 ## v0.16.3
 
 ### Fixed

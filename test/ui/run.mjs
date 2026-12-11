@@ -2553,7 +2553,8 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   assert.ok(place.btnRight <= place.view, 'the button stays inside the view');
   // Hovering the button says what it is.
   await t.page.hover('.msg.user .rewind-btn');
-  await sleep(200);
+  // The label fades in: wait for it instead of for a fixed time.
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.msg.user .rewind-btn'), '::after').opacity === '1', { timeout: 5000 });
   const tip = await t.page.$eval('.msg.user .rewind-btn', (el) => ({ text: getComputedStyle(el, '::after').content, opacity: getComputedStyle(el, '::after').opacity, label: el.getAttribute('aria-label'), title: el.getAttribute('title') }));
   assert.equal(tip.text, '"Message actions"');
   assert.equal(tip.opacity, '1');

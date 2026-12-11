@@ -38,7 +38,7 @@ describe('moreModels', () => {
     // A plan whose list has Sonnet and Haiku only.
     const listed = [model('default', 'Default (Sonnet 5.5)', 'claude-sonnet-5-5'), model('sonnet', 'Sonnet 5.5', 'claude-sonnet-5-5'), model('haiku', 'Haiku 5.5', 'claude-haiku-5-5')];
     const more = moreModels(listed, true, catalogue);
-    expect(more.map((m) => `${m.modelId}=${m.name}`)).toEqual(['claude-fable-5-2=Fable 5.2', 'claude-opus-5-5=Opus 5.5', 'opusplan=Opus Plan Mode', 'claude-opus-5=Opus 5', 'claude-opus-4-8=Opus 4.8', 'claude-sonnet-5=Sonnet 5', 'claude-haiku-4-5=Haiku 4.5']);
+    expect(more.map((m) => `${m.modelId}=${m.name}`)).toEqual(['claude-fable-5-2=Fable 5.2', 'claude-opus-5-5=Opus 5.5', 'opusplan=Opus Plan Mode', 'claude-opus-5=Opus 5', 'claude-sonnet-5=Sonnet 5', 'claude-opus-4-8=Opus 4.8', 'claude-haiku-4-5=Haiku 4.5']);
     expect(more.every((m) => !/latest/i.test(m.name))).toBe(true);
     expect(more[1].description).toMatch(/^Not in the list Claude Code reports for your account/);
     expect(more.find((m) => m.modelId === 'claude-sonnet-5')!.description).toMatch(/^Earlier Sonnet version/);
@@ -54,7 +54,7 @@ describe('moreModels', () => {
 
   it('lists nothing twice when the account already has every newest version', () => {
     const listed = [model('default', 'Default (Opus 5.5)', 'claude-opus-5-5'), model('opus', 'Opus 5.5', 'claude-opus-5-5'), model('fable', 'Fable 5.2', 'claude-fable-5-2'), model('sonnet', 'Sonnet 5.5', 'claude-sonnet-5-5'), model('haiku', 'Haiku 5.5', 'claude-haiku-5-5')];
-    expect(moreModels(listed, true, catalogue).map((m) => m.modelId)).toEqual(['opusplan', 'claude-opus-5', 'claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5']);
+    expect(moreModels(listed, true, catalogue).map((m) => m.modelId)).toEqual(['opusplan', 'claude-opus-5', 'claude-sonnet-5', 'claude-opus-4-8', 'claude-haiku-4-5']);
   });
 
   it('keeps a family\'s alias when no version of it is known, and says what the alias means', () => {

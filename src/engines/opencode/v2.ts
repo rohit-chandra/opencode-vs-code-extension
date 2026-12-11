@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { EngineError } from '../../core/engine';
 import type { Logger } from '../../core/engine';
+import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
+import type { ServerOs } from './fileRef';
 import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
 import { OpencodeClient } from './client';
 import type { OpencodeConnection } from './client';
@@ -568,13 +569,13 @@ export class OpencodeV2 {
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
     if (!input.text && input.attachments.length === 0) return;
     await this.select(sessionId, input);
-    const files = await Promise.all(input.attachments.map(toV2File));
+    const files = await Promise.all(input.attachments.map((a) => toV2File(a, osOfPath(this.directory) ?? hostOs())));
     await this.client.post(`api/session/${sessionId}/prompt`, { text: input.text, ...(files.length ? { files } : {}) });
   }
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
     await this.select(sessionId, input);
-    const files = await Promise.all(input.attachments.map(toV2File));
+    const files = await Promise.all(input.attachments.map((a) => toV2File(a, osOfPath(this.directory) ?? hostOs())));
     await this.client.post(`api/session/${sessionId}/command`, { name, text: args, ...(files.length ? { files } : {}) });
   }
 
@@ -583,7 +584,7 @@ export class OpencodeV2 {
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {
-    const res = await this.client.get<{ data?: Record<string, { type?: string }> }>('api/session/active').catch(() => undefined);
+    const res = await this.client.get<{ data?: Record<string, { type?: string }> }>('api/session/active');
     const type = res?.data?.[sessionId]?.type;
     return !type ? 'idle' : type === 'retry' ? 'retry' : 'busy';
   }
@@ -677,7 +678,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** An attachment as OpenCode 2's prompt takes it: a `file:` or `data:` URI the server reads itself. */
-export async function toV2File(a: Attachment): Promise<{ uri: string; name: string }> {
+export async function toV2File(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<{ uri: string; name: string }> {
   if (a.dataUrl) return { uri: a.dataUrl, name: a.name };
   const inline = (text: string) => ({ uri: `data:text/plain;base64,${Buffer.from(text, 'utf8').toString('base64')}`, name: a.name });
   if (a.text !== undefined && (!a.path || a.range)) return inline(a.text);
@@ -690,5 +691,7 @@ export async function toV2File(a: Attachment): Promise<{ uri: string; name: stri
       /* unreadable: send the file and let the server report it */
     }
   }
-  return { uri: pathToFileURL(a.path ?? a.name).toString(), name: a.name };
+  // A file the server cannot open by its path (a network share or WSL folder on Windows) goes as its content.
+  const url = fileUrlFor(a.path, os, platform);
+  return { uri: url ? url.toString() : (await inlineAttachment(a)).url, name: a.name };
 }

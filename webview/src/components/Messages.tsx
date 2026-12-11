@@ -421,8 +421,9 @@ function RewindMenu({ message }: { message: ChatMessage }) {
       <button
         type="button"
         class="icon-btn rewind-btn"
-        title="Fork or rewind from this message"
-        aria-label="Fork or rewind from this message"
+        // Its own label instead of `title`: it shows at once, and not on top of the open menu.
+        data-tip="Message actions"
+        aria-label="Message actions: fork or rewind from this message"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -431,7 +432,8 @@ function RewindMenu({ message }: { message: ChatMessage }) {
         <IconRewind size={14} />
       </button>
       {can && (
-        <div class="menu rewind-menu align-right" role="menu" aria-label="Fork or rewind from this message">
+        <div class="menu rewind-menu align-right" role="menu" aria-label="Message actions">
+          <div class="menu-title">Message actions</div>
           <button type="button" role="menuitem" class="menu-item two-line" disabled={!can.fork} onClick={pick(() => send({ type: 'forkFrom', messageId: message.id, rewind: false }))}>
             <IconFork size={14} />
             <span class="menu-text">
@@ -482,7 +484,6 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
       <div class="msg user" data-message-id={message.id}>
         {text && (
           <div class="bubble-row">
-            {!message.id.startsWith('local_') && <RewindMenu message={message} />}
             <div class="bubble">
               {text}
               {preview && (
@@ -491,6 +492,8 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
                 </span>
               )}
             </div>
+            {/* After the bubble: the button sits on the message's top right corner. */}
+            {!message.id.startsWith('local_') && <RewindMenu message={message} />}
           </div>
         )}
         {files.length > 0 && <div class="chips">{files.map((p) => <FileChip key={p.id} part={p as Extract<Part, { type: 'file' }>} />)}</div>}

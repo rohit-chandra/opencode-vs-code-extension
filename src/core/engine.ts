@@ -156,3 +156,13 @@ export function errorMessage(err: unknown): string {
     return String(err);
   }
 }
+
+/**
+ * A server's error without its stack trace: engines pass on what their backend threw, and a list
+ * of `at Function (file:line:col)` frames tells the reader nothing.
+ */
+export function withoutStack(message: string): string {
+  const cut = message.search(/\s+at\s+(?:async\s+)?[^\s()]+(?:\s+\[as [^\]]+\])?\s+\((?:unknown|native|definition|[^()]*:\d+)\)/);
+  const head = cut > 0 ? message.slice(0, cut).trim() : message;
+  return head || message;
+}

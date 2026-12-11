@@ -6,7 +6,8 @@ import { CatalogCache } from '../core/catalogCache';
 import { retryDelay } from '../shared/modelList';
 import type { Disposable } from '../core/emitter';
 import type { Engine, Logger } from '../core/engine';
-import { errorMessage } from '../core/engine';
+import { errorMessage, withoutStack } from '../core/engine';
+import { newestFirst } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
@@ -538,6 +539,10 @@ export class ChatController {
     let agent = this.host.state.get<string>(`agent.${engineId}`);
     if (!agent || !agents.some((a) => a.name === agent)) agent = agents[0]?.name;
     const recentModels = (this.host.state.get<ModelRef[]>(`recentModels.${engineId}`) ?? []).filter(exists).slice(0, MAX_RECENT_MODELS);
+    // Lists are shown newest model first (the model picked by default above does not depend on this order).
+    // Claude Code's list is already in that order and means more than a sort can know: the account's
+    // current models as the CLI names them, then the earlier versions, newest first.
+    if (engineId !== 'claude-code') providers = providers.map((p) => ({ ...p, models: newestFirst(p.models) }));
     this.set({ providers, agents, commands: mergeCommands(commands), model, effort: resolveEffort(this.host.state.get<string>(`effort.${engineId}`), findModel(providers, model)), agent, recentModels });
   }
 
@@ -699,6 +704,11 @@ export class ChatController {
       return;
     }
     if (engineId !== this.state.engine) return;
+    // Only what the open session says counts as a sign of life: other sessions may be busy too.
+    if ('sessionId' in event && event.sessionId === this.state.sessionId) {
+      this.lastEngineEvent = Date.now();
+      if (event.type === 'session.status') this.lastStatusEvent = this.lastEngineEvent;
+    }
 
     switch (event.type) {
       case 'session.updated': {
@@ -723,6 +733,7 @@ export class ChatController {
         if (ended && this.stopRequested) this.holdDue('You stopped the reply it was waiting for.');
         if (ended) this.stopRequested = false;
         this.set({ activity: event.activity, activityDetail: event.detail, canRetry });
+        if (event.activity !== 'idle' && !this.timers.has('activity')) this.watchActivity();
         if (ended) this.debounce('sendLater', 500, () => void this.deliverDue());
         // A failed reply may mean the login expired: show the sign-in prompt if so.
         if (ended && last?.role === 'assistant' && last.error && this.engine.account) void this.refreshAuth();
@@ -762,7 +773,13 @@ export class ChatController {
         this.debounce('catalog', 500, () => void this.refreshCatalog());
         return;
       case 'error':
-        if (!event.sessionId || event.sessionId === this.state.sessionId) this.notify('error', event.message);
+        if (!event.sessionId || event.sessionId === this.state.sessionId) {
+          // The whole message, stack and all, goes to the log; the chat shows what went wrong.
+          this.host.log.debug(event.message);
+          this.notify('error', withoutStack(event.message));
+          // An error can be the last thing an engine says about a message it refused: check that the reply is really still running.
+          if (this.state.activity !== 'idle') this.debounce('activityError', this.errorCheckMs, () => void this.reconcileActivity());
+        }
         return;
       default:
         return;
@@ -797,6 +814,8 @@ export class ChatController {
       questions: this.state.questions.filter((q) => q.sessionId === sessionId),
       sessionUsage: this.ledger.sessionUsage(engine.id, sessionId),
     });
+    this.lastEngineEvent = Date.now();
+    this.watchActivity();
     await this.host.state.update(`session.${engine.id}`, sessionId);
   }
 
@@ -1012,9 +1031,23 @@ export class ChatController {
   /* ---------------------------------------------------------------- send */
 
   async send(rawText: string): Promise<void> {
+    // A message sent while a reply is being written (or while another one is on its way to the
+    // engine) is not refused: it waits its turn and goes out when the chat is free.
+    const slash = parseSlash(rawText.trim());
+    if ((this.state.activity !== 'idle' || this.handing) && !(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) {
+      // The engine may have finished without saying so: ask before making the message wait.
+      if (!this.handing) await this.reconcileActivity();
+      if (this.state.activity !== 'idle' || this.handing) return this.schedule(rawText, Date.now());
+    }
     const failed = await this.trySend(rawText);
-    if (failed) this.notify(failed.level, failed.text);
+    if (!failed) return;
+    this.notify(failed.level, failed.text);
+    // The message box was emptied when the message left it: give the text back instead of losing it.
+    if (rawText.trim()) this.host.post({ type: 'insertText', text: rawText });
   }
+
+  /** True while a message is on its way to the engine (starting it, creating the session) and the chat is not marked busy yet. */
+  private handing = false;
 
   /** Send a message. Returns why it could not be handed to the engine, or undefined when it was. */
   private async trySend(rawText: string): Promise<{ level: 'warn' | 'error'; text: string } | undefined> {
@@ -1026,6 +1059,18 @@ export class ChatController {
       return undefined;
     }
     if (!this.host.workspaceTrusted()) return { level: 'warn', text: 'Chat is disabled in untrusted workspaces because agents can run tools here. Trust the workspace to continue.' };
+    if (this.handing) return { level: 'warn', text: 'The previous message is still being sent. Try again in a moment.' };
+    this.handing = true;
+    try {
+      return await this.handOver(text, slash);
+    } finally {
+      this.handing = false;
+      // A message that was queued behind this one does not have to wait for a reply that never started.
+      if (this.state.activity === 'idle' && this.state.scheduled.some((m) => m.sendAt <= Date.now() && !m.held && !m.problem)) this.debounce('sendLater', 500, () => void this.deliverDue());
+    }
+  }
+
+  private async handOver(text: string, slash: ReturnType<typeof parseSlash>): Promise<{ level: 'warn' | 'error'; text: string } | undefined> {
     const engine = this.engine;
     if (engine.status().state !== 'ready') {
       const status = await engine.start();
@@ -1046,6 +1091,8 @@ export class ChatController {
     const input: PromptInput = { text, attachments: this.state.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
     this.stopRequested = false;
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
+    this.lastEngineEvent = Date.now();
+    this.watchActivity();
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, input);
@@ -1055,6 +1102,51 @@ export class ChatController {
       this.set({ activity: 'idle', attachments: input.attachments });
       return { level: 'error', text: errorMessage(err) };
     }
+  }
+
+  /* ------------------------------------------------- is it really still busy? */
+
+  /** When the engine last said anything about the open session, and when it last reported its state. */
+  private lastEngineEvent = 0;
+  private lastStatusEvent = 0;
+  /** After this much silence from the engine during a reply, it is asked whether it is still working (the tests shorten it). */
+  activityCheckMs = 15_000;
+  /** How soon after an error the engine is asked whether the reply is over (the tests shorten it). */
+  errorCheckMs = 1_500;
+
+  /**
+   * "Working" on screen comes from the engine's events. When the event that ends a reply never
+   * arrives (the engine refused the message outright, or the event stream dropped it), the chat
+   * would stay busy for good: Enter would do nothing and Send would be a Stop button. So while
+   * busy, an engine that has gone quiet is asked directly.
+   */
+  private watchActivity(): void {
+    if (this.disposed || this.state.activity === 'idle') return;
+    this.debounce('activity', this.activityCheckMs, () => {
+      const quiet = Date.now() - this.lastEngineEvent >= this.activityCheckMs;
+      void (quiet ? this.reconcileActivity() : Promise.resolve()).finally(() => this.watchActivity());
+    });
+  }
+
+  /** The activity as it is now (a property read the compiler does not narrow across an await). */
+  private currentActivity(): ViewState['activity'] {
+    return this.state.activity;
+  }
+
+  /** Ask the engine whether the open session is still working, and end the reply here if it is not. */
+  private async reconcileActivity(): Promise<void> {
+    const engine = this.engine;
+    const sessionId = this.state.sessionId;
+    if (!sessionId || this.state.activity === 'idle' || !engine.sessionActivity || engine.status().state !== 'ready') return;
+    const asked = Date.now();
+    const idle = async () => (await engine.sessionActivity!(sessionId).catch(() => undefined)) === 'idle';
+    if (!(await idle())) return;
+    // Twice, a moment apart: a reply that is just starting may not be on the engine's list yet.
+    await new Promise((r) => setTimeout(r, Math.min(400, this.errorCheckMs)));
+    if (this.disposed || !(await idle())) return;
+    if (this.state.sessionId !== sessionId || this.engine !== engine || this.currentActivity() === 'idle' || this.lastStatusEvent > asked || this.handing) return;
+    this.host.log.warn(`${ENGINE_LABELS[engine.id]} finished without saying so; the chat is free again.`);
+    this.onEngineEvent(engine.id, { type: 'session.status', sessionId, activity: 'idle' });
   }
 
   /* ----------------------------------------------------------- send later */
@@ -1198,7 +1290,7 @@ export class ChatController {
   }
 
   private async deliver(item: ScheduledMessage): Promise<'sent' | 'wait' | 'failed'> {
-    if (!this.host.workspaceTrusted() || this.state.loading || this.state.activity !== 'idle') return 'wait';
+    if (!this.host.workspaceTrusted() || this.state.loading || this.state.activity !== 'idle' || this.handing) return 'wait';
     const fail = (problem: string): 'failed' => {
       this.saveScheduled(this.state.scheduled.some((m) => m.id === item.id) ? this.state.scheduled.map((m) => (m.id === item.id ? { ...m, problem } : m)) : [...this.state.scheduled, { ...item, problem }]);
       this.notify('warn', `A scheduled message could not be sent: ${problem} It is kept under Scheduled.`);

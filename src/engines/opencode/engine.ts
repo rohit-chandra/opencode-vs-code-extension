@@ -7,6 +7,8 @@ import type { Disposable } from '../../core/emitter';
 import type { Engine, EngineContext } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
 import { readSse } from '../../core/sse';
+import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
+import type { ServerOs } from './fileRef';
 import type {
   AgentInfo,
   Attachment,
@@ -237,6 +239,7 @@ export class OpencodeEngine implements Engine {
     this.sseAbort = undefined;
     this.server?.stop();
     this.server = undefined;
+    this.serverOsAsked = undefined;
     this.client = undefined;
     this.v2 = undefined;
   }
@@ -577,11 +580,27 @@ export class OpencodeEngine implements Engine {
 
   /* ------------------------------------------------------------- prompting */
 
+  /** The system the server runs on, from a path it reports: it decides which `file:` links the server can open. */
+  private async serverOs(): Promise<ServerOs> {
+    this.serverOsAsked ??= this.api()
+      .get<{ directory?: string; home?: string }>('path')
+      .then((p) => osOfPath(p?.directory) ?? osOfPath(p?.home) ?? hostOs())
+      .catch(() => hostOs());
+    return this.serverOsAsked;
+  }
+  private serverOsAsked: Promise<ServerOs> | undefined;
+
+  private async fileParts(attachments: Attachment[]): Promise<FilePart[]> {
+    if (attachments.length === 0) return [];
+    const os = await this.serverOs();
+    return Promise.all(attachments.map((a) => toFilePartFor(a, os)));
+  }
+
   async sendPrompt(sessionId: string, input: PromptInput): Promise<void> {
     if (this.v2) return this.v2.sendPrompt(sessionId, input);
     const parts: unknown[] = [];
     if (input.text) parts.push({ type: 'text', text: input.text });
-    parts.push(...input.attachments.map(toFilePart));
+    parts.push(...(await this.fileParts(input.attachments)));
     if (parts.length === 0) return;
     await this.api().post(`session/${sessionId}/prompt_async`, {
       parts,
@@ -594,6 +613,7 @@ export class OpencodeEngine implements Engine {
 
   async runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void> {
     if (this.v2) return this.v2.runCommand(sessionId, name, args, input);
+    const files = await this.fileParts(input.attachments);
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
     // progress arrives through the event stream.
@@ -606,7 +626,7 @@ export class OpencodeEngine implements Engine {
           agent: input.agent,
           model: input.model ? `${input.model.providerId}/${input.model.modelId}` : undefined,
           variant: input.effort,
-          parts: input.attachments.length ? input.attachments.map(toFilePart) : undefined,
+          parts: files.length ? files : undefined,
         },
         { timeoutMs: 0 },
       )
@@ -623,9 +643,8 @@ export class OpencodeEngine implements Engine {
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {
     if (this.v2) return this.v2.sessionActivity(sessionId);
-    const all = await this.api()
-      .get<Record<string, { type?: string }>>('session/status')
-      .catch(() => ({}) as Record<string, { type?: string }>);
+    // A failed request is not "idle": the caller decides what an unknown state means.
+    const all = await this.api().get<Record<string, { type?: string }>>('session/status');
     const type = all[sessionId]?.type;
     return type === 'busy' ? 'busy' : type === 'retry' ? 'retry' : 'idle';
   }
@@ -727,8 +746,20 @@ export class OpencodeEngine implements Engine {
   }
 }
 
+export type FilePart = { type: 'file'; mime: string; filename: string; url: string };
+
+/**
+ * An attachment as an opencode file part the server can read. A file the server cannot open by
+ * its path (a network share or WSL folder on Windows, a path from another system) is sent as its content.
+ */
+export async function toFilePartFor(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<FilePart> {
+  if (a.dataUrl || (a.text !== undefined && !a.path) || fileUrlFor(a.path, os, platform)) return toFilePart(a);
+  const inline = await inlineAttachment(a);
+  return { type: 'file', mime: inline.mime, filename: a.name, url: inline.url };
+}
+
 /** Convert an attachment into an opencode `FilePartInput`. */
-export function toFilePart(a: Attachment): { type: 'file'; mime: string; filename: string; url: string } {
+export function toFilePart(a: Attachment): FilePart {
   if (a.dataUrl) return { type: 'file', mime: a.mime, filename: a.name, url: a.dataUrl };
   // Text that has no file on disk: an unsaved selection, a file dropped from outside the editor, a session digest.
   if (a.text !== undefined && !a.path) {

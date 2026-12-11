@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.16.1
+
+### Fixed
+
+- **Attaching a file could fail with "File URL path must be an absolute path"** (opencode on Windows). The error is opencode refusing a link to the file, and with it the whole message. A file that cannot be handed to opencode as a plain drive-letter path, such as one in a WSL folder or on a network share (`\\wsl.localhost\…`, `\\server\share\…`), is now sent as its content instead, so it attaches like any other.
+- **After such an error the chat stayed on "Thinking…"**, which is why Enter seemed to do nothing and Send had to be clicked twice: the button was still Stop, the first click stopped a reply that was not running, and only the second sent. The chat now asks the engine whether it is really still working, after an error and whenever a reply has been quiet for a while, and frees itself when it is not.
+- **Enter and Send always do something.** A message sent while a reply is being written is no longer ignored: it waits its turn and goes out when the reply is done ("It will be sent when this reply is done"). While a reply runs and you have typed something, Send and Stop are both there.
+- A message that could not be sent (no model, not signed in, engine not running) comes back into the message box instead of being lost.
+- A file search for an `@` mention that answered after the message had gone could open its list over the empty box and take the next Enter.
+- An engine's error is shown as what went wrong, without the list of stack frames after it (the full text is in the Output log).
+
+### Changed
+
+- **Model lists start with the newest models**, for every engine and provider. The newest version of each line (Claude, GPT, Gemini, …) comes first, then the one before it, down to the oldest; within a version the larger model comes before the smaller. The order is read from the version in each model's id, so a model released later sorts itself. Claude Code keeps its own order (your account's current models first), and its earlier versions now follow newest first instead of family by family. Which model is selected does not change.
+- **The message actions button is on the right**, on the top right corner of your message, and says "Message actions" when you point at it. The menu has the same four actions, each with its description.
+
 ## v0.16.0
 
 ### Added

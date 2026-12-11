@@ -35,7 +35,7 @@ const FAMILY_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
  * picked; one that the plan does not include answers with Anthropic's own message.
  *
  * Each is offered by its full id and real name ("Opus 5.5", `claude-opus-5-5`) from the
- * catalogue that ships with the extension, newest first: the name then says which version
+ * catalogue that ships with the extension, newest version first: the name then says which version
  * runs, and it runs that version whatever an older CLI takes a bare `opus` to mean. A family
  * the catalogue does not have yet keeps its alias.
  */
@@ -45,7 +45,7 @@ export function moreModels(listed: ModelInfo[], reported: boolean, catalogue: Cl
   const base = { providerId: 'claude-code', supportsImages: true, supportsTools: true };
   const missing = reported ? 'Not in the list Claude Code reports for your account. It may need a higher plan or usage credits' : undefined;
   const newest: ModelInfo[] = [];
-  const earlier: ModelInfo[] = [];
+  const earlier: (ModelInfo & { at: [number, number, number] })[] = [];
   const families = [...new Set([...FAMILY_ALIASES, ...catalogue.map((v) => v.family)])];
   for (const family of families) {
     const versions = catalogue.filter((v) => v.family === family);
@@ -59,11 +59,13 @@ export function moreModels(listed: ModelInfo[], reported: boolean, catalogue: Cl
       // The account's own entry for the family (`opus`) already runs its newest version.
       if (i === 0 && listed.some((m) => m.modelId === family && !m.resolvedId)) return;
       if (i === 0) newest.push({ ...base, modelId: v.id, name: v.name, description: missing ?? `Newest ${cap(family)}` });
-      else earlier.push({ ...base, modelId: v.id, name: v.name, description: `Earlier ${cap(family)} version${reported ? '. Not every plan includes it' : ''}` });
+      else earlier.push({ ...base, modelId: v.id, name: v.name, description: `Earlier ${cap(family)} version${reported ? '. Not every plan includes it' : ''}`, at: [v.major, v.minor, families.indexOf(family)] });
     });
   }
   const plan: ModelInfo[] = has('opusplan') ? [] : [{ ...base, modelId: 'opusplan', name: 'Opus Plan Mode', description: 'Opus while planning, Sonnet for the rest' }];
-  return [...newest, ...plan, ...earlier];
+  // Earlier versions: the newest of them first, whatever its family (people look for the newer model).
+  earlier.sort((a, b) => b.at[0] - a.at[0] || b.at[1] - a.at[1] || a.at[2] - b.at[2]);
+  return [...newest, ...plan, ...earlier.map(({ at: _at, ...m }) => m)];
 }
 
 /**

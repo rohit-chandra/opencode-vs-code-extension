@@ -1232,6 +1232,15 @@ kbd {
   background: var(--oh-bad);
   color: #fff;
 }
+/* Stop next to Send, while a reply runs and a message is typed: Stop steps back, Send is the main action. */
+.send.stop.beside {
+  background: none;
+  color: var(--oh-bad);
+  margin-right: 2px;
+}
+.send.stop.beside:hover {
+  background: var(--oh-hover);
+}
 .controls {
   display: flex;
   align-items: center;
@@ -2995,23 +3004,67 @@ button.agent-node.selected {
   max-width: 100%;
 }
 .bubble-row > .bubble {
-  max-width: min(92%, calc(100% - 30px));
+  max-width: 92%;
 }
-/* The menu hangs under the right edge of the row, so it fits however long the message is. */
+/* The button sits on the message's top right corner; its menu hangs under it, right edges aligned. */
 .rewind-anchor {
-  position: static;
-  flex: none;
-  margin-top: 3px;
+  position: absolute;
+  top: -10px;
+  right: -7px;
 }
 .rewind-btn {
-  opacity: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  background: var(--oh-surface);
   color: var(--oh-muted);
+  opacity: 0;
   transition: opacity 0.12s;
+}
+.rewind-btn:hover:not(:disabled),
+.rewind-anchor.open .rewind-btn {
+  background: var(--oh-surface);
+  color: var(--vscode-foreground, inherit);
+  border-color: var(--vscode-focusBorder, var(--oh-border));
 }
 .msg.user:hover .rewind-btn,
 .rewind-btn:focus-visible,
 .rewind-anchor.open .rewind-btn {
   opacity: 1;
+}
+/* "Message actions", shown at once next to the button (a `title` waits a second and covers the menu). */
+.rewind-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--oh-border));
+  background: var(--vscode-editorHoverWidget-background, var(--oh-surface));
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground, inherit));
+  font-size: 0.85em;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.rewind-btn:hover::after,
+.rewind-btn:focus-visible::after {
+  opacity: 1;
+}
+.rewind-anchor.open .rewind-btn::after {
+  display: none;
+}
+.rewind-menu .menu-title {
+  padding: 4px 10px 5px;
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--oh-muted);
 }
 .app.no-rewind .rewind-anchor {
   display: none;

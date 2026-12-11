@@ -383,6 +383,120 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await t.page.close();
 });
 
+await test('send: Enter and the Send button always send, also while a reply is being written', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('textarea');
+  await t.page.focus('textarea');
+  const value = () => t.page.$eval('textarea', (el) => el.value);
+  const sends = async () => (await t.posted('send')).map((m) => m.text);
+
+  // Idle: Enter sends and empties the box; Shift+Enter is a new line; an empty box sends nothing.
+  await t.clearPosted();
+  await t.page.keyboard.type('first line');
+  await t.page.keyboard.down('Shift');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.up('Shift');
+  await t.page.keyboard.type('second line');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await sends(), ['first line\nsecond line']);
+  assert.equal(await value(), '');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.type('   ');
+  await t.page.keyboard.press('Enter');
+  assert.equal((await sends()).length, 1);
+  await t.page.$eval('textarea', (el) => ((el.value = ''), el.dispatchEvent(new Event('input', { bubbles: true }))));
+
+  // Many messages in a row, typed and sent as fast as the keyboard goes: every one arrives, whole, in order.
+  await t.clearPosted();
+  const burst = Array.from({ length: 25 }, (_, i) => `message number ${i + 1}`);
+  for (const m of burst) {
+    await t.page.keyboard.type(m, { delay: 0 });
+    await t.page.keyboard.press('Enter');
+  }
+  assert.deepEqual(await sends(), burst);
+  assert.equal(await value(), '');
+  // Enter in the same task as the last keystroke: the text in the box is what goes out, not an older copy.
+  await t.clearPosted();
+  await t.page.evaluate(() => {
+    const el = document.querySelector('textarea');
+    el.focus();
+    el.value = 'typed and sent in one breath';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  assert.deepEqual(await sends(), ['typed and sent in one breath']);
+  await t.page.waitForFunction(() => document.querySelector('textarea').value === '');
+
+  // The Send button: one click is enough.
+  await t.clearPosted();
+  await t.page.keyboard.type('by the button');
+  assert.equal(await t.page.$eval('.send:not(.stop)', (el) => el.disabled), false);
+  await t.page.click('.send:not(.stop)');
+  assert.deepEqual(await sends(), ['by the button']);
+  assert.equal(await value(), '');
+  assert.equal(await t.page.$eval('.send:not(.stop)', (el) => el.disabled), true);
+
+  // While a reply is being written. Nothing typed: the button is Stop.
+  await t.host({ type: 'patch', patch: { activity: 'busy' } });
+  await t.page.waitForSelector('.send.stop');
+  assert.equal(await t.page.$('.send:not(.stop)'), null);
+  // Something typed: Enter sends it (the host makes it wait for the reply), and nothing is stopped.
+  await t.clearPosted();
+  await t.page.focus('textarea');
+  await t.page.keyboard.type('a follow-up while it works');
+  await t.page.waitForSelector('.send:not(.stop)');
+  assert.equal(await t.page.$eval('.send:not(.stop)', (el) => el.title), 'Send when this reply is done (Enter)');
+  assert.ok(await t.page.$('.send.stop.beside'), 'Stop stays within reach next to Send');
+  await t.shot('06b-send-while-busy');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await sends(), ['a follow-up while it works']);
+  assert.equal((await t.posted('abort')).length, 0);
+  assert.equal(await value(), '');
+  // The same with the button: the first click sends, it does not stop the reply.
+  await t.clearPosted();
+  await t.page.keyboard.type('and another');
+  await t.page.click('.send:not(.stop)');
+  assert.deepEqual(await sends(), ['and another']);
+  assert.equal((await t.posted('abort')).length, 0);
+  // Stop still stops, by the button and by Escape.
+  await t.page.click('.send.stop');
+  await t.page.focus('textarea');
+  await t.page.keyboard.press('Escape');
+  assert.equal((await t.posted('abort')).length, 2);
+  // An attachment alone can be sent too.
+  await t.clearPosted();
+  await t.host({ type: 'patch', patch: { attachments: [{ id: 'a1', kind: 'file', name: 'notes.md', mime: 'text/plain', path: '/work/app/notes.md' }] } });
+  await t.page.waitForSelector('.send:not(.stop)');
+  await t.page.focus('textarea');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await sends(), ['']);
+  await t.host({ type: 'patch', patch: { attachments: [], activity: 'idle' } });
+
+  // A file search that answers after the message has gone must not open its list over the empty box
+  // and take the next Enter for itself.
+  await t.clearPosted();
+  await t.page.focus('textarea');
+  await t.page.keyboard.type('see @led');
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'searchFiles' && m.query === 'led'));
+  const req = (await t.posted('searchFiles')).pop();
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await sends(), ['see @led']);
+  await t.host({ type: 'fileResults', requestId: req.requestId, files: [{ path: '/work/app/src/core/usageLedger.ts', relative: 'src/core/usageLedger.ts' }] });
+  await sleep(150);
+  assert.equal(await t.page.$('.popup'), null);
+  await t.page.keyboard.type('next message');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await sends(), ['see @led', 'next message']);
+  assert.deepEqual(await t.posted('addPaths'), []);
+
+  // A message the host could not send comes back into the box.
+  await t.host({ type: 'insertText', text: 'this one was refused' });
+  await t.page.waitForFunction(() => document.querySelector('textarea').value === 'this one was refused');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('the file open in the editor is one click away, like Copilot\'s current file', async () => {
   const t = await open('dark', 400, 760);
   await t.host({ type: 'state', state: { ...conversation, attachments: [], activeFile: { path: '/repo/src/middleware/auth.ts', name: 'src/middleware/auth.ts' } } });
@@ -2425,25 +2539,52 @@ await test('rewind menu: fork or rewind from one of your own messages', async ()
   await t.page.hover('.msg.user .bubble');
   await sleep(200);
   assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el).opacity), '1');
+  // It sits on the right of the message, on its top right corner, and the message keeps its place at the right edge.
+  const place = await t.page.evaluate(() => {
+    const b = document.querySelector('.msg.user .bubble').getBoundingClientRect();
+    const r = document.querySelector('.msg.user .rewind-btn').getBoundingClientRect();
+    const list = document.querySelector('.messages-list').getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(document.querySelector('.messages-list')).paddingRight);
+    return { bubbleRight: b.right, bubbleTop: b.top, bubbleMid: (b.left + b.right) / 2, btnLeft: r.left, btnRight: r.right, btnTop: r.top, btnBottom: r.bottom, edge: list.right - pad, view: document.documentElement.clientWidth };
+  });
+  assert.ok(place.btnLeft > place.bubbleMid && place.btnRight >= place.bubbleRight, `the button is on the right of the message: ${JSON.stringify(place)}`);
+  assert.ok(place.btnTop < place.bubbleTop && place.btnBottom > place.bubbleTop, 'the button sits on the top edge of the message');
+  assert.ok(Math.abs(place.bubbleRight - place.edge) < 1.5, 'the message is flush with the right edge of the list');
+  assert.ok(place.btnRight <= place.view, 'the button stays inside the view');
+  // Hovering the button says what it is.
+  await t.page.hover('.msg.user .rewind-btn');
+  await sleep(200);
+  const tip = await t.page.$eval('.msg.user .rewind-btn', (el) => ({ text: getComputedStyle(el, '::after').content, opacity: getComputedStyle(el, '::after').opacity, label: el.getAttribute('aria-label'), title: el.getAttribute('title') }));
+  assert.equal(tip.text, '"Message actions"');
+  assert.equal(tip.opacity, '1');
+  assert.match(tip.label, /^Message actions/);
+  assert.equal(tip.title, null);
   await t.shot('40-rewind-button');
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
+  assert.equal(await t.text('.rewind-menu .menu-title'), 'Message actions');
+  // Every action says what it does.
+  const subs = await t.page.$$eval('.rewind-menu .menu-item .menu-sub', (els) => els.map((e) => e.textContent));
+  assert.equal(subs.length, 4);
+  assert.ok(subs.every((x) => x.length > 20), `each action has a description: ${JSON.stringify(subs)}`);
+  // The label makes way for the menu.
+  assert.equal(await t.page.$eval('.msg.user .rewind-btn', (el) => getComputedStyle(el, '::after').display), 'none');
   assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Fork session from here', 'Rewind code to here', 'Fork session and rewind code', 'Rewind session to here']);
   assert.deepEqual(await t.page.$$eval('.rewind-menu .menu-item', (els) => els.map((e) => e.disabled)), [false, false, false, false]);
   // The menu stays inside a narrow side bar.
   assert.ok(await t.page.$eval('.rewind-menu', (el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= document.documentElement.clientWidth));
   await t.shot('41-rewind-menu');
   await t.clearPosted();
-  await t.page.click('.rewind-menu .menu-item:nth-child(2)');
+  await t.page.click('.rewind-menu button.menu-item:nth-of-type(2)');
   assert.deepEqual(await t.posted('rewindCode'), [{ type: 'rewindCode', messageId: 'm1' }]);
   await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
-  await t.page.click('.rewind-menu .menu-item:nth-child(3)');
+  await t.page.click('.rewind-menu button.menu-item:nth-of-type(3)');
   assert.deepEqual(await t.posted('forkFrom'), [{ type: 'forkFrom', messageId: 'm1', rewind: true }]);
   await t.page.click('.msg.user .rewind-btn');
   await t.page.waitForSelector('.rewind-menu');
-  await t.page.click('.rewind-menu .menu-item:nth-child(4)');
+  await t.page.click('.rewind-menu button.menu-item:nth-of-type(4)');
   assert.deepEqual(await t.posted('rewindSession'), [{ type: 'rewindSession', messageId: 'm1' }]);
   await t.page.waitForSelector('.rewind-menu', { hidden: true, timeout: 2000 });
   // Escape and a click elsewhere close it.

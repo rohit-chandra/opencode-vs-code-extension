@@ -112,8 +112,11 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
 
   const submit = (value = text) => {
     if (!value.trim() && s.attachments.length === 0) return;
+    // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
     send({ type: 'send', text: value });
     setText('');
+    // A file search still on its way must not open its list over the emptied box and swallow the next Enter.
+    searchSeq.current++;
     setPopup(undefined);
   };
 
@@ -172,7 +175,8 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      if (!busy || text.trim().startsWith('/')) submit();
+      // The box itself is the source of truth: a key pressed right after typing must not see an older text.
+      submit(input.current?.value ?? text);
     }
     if (e.key === 'Escape' && busy) send({ type: 'abort' });
   };
@@ -287,12 +291,13 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
             </button>
             {menu === 'later' && <WhenMenu busy={busy} onPick={later} />}
           </span>
-          {busy ? (
-            <button type="button" class="send stop" title="Stop (Esc)" aria-label="Stop" onClick={() => send({ type: 'abort' })}>
+          {busy && (
+            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title="Stop (Esc)" aria-label="Stop" onClick={() => send({ type: 'abort' })}>
               <IconStop />
             </button>
-          ) : (
-            <button type="button" class="send" title="Send (Enter)" aria-label="Send" disabled={!text.trim() && s.attachments.length === 0} onClick={() => submit()}>
+          )}
+          {(!busy || !nothingToSend) && (
+            <button type="button" class="send" title={busy ? 'Send when this reply is done (Enter)' : 'Send (Enter)'} aria-label={busy ? 'Send when this reply is done' : 'Send'} disabled={nothingToSend} onClick={() => submit(input.current?.value ?? text)}>
               <IconSend />
             </button>
           )}

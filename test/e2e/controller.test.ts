@@ -12,6 +12,7 @@ import { secretKeyFor } from '../../src/engines/direct/presets';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { McpManager } from '../../src/mcp/manager';
 import type { McpServerConfig } from '../../src/mcp/manager';
+import type { ViewState } from '../../src/shared/protocol';
 import type { EngineId, Part } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { multiAttachments } from '../helpers/attachments';
@@ -579,6 +580,73 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.notice!.text).toMatch(/^Send a message later with \/later <when> <message>/);
   });
 
+  it('a message sent while a reply is being written waits its turn instead of being dropped', async () => {
+    controller.scheduleRetryMs = 300;
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: 'count slowly and carefully from one to twenty please [[slow]]' });
+    await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant'), 30_000, 'reply started');
+    // Enter, or a click on Send, while the reply is still running.
+    await controller.handleMessage({ type: 'send', text: 'and one more thing' });
+    expect(host.view!.notice).toMatchObject({ level: 'info', text: 'It will be sent when this reply is done.' });
+    expect(host.view!.scheduled).toMatchObject([{ text: 'and one more thing' }]);
+    expect(host.view!.messages.filter((m) => m.role === 'user')).toHaveLength(1);
+    const v = await host.until((s) => s.messages.filter((m) => m.role === 'user').length === 2 && s.scheduled.length === 0, 60_000, 'the second message to follow');
+    expect(texts(v.messages.filter((m) => m.role === 'user')[1].parts).join('')).toBe('and one more thing');
+    expect(v.messages.filter((m) => m.role === 'assistant')[0].completedAt).toBeDefined();
+    await host.until((s) => s.activity === 'idle', 60_000, 'its reply');
+  });
+
+  it('a message the server refuses does not leave the chat stuck on "working": Enter and Send work again', async () => {
+    const engine = engines.get('opencode') as OpencodeEngine;
+    const realSend = engine.sendPrompt.bind(engine);
+    controller.errorCheckMs = 200;
+    await controller.handleMessage({ type: 'newSession' });
+    // What an attachment the server cannot open did before 0.16.1: the request is accepted, the message is then
+    // refused with an error, and no "idle" follows.
+    const badUrl = process.platform === 'win32' ? 'file:///no-drive/notes.txt' : 'file://some-host/notes.txt';
+    engine.sendPrompt = async (sessionId, input) => {
+      const api = (engine as unknown as { api(): { post(path: string, body: unknown): Promise<unknown> } }).api();
+      await api.post(`session/${sessionId}/prompt_async`, { parts: [{ type: 'text', text: input.text }, { type: 'file', mime: 'text/plain', filename: 'notes.txt', url: badUrl }], model: { providerID: input.model!.providerId, modelID: input.model!.modelId } });
+    };
+    try {
+      await controller.handleMessage({ type: 'send', text: 'read the attachment' });
+      const refused = await host.until((s) => s.notice?.level === 'error', 30_000, 'the server\'s error');
+      expect(refused.notice!.text).toMatch(/File URL/);
+      // What went wrong, not a stack trace.
+      expect(refused.notice!.text).not.toMatch(/\.js:\d+/);
+      expect(refused.notice!.text.length).toBeLessThan(200);
+      await host.until((s) => s.activity === 'idle', 10_000, 'the chat to be free again');
+    } finally {
+      engine.sendPrompt = realSend;
+      controller.errorCheckMs = 1_500;
+    }
+    // The next message goes straight out.
+    await controller.handleMessage({ type: 'send', text: 'hello again' });
+    const v = await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && !!m.completedAt), 60_000, 'the next reply');
+    expect(texts(v.messages.filter((m) => m.role === 'assistant').pop()!.parts).join('')).toContain('hello again');
+    expect(v.scheduled).toEqual([]);
+  });
+
+  it('a reply whose end the engine never announced is noticed, and a message typed meanwhile is sent', async () => {
+    controller.scheduleRetryMs = 300;
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: 'short one' });
+    await host.until((s) => s.activity === 'idle' && s.messages.some((m) => m.role === 'assistant' && !!m.completedAt), 60_000, 'first reply');
+    // The view says "working" although the engine is done: the lost "idle" event.
+    (controller as unknown as { set(p: Partial<ViewState>): void }).set({ activity: 'busy' });
+    expect(host.view!.activity).toBe('busy');
+    await controller.handleMessage({ type: 'send', text: 'are you still there' });
+    const v = await host.until((s) => s.activity === 'idle' && s.messages.filter((m) => m.role === 'user').length === 2 && s.messages.filter((m) => m.role === 'assistant' && !!m.completedAt).length === 2, 60_000, 'the message to go out');
+    expect(v.scheduled).toEqual([]);
+
+    // Nobody types: the quiet engine is asked by itself.
+    controller.activityCheckMs = 300;
+    (controller as unknown as { set(p: Partial<ViewState>): void }).set({ activity: 'busy' });
+    (controller as unknown as { watchActivity(): void }).watchActivity();
+    await host.until((s) => s.activity === 'idle', 10_000, 'the stale "working" to clear');
+    controller.activityCheckMs = 15_000;
+  });
+
   it('send later: scheduled messages come back after a restart, and missed ones wait when that is the setting', async () => {
     const now = Date.now();
     const saved = [
@@ -927,6 +995,28 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     }
   });
 
+  it('lists every provider\'s models newest first, whatever order the engine gave them in', async () => {
+    const opencode = engines.get('opencode')!;
+    const real = opencode.listProviders.bind(opencode);
+    // A provider with models of several makers, in no order, as an account's own list can be.
+    const listed = ['gpt-4.1', 'claude-sonnet-4-5', 'gpt-5.5-mini', 'claude-3-5-haiku-20241022', 'gpt-5', 'claude-opus-5-5', 'gpt-5.5', 'claude-sonnet-5-5'];
+    opencode.listProviders = async () => [...(await real()), { id: 'zoo', name: 'Zoo', connected: true, models: listed.map((modelId) => ({ providerId: 'zoo', modelId, name: modelId })) }];
+    controller.modelCheckIntervalMs = 0;
+    const selected = host.view!.model;
+    try {
+      await controller.handleMessage({ type: 'modelsShown' });
+      const v = await host.until((s) => s.providers.some((p) => p.id === 'zoo'), 10_000, 'the new provider');
+      expect(v.providers.find((p) => p.id === 'zoo')!.models.map((m) => m.modelId)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-5.5', 'gpt-5.5-mini', 'claude-sonnet-4-5', 'gpt-5', 'claude-3-5-haiku-20241022', 'gpt-4.1']);
+      // Sorting the list does not change which model is selected.
+      expect(v.model).toEqual(selected);
+    } finally {
+      opencode.listProviders = real;
+      await controller.handleMessage({ type: 'modelsShown' });
+      await host.until((s) => !s.providers.some((p) => p.id === 'zoo'), 10_000, 'back to the real list');
+      controller.modelCheckIntervalMs = 15_000;
+    }
+  });
+
   it('/feedback opens the form with diagnostics, and sending it opens a pre-filled GitHub issue', async () => {
     host.opened = [];
     await controller.handleMessage({ type: 'send', text: '/feedback idea a cape for Oki' });
@@ -1075,6 +1165,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'send', text: 'should not go out' });
     expect(host.view!.notice!.text).toMatch(/untrusted workspaces/);
     expect(host.view!.messages).toEqual([]);
+    // The message box was emptied when it was sent: the text comes back instead of being lost.
+    expect(host.posted[host.posted.length - 1]).toEqual({ type: 'insertText', text: 'should not go out' });
     host.trusted = true;
   });
 

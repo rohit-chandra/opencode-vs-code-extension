@@ -3,7 +3,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
 import type { StepKind } from '../../../src/shared/steps';
@@ -330,7 +330,7 @@ function CopyReply({ message }: { message: ChatMessage }) {
     <button
       type="button"
       class={`msg-action copy-reply ${copied ? 'done' : ''}`}
-      title={copied ? 'Copied' : 'Copy response'}
+      data-tip={copied ? 'Copied' : 'Copy'}
       aria-label={copied ? 'Copied' : 'Copy response'}
       onClick={(e) => {
         e.stopPropagation();
@@ -338,8 +338,7 @@ function CopyReply({ message }: { message: ChatMessage }) {
         setCopied(true);
       }}
     >
-      {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
-      <span class="msg-action-label">{copied ? 'Copied' : 'Copy'}</span>
+      {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
     </button>
   );
 }
@@ -365,14 +364,54 @@ function BookmarkReply({ message }: { message: ChatMessage }) {
     <button
       type="button"
       class={`msg-action bookmark ${on ? 'on' : ''}`}
-      title={on ? 'Remove the bookmark' : 'Bookmark response: find it again with /bookmarks'}
+      data-tip={on ? 'Remove the bookmark' : 'Bookmark'}
       aria-label={on ? 'Remove the bookmark' : 'Bookmark response'}
       aria-pressed={on}
       onClick={() => send({ type: 'bookmark', messageId: message.id, on: !on })}
     >
-      <IconBookmark size={13} />
-      <span class="msg-action-label">{on ? 'Bookmarked' : 'Bookmark'}</span>
+      <IconBookmark size={14} />
     </button>
+  );
+}
+
+/**
+ * The "i" under a reply: which model answered, the tokens and the cost, shown while the button
+ * is hovered or focused. The footer itself stays three icons wide.
+ */
+function ReplyInfo({ message }: { message: ChatMessage }) {
+  const u = message.usage!;
+  const [below, setBelow] = useState(false);
+  // The card opens over the reply; under a reply at the very top of the list there is no room, so it opens downwards.
+  const place = (e: { currentTarget: EventTarget | null }) => {
+    const el = e.currentTarget as HTMLElement;
+    const top = el.closest('.messages')?.getBoundingClientRect().top ?? 0;
+    setBelow(el.getBoundingClientRect().top - top < 150);
+  };
+  const calls = message.calls ?? 1;
+  const notes = [
+    calls > 1 ? `This reply took ${calls} model calls, and each one reads the conversation again.` : '',
+    message.contextTokens ? `Context after this reply: ${message.contextTokens.toLocaleString()} tokens.` : '',
+    u.estimated ? 'Token counts are estimates.' : '',
+    u.cost > 0 ? costSource(u, message.model) : '',
+  ].filter(Boolean);
+  return (
+    <span class={`reply-info ${below ? 'below' : ''}`} onMouseEnter={place} onFocusIn={place}>
+      <button type="button" class="msg-action" aria-label="Reply details: model, tokens and cost" aria-describedby={`info-${message.id}`}>
+        <IconInfo size={14} />
+      </button>
+      <div class="reply-info-card" role="tooltip" id={`info-${message.id}`}>
+        {/* The model that answered, as the provider names it: a model's own idea of its name can be out of date. */}
+        {message.model && <div class="meta-model">{message.model.modelId}</div>}
+        <div class="meta" title={usageDetail(u)}>
+          <span>{compact(tokensIn(u))} in</span>
+          {tokensCached(u) > 0 && <span class="meta-cached">{compact(tokensCached(u))} cached</span>}
+          <span>{compact(tokensOut(u))} out</span>
+          {calls > 1 && <span>{calls} calls</span>}
+          {u.cost > 0 && <span>{costText(u, message.model)}</span>}
+        </div>
+        {notes.length > 0 && <div class="meta-note">{notes.join(' ')}</div>}
+      </div>
+    </span>
   );
 }
 
@@ -542,20 +581,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
         <div class="msg-foot">
           {canCopy && <CopyReply message={message} />}
           {canCopy && !message.id.startsWith('local_') && <BookmarkReply message={message} />}
-          {u && message.completedAt && (
-            <div
-              class="meta"
-              title={`${message.model ? `${message.model.modelId}: ` : ''}${usageDetail(u)}.${(message.calls ?? 1) > 1 ? ` This reply took ${message.calls} model calls, and each one reads the conversation again.` : ''}${message.contextTokens ? ` Context after this reply: ${message.contextTokens.toLocaleString()} tokens.` : ''}${u.estimated ? ' Token counts are estimates.' : ''}${u.cost > 0 ? ` ${costSource(u, message.model)}` : ''}`}
-            >
-              {/* The model that answered, as the provider names it: a model's own idea of its name can be out of date. */}
-              {canCopy && message.model && <span class="meta-model">{message.model.modelId}</span>}
-              <span>{compact(tokensIn(u))} in</span>
-              {tokensCached(u) > 0 && <span class="meta-cached">{compact(tokensCached(u))} cached</span>}
-              <span>{compact(tokensOut(u))} out</span>
-              {(message.calls ?? 1) > 1 && <span>{message.calls} calls</span>}
-              {u.cost > 0 && <span>{costText(u, message.model)}</span>}
-            </div>
-          )}
+          {u && message.completedAt && <ReplyInfo message={message} />}
         </div>
       )}
     </div>

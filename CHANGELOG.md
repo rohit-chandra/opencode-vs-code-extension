@@ -2,6 +2,7 @@
 
 ## v0.18.1
 
+- **Less under each reply.** Copy and bookmark are icons now, and each says what it is when you point at it. The model name and the token counts (in, cached, out), the number of model calls and the cost are no longer written under every reply: they are behind a third icon, **i**, which shows them while you point at it. The session's total stays next to the composer.
 - **A short message stays on one line.** A message of a word or two ("hi") was broken in the middle of the word, one letter per line. The bubble is now as wide as its text, up to 92% of the column, as before.
 
 ## v0.18.0

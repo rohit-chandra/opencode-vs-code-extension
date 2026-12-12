@@ -137,10 +137,27 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Bash');
   assert.ok(await t.page.$('.code .hljs-keyword'), 'code is syntax highlighted');
   assert.equal(await t.text('.code-lang'), 'ts');
-  // Under the reply: the model that answered, then what it used. Input read back from the prompt
-  // cache is counted apart from new input, and is not part of the session's total.
-  assert.match(await t.text('.msg.assistant .meta'), /^claude-sonnet-5-5.*8\.2k in.*15k cached.*852 out.*\$0\.04$/s);
-  assert.match(await t.page.$eval('.msg.assistant .meta', (el) => el.title), /^claude-sonnet-5-5: 8,240 new input tokens, 15,200 read back from the prompt cache/);
+  // Under the reply: three icons and no text. The model that answered and what it used are in the
+  // details card. Input read back from the prompt cache is counted apart from new input, and is
+  // not part of the session's total.
+  assert.equal(await t.page.$eval('.msg.assistant .msg-foot', (el) => [...el.querySelectorAll('.msg-action')].length), 3);
+  assert.equal(await t.page.$eval('.msg.assistant .msg-foot', (el) => [...el.querySelectorAll('.msg-action')].map((b) => b.textContent).join('')), '');
+  assert.ok(await t.page.$eval('.msg.assistant .msg-foot', (el) => el.getBoundingClientRect().height < 30), 'the footer is one row of icons');
+  assert.equal(await t.page.$eval('.msg.assistant .reply-info-card', (el) => getComputedStyle(el).visibility), 'hidden');
+  assert.match(await t.text('.msg.assistant .reply-info-card'), /^claude-sonnet-5-5.*8\.2k in.*15k cached.*852 out.*\$0\.04/s);
+  assert.match(await t.page.$eval('.msg.assistant .meta', (el) => el.title), /^8,240 new input tokens, 15,200 read back from the prompt cache/);
+  // Pointing at an icon says what it is; pointing at the "i" opens the card, inside the view.
+  await t.page.hover('.msg.assistant .copy-reply');
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.msg.assistant .copy-reply'), '::after').opacity === '1', { timeout: 5000 });
+  assert.equal(await t.page.$eval('.msg.assistant .copy-reply', (el) => getComputedStyle(el, '::after').content), '"Copy"');
+  assert.equal(await t.page.$eval('.msg.assistant .msg-action.bookmark', (el) => el.getAttribute('data-tip')), 'Bookmark');
+  await t.page.hover('.msg.assistant .reply-info .msg-action');
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.msg.assistant .reply-info-card')).opacity === '1', { timeout: 5000 });
+  const card = await t.page.$eval('.msg.assistant .reply-info-card', (el) => { const r = el.getBoundingClientRect(); const m = document.querySelector('.messages').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, view: document.documentElement.clientWidth, mTop: m.top, mBottom: m.bottom }; });
+  assert.ok(card.left >= 0 && card.right <= card.view && card.top >= card.mTop && card.bottom <= card.mBottom, `the details card is inside the view: ${JSON.stringify(card)}`);
+  assert.notEqual(await t.page.$eval('.msg.assistant .reply-info-card', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the card covers the reply under it');
+  await t.shot('61-reply-details');
+  await t.page.mouse.move(2, 2);
   assert.match(await t.text('.pill.session-tokens'), /^9\.1k · \$0\.04$/);
   assert.match(await t.page.$eval('.usage-btn', (el) => el.title), /8,240 new input tokens, 15,200 read back from the prompt cache.*612 output tokens, 240 thinking tokens, \$0\.04/);
   assert.ok(await t.page.$('.md table'), 'tables render');
@@ -1281,10 +1298,10 @@ await test('copy button on every response', async () => {
   await t.clearPosted();
   await t.page.click('.msg.assistant .copy-reply');
   assert.deepEqual(await t.posted('copy'), [{ type: 'copy', text: reply }]);
-  await t.page.waitForFunction(() => /Copied/.test(document.querySelector('.copy-reply')?.textContent ?? ''));
+  await t.page.waitForFunction(() => document.querySelector('.copy-reply')?.getAttribute('data-tip') === 'Copied');
   assert.match(await t.text('.msg.assistant .msg-foot .meta'), /8\.2k in/);
   await t.shot('19-copy-response-dark');
-  await t.page.waitForFunction(() => /^Copy$/.test(document.querySelector('.copy-reply')?.textContent ?? ''), { timeout: 4000 });
+  await t.page.waitForFunction(() => document.querySelector('.copy-reply')?.getAttribute('data-tip') === 'Copy', { timeout: 4000 });
   // A reply that is still streaming offers no copy button yet; it appears once it is done.
   const streaming = { id: 'm3', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now(), parts: [{ id: 'q1', type: 'text', text: 'Half an ans' }] };
   await t.host({ type: 'patch', patch: { messages: [...conversation.messages, streaming], activity: 'busy' } });
@@ -1587,7 +1604,7 @@ await test('Copilot replies are shown in AI credits, with ≈ when the tokens we
   const t = await open();
   await t.host({ type: 'state', state: { ...conversation, engine: 'vscode-lm', agents: [], agent: undefined, sessionId: 's1', model: { providerId: 'copilot', modelId: 'claude-sonnet-5.5' }, messages: [ask('u1'), reply('a1', exact), ask('u2'), reply('a2', estimated)], sessionUsage: { engine: 'vscode-lm', sessionId: 's1', messages: 2, usage: { input: 51000, output: 3000, reasoning: 0, cacheRead: 0, cacheWrite: 10000, cost: 0.157 } } } });
   await t.page.waitForSelector('.msg-foot .meta');
-  const metas = await t.page.$$eval('.msg-foot .meta', (els) => els.map((e) => ({ last: e.lastElementChild.textContent, title: e.getAttribute('title') })));
+  const metas = await t.page.$$eval('.msg-foot .meta', (els) => els.map((e) => ({ last: e.lastElementChild.textContent, title: e.parentElement.querySelector('.meta-note')?.textContent ?? '' })));
   assert.equal(metas[0].last, '14.5 credits');
   assert.match(metas[0].title, /from the tokens Copilot reported for this reply \(\$0\.14\)|from the tokens Copilot reported for this reply \(\$0\.15\)/);
   assert.equal(metas[1].last, '≈ 1.2 credits');
@@ -2133,8 +2150,9 @@ await test('tokens: model calls, context after a reply, and why a first request 
   await t.host({ type: 'state', state: claude });
   await t.page.waitForSelector('.msg.assistant .meta');
   // The reply names the model that really answered, and keeps cache reads apart from new input.
-  assert.equal(await t.text('.msg.assistant .meta'), 'claude-opus-5-553k in310k cached900 out6 calls$0.41');
-  assert.match(await t.page.$eval('.msg.assistant .meta', (el) => el.title), /This reply took 6 model calls, and each one reads the conversation again\. Context after this reply: 64,000 tokens\./);
+  assert.equal(await t.text('.msg.assistant .meta-model'), 'claude-opus-5-5');
+  assert.equal(await t.text('.msg.assistant .meta'), '53k in310k cached900 out6 calls$0.41');
+  assert.match(await t.text('.msg.assistant .meta-note'), /This reply took 6 model calls, and each one reads the conversation again\. Context after this reply: 64,000 tokens\./);
   // The session total does not count the 310k that were only read back.
   assert.equal(await t.text('.pill.session-tokens'), '54k · $0.41');
   // The context meter shows the size of the context (64k of 200k), not six times that.
@@ -2153,7 +2171,7 @@ await test('tokens: model calls, context after a reply, and why a first request 
   ];
   await t.host({ type: 'state', state: { ...conversation, messages: big, usage: usageSummary, sessionUsage: { ...conversation.sessionUsage, usage: usage(340, 1263, { cacheRead: 362_000, cacheWrite: 361_000, cost: 1.91 }), messages: 2 } } });
   await t.page.waitForSelector('[data-message-id="b2"] .meta');
-  assert.equal(await t.text('[data-message-id="b1"] .meta'), 'claude-opus-5-5361k in1.2k out$1.83');
+  assert.equal(await t.text('[data-message-id="b1"] .meta'), '361k in1.2k out$1.83');
   // A tool step has no reply text, so it does not repeat the model's name.
   assert.equal(await t.text('[data-message-id="b2"] .meta'), '300 in362k cached63 out$0.08');
   await t.page.click('.usage-btn');
@@ -2891,7 +2909,7 @@ await test('bookmarks: bookmark a reply, list the bookmarks and go to one', asyn
   // The host answers with the session's bookmarks: the action shows it, and the header gains a button with the count.
   await t.host({ type: 'patch', patch: { bookmarks: ['m2'] } });
   await t.page.waitForSelector('.msg-action.bookmark.on');
-  assert.equal(await t.text('.msg-action.bookmark .msg-action-label'), 'Bookmarked');
+  assert.equal(await t.page.$eval('.msg-action.bookmark', (el) => el.getAttribute('data-tip')), 'Remove the bookmark');
   assert.equal(await t.text('.bookmarks-btn .badge'), '1');
   await t.page.hover('.msg.assistant .md');
   await t.shot('48-bookmarked');

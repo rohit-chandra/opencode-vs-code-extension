@@ -2811,10 +2811,20 @@ await test('search: Ctrl+F marks the matches, steps through them and opens a ste
   await t.page.waitForSelector('.find-bar .find-input');
   await t.page.type('.find-input', 'VERIFY');
   await t.page.waitForFunction(() => /^1 of \d+$/.test(document.querySelector('.find-count')?.textContent ?? ''));
-  // The count and the marks settle a moment after the last key: wait until they agree before reading them.
-  await t.page
-    .waitForFunction(() => Number((document.querySelector('.find-count')?.textContent ?? '').split(' of ')[1]) > (globalThis.CSS.highlights.get('oh-find')?.size ?? Infinity), { timeout: 5000 })
-    .catch(() => undefined);
+  // The count is worked out a moment after each key, so "1 of N" can still be the count for the
+  // first letters. Wait until it has stayed the same for half a second before reading it.
+  await t.page.waitForFunction(
+    () => {
+      const now = document.querySelector('.find-count')?.textContent ?? '';
+      const w = globalThis;
+      if (w.__findSeen !== now) {
+        w.__findSeen = now;
+        w.__findSince = performance.now();
+      }
+      return /^1 of \d+$/.test(now) && performance.now() - w.__findSince > 500;
+    },
+    { timeout: 8000, polling: 50 },
+  );
   const total = Number((await t.text('.find-count')).split(' of ')[1]);
   // On the page: the grep step's title and the code in the reply. Folded: the thinking and the grep step's input.
   const onPage = await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find').size);

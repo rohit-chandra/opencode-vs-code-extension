@@ -2647,6 +2647,31 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   await light.page.close();
 });
 
+await test('short messages: a one-word message stays on one line, a long one still wraps', async () => {
+  const t = await open('dark', 420, 620);
+  const user = (id, text) => ({ id, sessionId: 'ses_1', role: 'user', createdAt: Date.now(), parts: [{ id: `${id}p`, type: 'text', text }] });
+  await t.host({ type: 'state', state: { ...conversation, messages: [user('w1', 'hi'), user('w2', 'how are you?'), user('w3', 'Please read every file under src/middleware and tell me which of them call verify() more than once per request, with line numbers.')] } });
+  await t.page.waitForSelector('[data-message-id="w3"] .bubble');
+  const boxes = await t.page.evaluate(() => {
+    const list = document.querySelector('.messages-list');
+    const inner = list.getBoundingClientRect().width - parseFloat(getComputedStyle(list).paddingLeft) - parseFloat(getComputedStyle(list).paddingRight);
+    return ['w1', 'w2', 'w3'].map((id) => {
+      const el = document.querySelector(`[data-message-id="${id}"] .bubble`);
+      const cs = getComputedStyle(el);
+      const lines = Math.round((el.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2) / parseFloat(cs.lineHeight));
+      return { lines, share: el.getBoundingClientRect().width / inner, right: el.getBoundingClientRect().right, edge: list.getBoundingClientRect().right - parseFloat(getComputedStyle(list).paddingRight) };
+    });
+  });
+  assert.equal(boxes[0].lines, 1, `"hi" is one line: ${JSON.stringify(boxes[0])}`);
+  assert.equal(boxes[1].lines, 1, `"how are you?" is one line: ${JSON.stringify(boxes[1])}`);
+  assert.ok(boxes[2].lines > 1, 'a long message wraps');
+  assert.ok(boxes[2].share <= 0.92 + 0.005 && boxes[2].share > 0.85, `a long message takes at most 92% of the column: ${boxes[2].share}`);
+  assert.ok(boxes.every((b) => Math.abs(b.right - b.edge) < 1.5), 'every message is flush with the right edge');
+  await t.shot('60-short-messages');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('rewind menu: fork or rewind from one of your own messages', async () => {
   const t = await open('dark', 420, 620);
   await t.host({ type: 'state', state: conversation });

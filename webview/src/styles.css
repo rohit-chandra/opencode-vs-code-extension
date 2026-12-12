@@ -3001,10 +3001,15 @@ button.agent-node.selected {
   align-items: flex-start;
   justify-content: flex-end;
   gap: 4px;
-  max-width: 100%;
+  /*
+   * The width limit is on the row, not on the bubble: the row is as wide as its text, and a
+   * percentage of that on the bubble made it narrower than a short message ("hi" broke in two).
+   */
+  max-width: 92%;
 }
 .bubble-row > .bubble {
-  max-width: 92%;
+  max-width: 100%;
+  min-width: 0;
 }
 /* The button sits on the message's top right corner; its menu hangs under it, right edges aligned. */
 .rewind-anchor {

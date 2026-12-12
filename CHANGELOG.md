@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.18.1
+
+- **A short message stays on one line.** A message of a word or two ("hi") was broken in the middle of the word, one letter per line,. The bubble is now as wide as its text, up to 92% of the column, as before.
+
 ## v0.18.0
 
 ### Added

@@ -27,6 +27,8 @@ export interface FaceParams {
   energy: number;
   /** 0 (closed) .. 1 (open). */
   blink: number;
+  /** Dark glasses over the eyes. The brows, the tilt of the lenses and the mouth carry the mood. */
+  shades?: boolean;
 }
 
 const INK = '#172033';
@@ -146,8 +148,12 @@ export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: F
     }
     g.restore();
   };
-  eye(cx - gap, -1);
-  eye(cx + gap, 1);
+  // Asleep, the glasses have slipped down and the closed eyes show above them.
+  if (!p.shades || mood === 'sleepy') {
+    eye(cx - gap, -1);
+    eye(cx + gap, 1);
+  }
+  if (p.shades) drawShades(g, w, h, { mood, t, cx, cy: cy + (mood === 'sleepy' ? h * 0.15 : 0), gap, gx });
 
   // Brows
   g.strokeStyle = INK;
@@ -286,6 +292,66 @@ export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: F
       g.beginPath();
       g.arc(mx, my - h * 0.05, w * 0.055, Math.PI * 0.2, Math.PI * 0.8);
       g.stroke();
+  }
+}
+
+const LENS = '#0b0d12';
+
+/** Two dark lenses, a bridge and the start of each arm. */
+function drawShades(g: CanvasRenderingContext2D, w: number, h: number, o: { mood: Mood; t: number; cx: number; cy: number; gap: number; gx: number }): void {
+  const { mood, t, cx, cy, gap } = o;
+  const lw = w * 0.158; // half the width of a lens
+  const lh = h * (mood === 'waiting' || mood === 'listening' ? 0.165 : 0.15);
+  // Outer corners drop when sad, inner corners when concentrating.
+  const tilt = mood === 'sad' ? -0.16 : mood === 'working' ? 0.13 : mood === 'thinking' ? 0.05 : 0;
+  const lift = mood === 'happy' || mood === 'excited' ? -h * 0.012 : 0;
+  g.strokeStyle = LENS;
+  g.fillStyle = LENS;
+  g.lineWidth = w * 0.026;
+  g.beginPath();
+  g.moveTo(cx - gap + lw * 0.6, cy - lh * 0.55 + lift);
+  g.quadraticCurveTo(cx, cy - lh * 0.8 + lift, cx + gap - lw * 0.6, cy - lh * 0.55 + lift);
+  g.stroke();
+  for (const side of [-1, 1] as const) {
+    g.beginPath();
+    g.moveTo(cx + side * (gap + lw * 0.9), cy - lh * 0.5 + lift);
+    g.lineTo(cx + side * (gap + lw * 1.75), cy - lh * 0.72 + lift);
+    g.stroke();
+    g.save();
+    g.translate(cx + side * gap, cy + lift);
+    g.rotate(side * tilt);
+    const r = lh * 0.55;
+    g.beginPath();
+    // Flat on top, rounder underneath.
+    g.moveTo(-lw + r * 0.5, -lh);
+    g.lineTo(lw - r * 0.5, -lh);
+    g.quadraticCurveTo(lw, -lh, lw, -lh + r * 0.5);
+    g.lineTo(lw * 0.96, lh - r);
+    g.quadraticCurveTo(lw * 0.92, lh, lw * 0.92 - r, lh);
+    g.lineTo(-lw * 0.92 + r, lh);
+    g.quadraticCurveTo(-lw * 0.92, lh, -lw * 0.96, lh - r);
+    g.lineTo(-lw, -lh + r * 0.5);
+    g.quadraticCurveTo(-lw, -lh, -lw + r * 0.5, -lh);
+    g.closePath();
+    g.fill();
+    // A streak of light that follows the gaze; it flickers when excited.
+    g.save();
+    g.clip();
+    g.globalAlpha = mood === 'excited' ? 0.5 + 0.3 * Math.sin(t * 9 + side) : mood === 'sleepy' ? 0.18 : 0.34;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = w * 0.022;
+    const sx = -lw * 0.45 + o.gx * lw * 0.3;
+    g.beginPath();
+    g.moveTo(sx - lw * 0.1, lh * 0.7);
+    g.lineTo(sx + lw * 0.45, -lh * 0.9);
+    g.stroke();
+    g.lineWidth = w * 0.009;
+    g.beginPath();
+    g.moveTo(sx + lw * 0.22, lh * 0.7);
+    g.lineTo(sx + lw * 0.77, -lh * 0.9);
+    g.stroke();
+    g.restore();
+    g.restore();
   }
 }
 

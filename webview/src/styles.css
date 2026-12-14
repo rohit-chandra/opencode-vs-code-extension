@@ -4129,3 +4129,48 @@ button.agent-node.selected {
 .msg.assistant > .md {
   padding-block: 2px;
 }
+
+/* ---- Agent Smith on the edge of the message box ----
+ * A layer over the chat that takes no clicks; only the character himself can be pressed.
+ * He is moved with a transform, so nothing around him is laid out again.
+ */
+.app {
+  position: relative;
+}
+.roamer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+.roamer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 60px;
+  will-change: transform;
+}
+.roamer-hit {
+  position: absolute;
+  left: 22%;
+  top: 20%;
+  width: 56%;
+  height: 64%;
+  border-radius: 40%;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.roamer[data-state='carried'] > .roamer-hit {
+  cursor: grabbing;
+}
+.roamer[data-state='carried'],
+.roamer[data-state='fall'] {
+  z-index: 1;
+}
+/* Room under the last line of a reply, so he never stands in front of it. */
+.with-avatar .messages-list {
+  padding-bottom: 46px;
+}

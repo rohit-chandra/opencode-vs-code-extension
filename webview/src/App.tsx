@@ -2,17 +2,17 @@ import { useEffect, useState } from 'preact/hooks';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
-import { Avatar } from './components/Avatar';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
+import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
 import { shortAge } from './format';
-import { deriveMood, moodDeadline, useAgents, useFileDrag, useStore, useTick } from './hooks';
-import { IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconRefresh, IconUser, IconWarn } from './icons';
+import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
+import { IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef } from '../../src/shared/types';
 import { setPreviews } from './markdown';
@@ -132,11 +132,13 @@ export function App() {
   // Moods such as "speaking" depend on elapsed time, so re-evaluate while they can change.
   useTick(busy || s.loading, 300);
   const [, settle] = useState(0);
-  const [poke, setPoke] = useState(0);
-  const { mood, caption, work } = deriveMood(s);
+  const info = deriveMood(s);
+  const { mood, work } = info;
+  // What is going on, said in one line above the message box, and only while there is something to say.
+  const status = statusLine(info, s);
   // Timed moods (celebrating, listening, dozing off) end on their own: re-render exactly then.
   useEffect(() => {
-    const wait = moodDeadline() ?? (mood === 'idle' ? 60_000 : undefined);
+    const wait = moodDeadline();
     if (wait === undefined) return;
     const id = setTimeout(() => settle((n) => n + 1), wait + 30);
     return () => clearTimeout(id);
@@ -219,28 +221,6 @@ export function App() {
       </header>
 
       <div class="body">
-        {s.avatar.enabled && (
-          <div class="stage" data-mood={mood}>
-            <button type="button" class="stage-oki" title="Say hi" aria-label="Poke the companion" onClick={() => setPoke((n) => n + 1)}>
-              <Avatar mood={mood} work={work} style={s.avatar.style} poke={poke} accent={brand?.color} />
-            </button>
-            <button type="button" class="icon-btn stage-swap" title={s.avatar.style === 'buddy' ? 'Switch to dots' : 'Switch to Agent Smith'} aria-label="Switch companion style" onClick={() => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' })}>
-              <IconRefresh size={12} />
-            </button>
-            <div class="stage-text">
-              <div class="stage-caption" aria-live="polite">
-                {caption}
-              </div>
-              {!empty && (
-                <div class="stage-sub">
-                  {brand && <span class="brand-dot" title={brand.label} aria-label={brand.label} />}
-                  {[ENGINE_LABELS[s.engine], s.model?.modelId].filter(Boolean).join(', ')}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {empty ? (
           <div class="welcome">
             <div class="brand-mark">
@@ -292,9 +272,10 @@ export function App() {
 
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
 
-        {!s.avatar.enabled && busy && (
-          <div class="status-line" aria-live="polite">
-            <span class="spinner" /> {caption}
+        {status && (
+          <div class={`status-line ${mood === 'sad' ? 'bad' : ''}`} aria-live="polite">
+            {busy && mood !== 'waiting' && <span class="spinner" />}
+            <span class="status-text">{status}</span>
           </div>
         )}
 
@@ -317,6 +298,7 @@ export function App() {
         {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
+      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} />}
       <Requests permissions={s.permissions} questions={s.questions} />
       <Scheduled s={s} />
       <Composer s={s} agents={agents} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />

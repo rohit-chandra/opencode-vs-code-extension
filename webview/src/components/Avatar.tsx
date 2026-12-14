@@ -24,8 +24,11 @@ function loadAvatarBundle(): Promise<void> {
   return loading;
 }
 
-/** `accent`: the colour of the model's maker, which the companion takes; undefined keeps its own teal. */
-export function Avatar({ mood, work, style, poke, accent }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string }) {
+/**
+ * `accent`: the colour of the model's maker, which the companion takes; undefined keeps its own teal.
+ * `onHandle`: told when the character is there to be moved about (and with `undefined` when it is gone).
+ */
+export function Avatar({ mood, work, style, poke, accent, onHandle }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string; onHandle?: (handle: AvatarHandle | undefined) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<AvatarHandle | undefined>(undefined);
   // The bundle loads asynchronously; keep the latest props so the avatar starts in the right state.
@@ -44,6 +47,7 @@ export function Avatar({ mood, work, style, poke, accent }: { mood: Mood; work: 
           handle.current = window.OkiAvatar.mount(canvas.current, { style: latest.current.style, mood: latest.current.mood, light });
           handle.current.setWork(latest.current.work);
           handle.current.setAccent(latest.current.accent);
+          onHandle?.(handle.current);
           send({ type: 'avatarReady', renderer: handle.current.renderer });
         })
         .catch((err) => send({ type: 'log', level: 'warn', message: String(err) }));
@@ -59,6 +63,7 @@ export function Avatar({ mood, work, style, poke, accent }: { mood: Mood; work: 
     return () => {
       cancelled = true;
       off();
+      onHandle?.(undefined);
       handle.current?.dispose();
       handle.current = undefined;
     };

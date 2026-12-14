@@ -91,7 +91,8 @@ export function workKind(tool: string): WorkKind {
   return 'build';
 }
 
-const SLEEP_AFTER_MS = 3 * 60_000;
+/** Idle for this long (nothing typed, sent or answered), and Agent Smith dozes off: the avatar then stops drawing. */
+const SLEEP_AFTER_MS = 2 * 60_000;
 
 interface Tracker {
   activity: ViewState['activity'];
@@ -190,7 +191,7 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
   }
 
   const engine = s.engines.find((e) => e.engine === s.engine);
-  if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: 'Needs your OK', work: tr.work };
+  if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: s.permissions.length ? 'Waiting for your approval' : 'Waiting for your answer', work: tr.work };
   if (s.activity === 'retry') return { mood: 'thinking', caption: s.activityDetail ?? 'Retrying…', work: tr.work };
   if (busy) {
     const part = last?.role === 'assistant' ? last.parts[last.parts.length - 1] : undefined;
@@ -218,6 +219,21 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
 
 /** Time until the current timed mood ends, so the view can re-render exactly then. */
 export function moodDeadline(now = Date.now()): number | undefined {
-  const candidates = [tr.until, store.typingAt + 1600].filter((t) => t > now);
+  const candidates = [tr.until, store.typingAt + 1600, Math.max(tr.lastActive, store.lastInteraction) + SLEEP_AFTER_MS].filter((t) => t > now);
   return candidates.length ? Math.min(...candidates) - now : undefined;
+}
+
+/** Moods that need no words: the model chip already says who is ready, and a finished reply speaks for itself. */
+const QUIET_MOODS = new Set<Mood>(['idle', 'listening', 'sleepy', 'happy', 'excited']);
+
+/**
+ * The one line above the message box: what the agent is doing right now, that it waits for an
+ * answer, or that something went wrong. Undefined when there is nothing to say. An empty chat
+ * says engine trouble in its own notice, so the line stays out of it.
+ */
+export function statusLine(info: MoodInfo, s: ViewState): string | undefined {
+  if (QUIET_MOODS.has(info.mood)) return undefined;
+  const busy = s.activity !== 'idle';
+  if (!busy && s.messages.length === 0 && !s.permissions.length && !s.questions.length) return undefined;
+  return info.caption;
 }

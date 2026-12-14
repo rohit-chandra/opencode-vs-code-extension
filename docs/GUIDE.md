@@ -59,7 +59,7 @@ The extension is one platform-independent package with no native modules, so the
 
 ### Step 1: Download the extension
 
-Download **[the latest `.vsix` from the Releases page](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest)**: expand *Assets* under the newest version and pick `openhub-<version>.vsix`. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
+Download **[openhub.vsix](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix)**. That link always fetches the newest version. Every release is also on the [Releases page](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest) as `openhub-<version>.vsix`, under *Assets*. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
 
 ### Step 2: Install the `.vsix`
 
@@ -78,7 +78,7 @@ If you would rather not use the release file, you can also get a `.vsix` these w
 Then install it: in the Extensions view, click the **…** menu, choose **Install from VSIX…** and select the file. Or run **Extensions: Install from VSIX…** from the Command Palette, or use a terminal:
 
 ```bash
-code --install-extension openhub-0.19.0.vsix
+code --install-extension openhub.vsix
 ```
 
 Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.

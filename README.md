@@ -15,11 +15,11 @@
 <br>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest">
+  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix">
     <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
   </a>
   <br>
-  <sub><b><a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest">⬇ Download the latest release</a></b> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
+  <sub><b><a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix">⬇ Download the latest release</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
 </p>
 
 <br>
@@ -39,13 +39,13 @@ It is for developers who use more than one AI tool, or who want to try a new one
 ## ⚡ Install in under a minute
 
 > [!TIP]
-> **1.** Download `openhub-<version>.vsix` from the **[latest release](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest)** (under *Assets*).
+> **1.** Click **[Download](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix)**. The link always fetches the newest version, as `openhub.vsix`.
 >
 > **2.** In VS Code open the Extensions view (`Ctrl+Shift+X`), click **⋯** → **Install from VSIX…** and pick the file.
 >
 > **3.** Press **`Ctrl+Alt+O`** (`Cmd+Alt+O` on macOS) and say hello. 👋
 
-Prefer a terminal? `code --install-extension openhub-<version>.vsix` (use `cursor`, `codium` or `windsurf` for those editors). One file works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows. Marketplace and Open VSX listings are on the way.
+Prefer a terminal? `code --install-extension openhub.vsix` (use `cursor`, `codium` or `windsurf` for those editors). One file works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows. Marketplace and Open VSX listings are on the way.
 
 Then connect the engine you already use, with the subscription you already pay for: see [Connect an engine](#-connect-an-engine) below.
 
@@ -285,7 +285,7 @@ Details: [Security and privacy](docs/GUIDE.md#security-and-privacy).
 <br>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
+  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
   <br><br>
   <sub>If OpenHub saves you time, a ⭐ on GitHub helps others find it.</sub>
   <br>

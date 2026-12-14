@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.19.1
+
+- **One-click download.** Every release now also carries the extension as `openhub.vsix`, a name that never changes, so the **Download** button in the README always fetches the newest version directly instead of opening the release page.
+
 ## v0.19.0
 
 - **OpenCode Hub is now OpenHub.** The extension works with opencode, Claude Code, Codex, Copilot and any model with your own key, so the name no longer puts one of them first. The new name is in the side bar, the Command Palette (*OpenHub: …*), the Output channel, the lightbulb (**Fix with OpenHub**) and the docs. The download is now called `openhub-<version>.vsix`.

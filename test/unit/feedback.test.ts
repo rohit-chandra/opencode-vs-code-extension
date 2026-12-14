@@ -25,7 +25,7 @@ describe('feedback', () => {
 
   it('titles the issue from the title, or the first line of the details', () => {
     expect(feedbackTitle({ kind: 'bug', title: '  Codex   never answers ', description: 'x' })).toBe('Bug: Codex never answers');
-    expect(feedbackTitle({ kind: 'idea', title: '', description: '\n\nA dark Oki\nwith a cape' })).toBe('Idea: A dark Oki');
+    expect(feedbackTitle({ kind: 'idea', title: '', description: '\n\nA dark Agent Smith\nwith a cape' })).toBe('Idea: A dark Agent Smith');
     expect(feedbackTitle({ kind: 'other', title: '', description: '' })).toBe('');
     const long = feedbackTitle({ kind: 'bug', title: 'x'.repeat(200), description: '' });
     expect(long.length).toBeLessThanOrEqual(95);
@@ -33,10 +33,10 @@ describe('feedback', () => {
   });
 
   it('builds a link to the right issue form with the fields filled in', () => {
-    const url = new URL(buildIssueUrl('a/b', { kind: 'bug', title: 'Sad Oki', description: 'Steps:\n1. open & close\n2. 100% "broken"', diagnostics: '- OS: macOS' }));
+    const url = new URL(buildIssueUrl('a/b', { kind: 'bug', title: 'Sad Agent Smith', description: 'Steps:\n1. open & close\n2. 100% "broken"', diagnostics: '- OS: macOS' }));
     expect(url.origin + url.pathname).toBe('https://github.com/a/b/issues/new');
     expect(url.searchParams.get('template')).toBe('bug_report.yml');
-    expect(url.searchParams.get('title')).toBe('Bug: Sad Oki');
+    expect(url.searchParams.get('title')).toBe('Bug: Sad Agent Smith');
     expect(url.searchParams.get('description')).toBe('Steps:\n1. open & close\n2. 100% "broken"');
     expect(url.searchParams.get('diagnostics')).toBe('- OS: macOS');
     expect(new URL(buildIssueUrl('a/b', { kind: 'idea', title: '', description: 'x' })).searchParams.get('template')).toBe('feature_request.yml');

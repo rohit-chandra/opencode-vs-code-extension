@@ -1,6 +1,6 @@
 # OpenHub
 
-A VS Code extension: one chat view in front of five interchangeable engines (opencode, Direct BYOK, Claude Code, Codex, Copilot / VS Code models). TypeScript, bundled with esbuild. The chat view is a Preact app in a webview; Oki, the 3D companion, is a separate Three.js bundle.
+A VS Code extension: one chat view in front of five interchangeable engines (opencode, Direct BYOK, Claude Code, Codex, Copilot / VS Code models). TypeScript, bundled with esbuild. The chat view is a Preact app in a webview; Agent Smith, the 3D companion, is a separate Three.js bundle.
 
 Read `docs/ARCHITECTURE.md` before a change that crosses layers, and `CONTRIBUTING.md` for how to add an engine.
 

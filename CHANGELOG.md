@@ -3,6 +3,7 @@
 ## v0.19.0
 
 - **OpenCode Hub is now OpenHub.** The extension works with opencode, Claude Code, Codex, Copilot and any model with your own key, so the name no longer puts one of them first. The new name is in the side bar, the Command Palette (*OpenHub: …*), the Output channel, the lightbulb (**Fix with OpenHub**) and the docs. The download is now called `openhub-<version>.vsix`.
+- **The companion has a new name too: Agent Smith** (it was Oki). `/avatar` and its settings work as before.
 - **Nothing to redo after updating.** Your sessions, sign-ins, API keys, settings (`opencodeHub.*`) and keyboard shortcuts carry over, because the extension's ID (`rohit-chandra.opencode-hub`) and its setting names are unchanged. Install the new `.vsix` over the old one.
 
 ## v0.18.1

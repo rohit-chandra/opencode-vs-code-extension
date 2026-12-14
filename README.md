@@ -82,7 +82,7 @@ Every thought, read, edit and command is a step on a **timeline**. Sub-agents ge
 <td valign="top">
 
 ### 🎨 Always know who's talking
-The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI green, opencode yellow, Gemini blue, Grok pink, Copilot purple, local cyan. And **Oki**, a 3D companion, acts out how the work is going.
+The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI green, opencode yellow, Gemini blue, Grok pink, Copilot purple, local cyan. And **Agent Smith**, a 3D companion, acts out how the work is going.
 
 </td>
 </tr>
@@ -218,9 +218,9 @@ Copy, Bookmark and **ⓘ** are icons under each reply. **ⓘ** holds the model t
 </table>
 
 <p align="center">
-  <img src="docs/images/moods.png" alt="Oki's moods: idle, listening, thinking, speaking, waiting, three kinds of working, happy, excited, sad and sleepy" width="88%">
+  <img src="docs/images/moods.png" alt="Agent Smith's moods: idle, listening, thinking, speaking, waiting, three kinds of working, happy, excited, sad and sleepy" width="88%">
   <br>
-  <sub><b>Meet Oki.</b> It thinks while the model thinks, puts on a hard hat while tools run, celebrates when things work, and falls asleep when you do. Prefer quiet? <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
+  <sub><b>Meet Agent Smith.</b> It thinks while the model thinks, puts on a hard hat while tools run, celebrates when things work, and falls asleep when you do. Prefer quiet? <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
 
 And there is more: `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**.

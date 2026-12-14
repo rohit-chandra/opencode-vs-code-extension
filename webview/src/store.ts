@@ -72,7 +72,7 @@ class Store {
   streamed = false;
   /** Last keystroke in the message box; drives the "listening" mood. */
   typingAt = 0;
-  /** Last pointer or keyboard activity anywhere in the view; Oki dozes off without any. */
+  /** Last pointer or keyboard activity anywhere in the view; Agent Smith dozes off without any. */
   lastInteraction = Date.now();
   private listeners = new Set<Listener>();
   private fileWaiters = new Map<number, (files: { path: string; relative: string }[]) => void>();

@@ -1,5 +1,5 @@
 export type Mood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'working' | 'waiting' | 'happy' | 'excited' | 'sad' | 'sleepy';
-/** What the agent is doing while "working"; picks the prop Oki holds. */
+/** What the agent is doing while "working"; picks the prop Agent Smith holds. */
 export type WorkKind = 'build' | 'edit' | 'search';
 export type Reaction = 'success' | 'fail' | 'poke';
 
@@ -50,7 +50,7 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, rot 
 }
 
 /**
- * Draw Oki's face on a transparent canvas: big glossy eyes, brows, blush and a mouth that
+ * Draw Agent Smith's face on a transparent canvas: big glossy eyes, brows, blush and a mouth that
  * change with the mood. Used as a decal on the 3D body and directly by the 2D fallback.
  */
 export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: FaceParams): void {

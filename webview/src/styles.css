@@ -1,7 +1,7 @@
 /*
  * OpenHub chat view.
  * Colours come from the active VS Code theme; the only colour of our own is the accent
- * that Oki glows in, with a darker step for light themes.
+ * that Agent Smith glows in, with a darker step for light themes.
  */
 :root {
   --oh-accent: #42e0cf;
@@ -165,7 +165,7 @@ p {
   flex-direction: column;
 }
 
-/* The stage is Oki's home: large and centred on an empty chat, a slim status strip once a conversation exists. */
+/* The stage is Agent Smith's home: large and centred on an empty chat, a slim status strip once a conversation exists. */
 .stage {
   display: flex;
   align-items: center;

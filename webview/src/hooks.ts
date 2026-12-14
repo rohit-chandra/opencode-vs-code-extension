@@ -115,7 +115,7 @@ export function takeReactions(): Reaction[] {
 }
 
 /**
- * What Oki should be doing right now, and the status line shown next to it.
+ * What Agent Smith should be doing right now, and the status line shown next to it.
  * Called on every render; it keeps a little state to notice transitions (a tool that just
  * finished, a turn that just ended) and turn them into feelings.
  */
@@ -163,7 +163,7 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
     }
   }
 
-  // A turn just ended: decide how Oki feels about it.
+  // A turn just ended: decide how Agent Smith feels about it.
   if (ending) {
     const lastTool = turn.flatMap((m) => m.parts).reverse().find((p) => p.type === 'tool');
     const endedBadly = !!last?.error || (lastTool?.type === 'tool' && lastTool.status === 'error');

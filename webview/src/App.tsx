@@ -211,7 +211,7 @@ export function App() {
             <button type="button" class="stage-oki" title="Say hi" aria-label="Poke the companion" onClick={() => setPoke((n) => n + 1)}>
               <Avatar mood={mood} work={work} style={s.avatar.style} poke={poke} accent={brand?.color} />
             </button>
-            <button type="button" class="icon-btn stage-swap" title={s.avatar.style === 'buddy' ? 'Switch to dots' : 'Switch to Oki'} aria-label="Switch companion style" onClick={() => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' })}>
+            <button type="button" class="icon-btn stage-swap" title={s.avatar.style === 'buddy' ? 'Switch to dots' : 'Switch to Agent Smith'} aria-label="Switch companion style" onClick={() => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' })}>
               <IconRefresh size={12} />
             </button>
             <div class="stage-text">

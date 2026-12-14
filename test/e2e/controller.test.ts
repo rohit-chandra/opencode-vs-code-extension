@@ -1103,18 +1103,18 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
 
   it('/feedback opens the form with diagnostics, and sending it opens a pre-filled GitHub issue', async () => {
     host.opened = [];
-    await controller.handleMessage({ type: 'send', text: '/feedback idea a cape for Oki' });
+    await controller.handleMessage({ type: 'send', text: '/feedback idea a cape for Agent Smith' });
     let v = await host.until((x) => x.panel.name === 'feedback', 5000, 'feedback panel');
-    expect(v.feedbackDraft).toEqual({ kind: 'idea', text: 'a cape for Oki' });
+    expect(v.feedbackDraft).toEqual({ kind: 'idea', text: 'a cape for Agent Smith' });
     expect(v.diagnostics).toContain('- OpenHub: 9.9.9');
     expect(v.diagnostics).toContain('- OS: Linux x64 (6.0.0-test)');
     expect(v.diagnostics).not.toContain(project.dir);
 
-    await controller.handleMessage({ type: 'feedback', kind: 'idea', title: '', description: 'a cape for Oki', includeDiagnostics: true });
+    await controller.handleMessage({ type: 'feedback', kind: 'idea', title: '', description: 'a cape for Agent Smith', includeDiagnostics: true });
     const url = new URL(host.opened[0]);
     expect(url.origin + url.pathname).toBe('https://github.com/example/opencode-hub/issues/new');
     expect(url.searchParams.get('template')).toBe('feature_request.yml');
-    expect(url.searchParams.get('title')).toBe('Idea: a cape for Oki');
+    expect(url.searchParams.get('title')).toBe('Idea: a cape for Agent Smith');
     expect(url.searchParams.get('diagnostics')).toContain('- OpenHub: 9.9.9');
     // A card stays in the chat: what to do next, and what GitHub's bare "Unable to create issue" means.
     v = await host.until((x) => texts(x.messages.at(-1)?.parts ?? []).join('').includes('Your feedback is open on GitHub'), 5000, 'confirmation card');

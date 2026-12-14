@@ -29,7 +29,7 @@ export type AvatarStyle = 'buddy' | 'dots';
 
 export interface AvatarHandle {
   setMood(mood: Mood): void;
-  /** Which prop Oki uses while working: hammer, pencil or magnifying glass. */
+  /** Which prop Agent Smith uses while working: hammer, pencil or magnifying glass. */
   setWork(kind: WorkKind): void;
   setStyle(style: AvatarStyle): void;
   /** A short one-off reaction layered on top of the current mood. */
@@ -85,7 +85,7 @@ function moodHex(mood: Mood, accent: string | undefined): string {
 const CONFETTI = ['#ff9ad5', '#ffd166', '#7df29a', '#6cc8ff', '#a394ff', '#ffffff'];
 
 /**
- * Oki, the chat companion: a small round creature (or a row of dots) rendered with
+ * Agent Smith, the chat companion: a small round creature (or a row of dots) rendered with
  * Three.js. It is generated entirely in code, so there are no model or texture files,
  * and falls back to a flat 2D drawing when WebGL is unavailable.
  */
@@ -140,7 +140,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
 
 /* ------------------------------------------------------------------ geometry */
 
-/** Silhouette of Oki's body: t runs from the bottom (0) to the top (π). Chubbier towards the feet. */
+/** Silhouette of Agent Smith's body: t runs from the bottom (0) to the top (π). Chubbier towards the feet. */
 function profile(t: number): [radius: number, y: number] {
   const sin = Math.sin(t);
   const cos = Math.cos(t);

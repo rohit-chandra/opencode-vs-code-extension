@@ -14,7 +14,7 @@ body:
       placeholder: |
         1. Switched to the Codex engine
         2. Sent "hello"
-        3. The reply never arrived, Oki looked sad
+        3. The reply never arrived, Agent Smith looked sad
     validations:
       required: true
   - type: textarea

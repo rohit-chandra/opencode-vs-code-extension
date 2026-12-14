@@ -224,7 +224,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Ready', { timeout: 6000 });
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'idle');
 
-  // Next turn: a lookup, then an edit that fails. Oki picks the matching prop, winces, and ends up sad.
+  // Next turn: a lookup, then an edit that fails. Agent Smith picks the matching prop, winces, and ends up sad.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm5', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'tl', type: 'tool', tool: 'grep', callId: 'c10', status: 'running' }] } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'search');
@@ -646,12 +646,12 @@ await test('feedback form: kind, details, diagnostics preview and what is sent',
   assert.match(diagnostics, /OpenHub: 0\.5\.0/);
   assert.match(diagnostics, /OS: macOS arm64/);
   await t.page.click('.segmented button:nth-child(2)');
-  await t.page.type('.sheet .field-input[type="text"]', 'A cape for Oki');
-  await t.page.type('.feedback-text', 'Oki should wear a cape when a build passes.');
+  await t.page.type('.sheet .field-input[type="text"]', 'A cape for Agent Smith');
+  await t.page.type('.feedback-text', 'Agent Smith should wear a cape when a build passes.');
   await t.shot('13-feedback');
   assert.equal(await t.page.$eval('.sheet-actions .btn.primary', (el) => el.disabled), false);
   await t.page.click('.sheet-actions .btn.primary');
-  assert.deepEqual(await t.posted('feedback'), [{ type: 'feedback', kind: 'idea', title: 'A cape for Oki', description: 'Oki should wear a cape when a build passes.', includeDiagnostics: true }]);
+  assert.deepEqual(await t.posted('feedback'), [{ type: 'feedback', kind: 'idea', title: 'A cape for Agent Smith', description: 'Agent Smith should wear a cape when a build passes.', includeDiagnostics: true }]);
   // Sending closes the form; GitHub opens in the browser from the host side.
   assert.equal(await t.page.$('.sheet'), null);
 
@@ -1079,7 +1079,7 @@ await test('companion: dots style, poke, listening, hide and show', async () => 
   assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', style: 'buddy' }]);
   await t.host({ type: 'patch', patch: { avatar: { enabled: true, style: 'buddy' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.style === 'buddy');
-  // Clicking Oki is just for fun: it reacts, nothing is sent anywhere.
+  // Clicking Agent Smith is just for fun: it reacts, nothing is sent anywhere.
   await t.clearPosted();
   await t.page.click('.stage-oki');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'poke');

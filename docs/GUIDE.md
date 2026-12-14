@@ -21,7 +21,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Sub-agents](#sub-agents) |  |  |
 |  | [MCP servers](#mcp-servers) |  |  |
 |  | [Token usage and cost](#token-usage) |  |  |
-|  | [Oki, the companion](#oki-the-companion) |  |  |
+|  | [Agent Smith, the companion](#agent-smith-the-companion) |  |  |
 
 ## Engines
 
@@ -85,7 +85,7 @@ Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `c
 
 ### Step 3: Open the chat
 
-Click the Oki icon in the activity bar, or press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS). You can also run **OpenHub: Open Chat** from the Command Palette.
+Click the Agent Smith icon in the activity bar, or press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS). You can also run **OpenHub: Open Chat** from the Command Palette.
 
 The first time, VS Code may ask whether you trust the folder. Chat only works in trusted folders, because engines run programs and can change files.
 
@@ -181,7 +181,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 ### Step 5: Check that it works
 
-1. Type `hello` and press `Enter`. Oki starts thinking and the reply streams in.
+1. Type `hello` and press `Enter`. Agent Smith starts thinking and the reply streams in.
 2. Type `/` to see the commands, and `@` to attach a file from the workspace.
 3. Click the plug icon to see your MCP servers and the chart icon for token usage.
 4. Type `/doctor` to see which engines are installed and ready on this machine.
@@ -195,7 +195,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 | What you see | What to do |
 |---|---|
-| *Engine not available* and a sad Oki | The CLI for that engine was not found or did not start. Install it (Step 4), or set its path in settings, then run **OpenHub: Restart Active Engine** |
+| *Engine not available* and a sad Agent Smith | The CLI for that engine was not found or did not start. Install it (Step 4), or set its path in settings, then run **OpenHub: Restart Active Engine** |
 | *No model available* | Run `/providers` and connect a provider, then pick a model |
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
 | Nothing happens after installing | Run **Developer: Reload Window** |
@@ -219,7 +219,7 @@ The chat can sit on the left, on the right, or in an editor tab, and you can cha
 | A **wider or narrower** chat | Drag the border between the chat and the editor. The layout follows the width, and long lines stay readable because the conversation column stops growing at 880 px |
 | **Bigger or smaller text** | `Ctrl+Alt+=` and `Ctrl+Alt+-` (`Cmd` on macOS), `Ctrl+Alt+0` to reset, or `/zoom 125%`. Range 80% to 160%, saved in `opencodeHub.chat.zoom` |
 
-Moving to the right with one command needs a VS Code version that lets extensions add views to the secondary side bar; it is tested on 1.143. On older versions (tested on 1.98) the same command opens VS Code's *Move View* picker, where you choose *New Secondary Side Bar Entry*. Dragging the Oki icon from the activity bar into the secondary side bar works on every version.
+Moving to the right with one command needs a VS Code version that lets extensions add views to the secondary side bar; it is tested on 1.143. On older versions (tested on 1.98) the same command opens VS Code's *Move View* picker, where you choose *New Secondary Side Bar Entry*. Dragging the Agent Smith icon from the activity bar into the secondary side bar works on every version.
 
 The side bar view and the editor tab can be open at the same time. Both show the same conversation.
 
@@ -508,11 +508,11 @@ Statistics are stored locally in VS Code and survive restarts. *OpenHub: Reset T
 
 Estimates use a price table that ships with the extension. It is regenerated every week and released automatically when a price changed or a model was added; nothing is downloaded while you work, so a model released this week has no estimate until that update arrives. With a subscription (a ChatGPT plan in Codex, a Claude plan in Claude Code) you are not billed per token: the figure is what the same tokens would cost through the API. Prices you set under `pricing` always win, and `opencodeHub.usage.estimateCost` turns estimates off.
 
-### Oki, the companion
+### Agent Smith, the companion
 
-Oki is a small 3D character that lives at the top of the chat and acts out what the session is doing, so you can tell how things are going without reading the log.
+Agent Smith is a small 3D character that lives at the top of the chat and acts out what the session is doing, so you can tell how things are going without reading the log.
 
-| When | Oki | Status line |
+| When | Agent Smith | Status line |
 |---|---|---|
 | Nothing is happening | Breathes, blinks and looks around | *Ready* |
 | You are typing | Leans in with raised brows | *Listening* |
@@ -529,13 +529,13 @@ Oki is a small 3D character that lives at the top of the chat and acts out what 
 
 | | |
 |---|---|
-| ![Oki celebrating after a successful run](images/excited.png) | ![Oki sad after a failed edit](images/sad.png) |
+| ![Agent Smith celebrating after a successful run](images/excited.png) | ![Agent Smith sad after a failed edit](images/sad.png) |
 
-- **Click Oki** to poke it. The small button beside it switches between the character and a minimal **dots** style that shows the same moods with five dots. `/avatar buddy` and `/avatar dots` do the same.
+- **Click Agent Smith** to poke it. The small button beside it switches between the character and a minimal **dots** style that shows the same moods with five dots. `/avatar buddy` and `/avatar dots` do the same.
 - **Hide it** with the eye icon or `/avatar off`.
 - It is drawn with Three.js in a separate bundle that loads after the chat is usable. It stops rendering when the chat is hidden, slows down when idle, honours the *reduce motion* setting, and falls back to a flat drawing when WebGL is not available.
 
-Oki is an original character made for this project.
+The character is an original design made for this project. Its name is a nod to the film *The Matrix*; the project is not affiliated with it.
 
 ## How it works
 
@@ -545,7 +545,7 @@ Oki is an original character made for this project.
 
 The extension has three layers:
 
-1. **The chat webview** is a small Preact app. It holds no secrets and cannot reach the network; everything it knows arrives as messages from the extension host. Oki is a second bundle that the webview loads once the chat is on screen.
+1. **The chat webview** is a small Preact app. It holds no secrets and cannot reach the network; everything it knows arrives as messages from the extension host. Agent Smith is a second bundle that the webview loads once the chat is on screen.
 2. **The chat controller** owns the one view state: the session list, the open conversation, models and their effort levels, MCP servers, pending approvals and questions, and usage. It runs the built-in slash commands, prepares attachments and decides what the webview needs to hear about.
 3. **Engines** hide the differences between backends. Each one implements the same `Engine` interface and translates its backend's stream into the same events (`message.updated`, `part.delta`, `session.status`, `usage` and a few more), so the UI and the usage statistics never contain engine-specific code.
 
@@ -591,7 +591,7 @@ The chat is built to stay out of the editor's way.
 - **Smooth streaming.** Tokens are grouped on the extension side and applied once per animation frame. Markdown is parsed block by block, and only the block that is still growing is parsed again. Finished messages are not re-rendered at all.
 - **Steady scrolling.** The list follows a streaming reply until you scroll up, and follows again when you are back at the end. Whether to follow is decided from what you did (wheel, keys, touch, dragging the scroll bar), not from how close to the end the view happens to be, so a new chunk of text never pulls the view back while you start to scroll. Every message keeps its real height, so the scroll bar does not jump as you move through a long session, and the **Latest** button floats over the list instead of sitting in it.
 - **Long conversations.** Each message is its own layout island (`contain: layout`), so a streaming reply lays out only itself. Large model lists are capped and searched as you type.
-- **A cheap companion.** Oki renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden or out of view. Its face is redrawn only when the expression changes.
+- **A cheap companion.** Agent Smith renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden or out of view. Its face is redrawn only when the expression changes.
 
 Measured with the UI test suite (headless Chrome, software rendering): a reply streamed as 977 chunks (11.7 KB of Markdown with code blocks) is on screen in about 1.2 seconds at 60 frames per second with no long tasks. Before these changes the same reply took about 7.8 seconds. `npm run test:ui` repeats the measurement and fails if streaming gets slow again.
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-  <!-- Oki: antenna, two ears, round body with eyes and a smile cut out -->
+  <!-- Agent Smith: antenna, two ears, round body with eyes and a smile cut out -->
   <circle cx="12" cy="2.5" r="1.35"/>
   <rect x="11.45" y="3.2" width="1.1" height="3.2" rx=".5"/>
   <ellipse cx="6.5" cy="6.6" rx="1.9" ry="3.1" transform="rotate(-30 6.5 6.6)"/>

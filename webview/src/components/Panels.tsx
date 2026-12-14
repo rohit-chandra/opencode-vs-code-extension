@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
@@ -16,7 +16,8 @@ export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'ag
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Before the browser paints, so Esc closes a sheet from the moment it can be seen.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     ref.current?.querySelector<HTMLElement>('input, button.sheet-focus')?.focus();

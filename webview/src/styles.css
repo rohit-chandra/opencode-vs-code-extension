@@ -4021,8 +4021,22 @@ button.agent-node.selected {
 }
 /* A long agent name gives way after the model's name has. */
 .input-row > .agent-anchor {
-  flex: 0 2 auto;
+  flex: 0 1 auto;
   min-width: 26px;
+}
+.input-row > .model-chip {
+  flex-shrink: 8;
+  min-width: 58px;
+}
+@media (max-width: 440px) {
+  .input-row {
+    gap: 1px;
+  }
+}
+@media (max-width: 340px) {
+  .input-row > .model-chip {
+    min-width: 38px;
+  }
 }
 .input-row .pill.agent-btn {
   max-width: min(100%, 11em);

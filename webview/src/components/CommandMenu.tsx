@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
 import type { ViewState } from '../../../src/shared/protocol';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
-import { billedInCredits, compact, costText, tokensAll } from '../format';
+import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
 import { IconChevron } from '../icons';
 import { send } from '../store';
 import type { PanelName } from './Panels';
@@ -17,6 +17,8 @@ interface Row {
   label: string;
   hint?: string;
   value?: string;
+  /** Said when the row is pointed at. */
+  title?: string;
   /** Opens something further (a list, a panel). */
   more?: boolean;
   /** Something here needs the user: shown as a red dot, and on the `/` button too. */
@@ -28,17 +30,20 @@ interface Row {
   run: () => void;
 }
 
-/** What the open session has cost so far (or its tokens, when no cost is known), for the "Usage and cost" row. */
-export function sessionCostLabel(s: ViewState): string {
+/** What the open session has cost so far (or its tokens, when no cost is known), for the "Usage and cost" row; `title` says it in full. */
+export function sessionCost(s: ViewState): { text: string; title: string } | undefined {
   const u = s.sessionUsage?.usage;
-  if (!u || !s.sessionId) return '';
+  if (!u || !s.sessionId) return undefined;
   const total = tokensAll(u);
-  if (!total) return '';
-  if (!(u.cost > 0)) return `${compact(total)} tokens`;
+  if (!total) return undefined;
+  const replies = s.sessionUsage!.messages;
   // A Copilot session is shown in AI credits, as Copilot bills it; "≈" when a reply's tokens had to be estimated.
   const answered = s.messages.filter((m) => m.role === 'assistant' && m.usage);
   const model = s.engine === 'vscode-lm' && answered.length > 0 && answered.every((m) => billedInCredits(m.model)) ? answered[0]!.model : undefined;
-  return costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model, !!model);
+  const cost = { cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) };
+  const shown = costText(cost, model);
+  const title = `This session used ${total.toLocaleString()} tokens${u.cost ? ` (${shown}${model ? `, ${money(u.cost)}` : ''})` : ''} over ${replies} ${replies === 1 ? 'reply' : 'replies'}: ${usageDetail(u)}.${tokensCached(u) > 0 ? ' Cache reads are not part of the token count.' : ''}${u.cost ? (model ? ' Cost is from the tokens Copilot reported; "≈" means some were estimated.' : ' Cost is what the engine reported, or an estimate from list prices.') : ''}`;
+  return { text: u.cost > 0 ? (model ? costText(cost, model, true) : shown) : `${compact(total)} tokens`, title };
 }
 
 /** Whether something behind the `/` button needs the user now (an MCP server that failed or wants a sign-in). */
@@ -56,13 +61,15 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const [index, setIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), [view]);
+  // Before the browser paints: a key pressed right after a list opened must find the filter focused.
+  useLayoutEffect(() => input.current?.focus(), [view]);
 
   const q = query.trim().toLowerCase().replace(/^\//, '');
   const done = (fn: () => void) => () => (onClose(), fn());
   const slash = (text: string) => done(() => send({ type: 'send', text }));
   const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
   const mcpBad = menuNeedsAttention(s);
+  const cost = sessionCost(s);
   const sections: { title: string; rows: (Row | 'effort')[] }[] = [
     {
       title: 'Context',
@@ -100,7 +107,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     {
       title: 'View',
       rows: [
-        { id: 'usage', label: 'Usage and cost', hint: sessionCostLabel(s) ? 'This session' : 'Tokens and cost', value: sessionCostLabel(s) || undefined, more: true, run: slash('/usage') },
+        { id: 'usage', label: 'Usage and cost', hint: cost ? 'This session' : 'Tokens and cost', value: cost?.text, title: cost?.title, more: true, run: slash('/usage') },
         { id: 'avatar', label: 'Agent Smith', hint: 'The companion on the message box', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
         ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
       ],
@@ -162,7 +169,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   };
 
   const row = (r: Row): ComponentChildren => (
-    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class="cmd-row" key={r.id} data-row={r.id} onClick={r.run}>
+    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class="cmd-row" key={r.id} data-row={r.id} title={r.title} onClick={r.run}>
       <span class="cmd-label">{r.label}</span>
       {r.hint && <span class="cmd-hint">{r.hint}</span>}
       {(r.value || r.more || r.alert || r.on !== undefined) && (

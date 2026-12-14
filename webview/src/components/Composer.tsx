@@ -72,6 +72,8 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   const box = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLButtonElement>(null);
   const searchSeq = useRef(0);
+  // The lists of the message box close a moment after it loses the focus; coming back to it calls that off.
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = s.activity !== 'idle';
 
   useLayoutEffect(() => {
@@ -97,8 +99,20 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     const close = (e: MouseEvent) => {
       if (!e.composedPath().some((el) => el instanceof HTMLElement && (el.classList.contains('menu-anchor') || el.classList.contains('oh-pop') || el.classList.contains('slash-btn') || el.classList.contains('model-chip')))) setMenu(undefined);
     };
+    // Esc closes whichever menu is open, wherever the focus is, and the message box has the keyboard again.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenu((open) => {
+        if (open) input.current?.focus();
+        return undefined;
+      });
+    };
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', esc);
+    };
   }, []);
 
   const openMenu = (m: NonNullable<Menu>) => {
@@ -129,7 +143,8 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     if (openModels) openMenu('model');
   }, [openModels]);
   // A small menu that has just opened takes the keyboard, so the arrow keys work at once.
-  useEffect(() => {
+  // (Before the browser paints, so no key can arrive between the menu showing and it having the focus.)
+  useLayoutEffect(() => {
     if (menu === 'plus' || menu === 'agent' || menu === 'approvals') box.current?.querySelector<HTMLElement>('.menu [aria-checked="true"], .menu [data-nav]')?.focus();
   }, [menu]);
 
@@ -179,6 +194,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   /** "Mention file": an @ at the end of the message, with the file list open as if it had been typed. */
   const mention = () => {
     const el = input.current;
+    clearTimeout(blurTimer.current);
     const value = `${text}${text && !/\s$/.test(text) ? ' ' : ''}@`;
     setText(value);
     el?.focus();
@@ -335,7 +351,8 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onBlur={() => setTimeout(() => setPopup(undefined), 120)}
+          onFocus={() => clearTimeout(blurTimer.current)}
+          onBlur={() => (blurTimer.current = setTimeout(() => setPopup(undefined), 120))}
         />
         <div class="input-row">
           <span class="menu-anchor">

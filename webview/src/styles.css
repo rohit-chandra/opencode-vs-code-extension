@@ -165,74 +165,11 @@ p {
   flex-direction: column;
 }
 
-/* The stage is Agent Smith's home: large and centred on an empty chat, a slim status strip once a conversation exists. */
-.stage {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--oh-border);
-}
-.stage {
-  position: relative;
-}
-.stage-oki {
-  flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  transition: width 0.3s ease, height 0.3s ease;
-}
-.stage-swap {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  opacity: 0;
-  color: var(--oh-muted);
-}
-.stage:hover .stage-swap,
-.stage-swap:focus-visible {
-  opacity: 1;
-}
+
 .oki {
   width: 100%;
   height: 100%;
   display: block;
-}
-.stage-text {
-  min-width: 0;
-}
-.stage-caption {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stage-sub {
-  color: var(--oh-muted);
-  font-size: 0.9em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.is-empty .stage {
-  flex-direction: column;
-  gap: 0;
-  padding: 18px 12px 0;
-  border-bottom: 0;
-}
-.is-empty .stage-oki {
-  width: min(210px, 58vw);
-  height: min(210px, 58vw);
-}
-.is-empty .stage-caption {
-  font-size: 1.35em;
-  font-weight: 600;
-  white-space: normal;
-  text-align: center;
 }
 
 .welcome {
@@ -262,22 +199,7 @@ kbd {
   border: 1px solid var(--oh-border);
   border-radius: 3px;
 }
-.welcome > .suggestions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: min(100%, 300px);
-}
-.suggestion {
-  padding: 7px 12px;
-  border: 1px solid var(--oh-border);
-  border-radius: var(--oh-radius);
-  text-align: left;
-}
-.suggestion:hover {
-  background: var(--oh-hover);
-  border-color: var(--oh-accent);
-}
+
 .welcome > .callout {
   display: flex;
   gap: 10px;
@@ -1307,18 +1229,9 @@ kbd {
 .send.stop.beside:hover {
   background: var(--oh-hover);
 }
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 6px;
-  min-width: 0;
-}
+
 /* Engine and agent names are short and stay whole; the model name gives way first. */
-.controls > .menu-anchor {
-  flex: none;
-  max-width: 45%;
-}
+
 .menu-anchor {
   position: relative;
   min-width: 0;
@@ -1339,26 +1252,13 @@ kbd {
   background: var(--oh-hover);
   color: var(--vscode-foreground);
 }
-.pill.model {
-  flex: 0 1 auto;
-  min-width: 44px;
-}
+
 .pill-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.usage-btn {
-  width: auto;
-  min-width: 26px;
-  gap: 4px;
-  padding: 0 5px;
-}
-.usage-count {
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-  color: var(--oh-muted);
-}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -1442,14 +1342,9 @@ kbd {
   color: var(--oh-muted);
   white-space: normal;
 }
-.controls {
-  position: relative;
-}
+
 /* The approvals menu is placed against the control row's right edge, so it stays on screen. */
-.controls > .approvals-anchor {
-  flex: none;
-  position: static;
-}
+
 .approvals-menu {
   left: auto;
   right: 0;
@@ -1458,65 +1353,15 @@ kbd {
 .pill.approvals.auto {
   color: var(--oh-warn);
 }
-.pill.effort {
-  flex: none;
-}
-.pill.effort.costly {
-  color: var(--oh-warn);
-}
-.effort-short {
-  display: none;
-}
-@media (max-width: 460px) {
-  .effort-full {
-    display: none;
-  }
-  .effort-short {
-    display: inline;
-  }
-}
+
 /* Like the approvals menu: placed against the control row, so it stays on screen in a narrow side bar. */
-.controls > .effort-anchor {
-  position: static;
-}
-.effort-menu {
-  left: 0;
-  right: auto;
-  width: min(290px, calc(100vw - 24px));
-  max-height: min(420px, 70vh);
-  overflow-y: auto;
-}
+
 .menu-check {
   flex: none;
   width: 14px;
   margin-top: 2px;
 }
-.menu-tag {
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid var(--oh-border);
-  border-radius: 8px;
-  font-size: 0.8em;
-  opacity: 0.8;
-}
-.menu-warn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--oh-warn);
-  opacity: 1;
-}
-.pill.session-tokens {
-  margin-left: auto;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.pill.session-tokens + .context-meter {
-  margin-left: 0;
-}
-.session-cost {
-  opacity: 0.85;
-}
+
 .menu-sep {
   height: 1px;
   margin: 4px 0;
@@ -2034,7 +1879,8 @@ kbd {
 
 /* A usual side bar: the model name keeps its room. "Ask" becomes a tooltip, and a session with a known cost shows the dollars (tokens move to the tooltip). Auto stays labelled. */
 @media (max-width: 440px) {
-  .pill.approvals.ask .pill-text {
+  .pill.approvals .pill-text,
+  .input-row .context-pct {
     display: none;
   }
 }
@@ -2043,16 +1889,10 @@ kbd {
   .pill.approvals .pill-text {
     display: none;
   }
-  .controls {
-    gap: 0;
-  }
-  .controls .pill {
-    padding-inline: 4px;
-  }
+  
+  
   /* The agent name may give way too, after the model name. */
-  .controls > .menu-anchor:not(.approvals-anchor) {
-    flex: 0 1 auto;
-  }
+  
 }
 
 /* Sessions panel: all engines / this engine */
@@ -2243,16 +2083,7 @@ body.vscode-high-contrast-light .app.branded {
   border-color: var(--oh-provider);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oh-provider) 35%, transparent);
 }
-.brand-dot {
-  display: inline-block;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--oh-provider);
-  vertical-align: 1px;
-}
+
 @media (prefers-reduced-motion: reduce) {
   .app.branded,
   .app.branded .input-box {
@@ -2521,7 +2352,6 @@ body.vscode-light .when-custom input {
   color: var(--vscode-foreground);
 }
 /* The pills after it follow it instead of pushing off to the right themselves. */
-.pill.agents-pill ~ .pill.session-tokens,
 .pill.agents-pill ~ .context-meter {
   margin-left: 0;
 }
@@ -2903,9 +2733,7 @@ button.agent-node.selected {
 }
 /* A side bar whose control row is already full: the dot and the number say it, and the model name keeps its room. */
 @media (max-width: 460px) {
-  .controls:has(.session-tokens) .agents-word {
-    display: none;
-  }
+  
   .agent-detail-head {
     flex-wrap: wrap;
   }
@@ -3265,10 +3093,6 @@ button.agent-node.selected {
     background: transparent;
   }
 }
-.icon-btn.bookmarks-btn .count {
-  font-size: 0.8em;
-  margin-left: 2px;
-}
 
 /* ------------------------------------------------- history: projects */
 .search.with-filter {
@@ -3560,7 +3384,8 @@ button.agent-node.selected {
   box-shadow: 0 0 0 1.5px var(--vscode-input-background, #181818);
 }
 @media (max-width: 460px) {
-  .chip-effort {
+  .chip-effort,
+  .input-row .agents-word {
     display: none;
   }
 }
@@ -3572,12 +3397,32 @@ button.agent-node.selected {
     display: none;
   }
 }
+/* The narrowest side bar: names go, then the controls close ranks; every icon stays. */
 @media (max-width: 340px) {
-  .agent-btn .pill-text {
+  .agent-btn .pill-text,
+  .input-row .context-pct {
     display: none;
   }
   .model-chip {
-    padding-inline: 5px;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .input-row {
+    gap: 0;
+  }
+  .input-row .icon-btn,
+  .input-row .send {
+    width: 23px;
+  }
+  .input-row .pill {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .input-row .context-meter {
+    padding-inline: 2px;
+  }
+  .input-row .send.stop.beside {
+    margin-right: 0;
   }
 }
 
@@ -4173,4 +4018,12 @@ button.agent-node.selected {
 /* Room under the last line of a reply, so he never stands in front of it. */
 .with-avatar .messages-list {
   padding-bottom: 46px;
+}
+/* A long agent name gives way after the model's name has. */
+.input-row > .agent-anchor {
+  flex: 0 2 auto;
+  min-width: 26px;
+}
+.input-row .pill.agent-btn {
+  max-width: min(100%, 11em);
 }

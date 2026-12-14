@@ -24,6 +24,13 @@ const SIZE = 60;
 /** Kept free at the box's right end, by the Send button. */
 const RIGHT_GAP = 30;
 const STROLL_AFTER_MS = 45_000;
+// The avatar bundle says where his feet are and how fast he walks; these stand in until it has loaded.
+const FOOTLINE = 0.827;
+const BODY_WIDTH = 0.524;
+/** Body widths per second. */
+const WALK_SPEED = 0.591;
+/** He comes up to pace, and down from it, in this long. */
+const EASE_S = 0.25;
 const FALL_PX_PER_S = 180;
 /** How far the pointer moves before a press becomes a pick-up. */
 const PICK_UP_PX = 4;
@@ -65,7 +72,7 @@ export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work
     if (!frame || !box) return undefined;
     const min = box.left - frame.left;
     const max = Math.max(min, box.right - frame.left - SIZE - RIGHT_GAP);
-    const ground = box.top - frame.top - (info().layout?.footline ?? 0.76) * SIZE;
+    const ground = box.top - frame.top - (info().layout?.footline ?? FOOTLINE) * SIZE;
     return { min, max, ground, width: frame.width, height: frame.height };
   };
   const draw = () => {
@@ -102,25 +109,47 @@ export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work
     draw();
   };
 
-  /** Walk along the edge to `spot`, then call `then`. */
+  /**
+   * Walk along the edge to `spot`, then call `then`. The avatar walks on the spot and the canvas
+   * is moved under him at his pace, easing in and out over a quarter of a second. He only walks
+   * while idle (a mood change, a pick-up or a fall ends it), so the canvas moves only while the
+   * avatar says he is walking (`data-walk`), and he is asked again when he is not.
+   */
   const walkTo = (spot: number, then: () => void) => {
     const a = at.current;
     const e = edge();
     if (!e || a.mode !== 'stand') return;
     const dir = e.min + spot * (e.max - e.min) > a.x ? 1 : -1;
-    const speed = (info().walkSpeed ?? 1.2) * (info().layout?.bodyWidth ?? 0.5) * SIZE;
+    const speed = (info().walkSpeed ?? WALK_SPEED) * (info().layout?.bodyWidth ?? BODY_WIDTH) * SIZE;
+    const canvas = el.current?.querySelector('canvas');
     a.mode = 'walk';
     handle.current?.setWalk?.(dir);
     let last = performance.now();
+    let pace = 0;
+    let refused = 0;
     const step = (now: number) => {
       const g = edge();
       if (!g || a.mode !== 'walk') return;
-      const goal = g.min + spot * (g.max - g.min);
-      a.x += dir * speed * Math.min(0.1, (now - last) / 1000);
-      a.y = g.ground;
+      const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if ((goal - a.x) * dir <= 0) {
-        a.x = goal;
+      const goal = g.min + spot * (g.max - g.min);
+      const left = (goal - a.x) * dir;
+      // An avatar that reports its walk and is not walking: ask again, and give up after a second of asking.
+      const walking = canvas?.dataset.walk === undefined || canvas.dataset.walk === (dir > 0 ? 'right' : 'left');
+      if (!walking) {
+        handle.current?.setWalk?.(dir);
+        refused += dt;
+        pace = 0;
+      } else {
+        refused = 0;
+        // Full pace, or slower when the rest of the way is shorter than he needs to come to a stop.
+        const want = left < speed * EASE_S * 0.5 ? Math.max(0.2, left / (speed * EASE_S * 0.5)) : 1;
+        pace += Math.sign(want - pace) * Math.min(Math.abs(want - pace), dt / EASE_S);
+        a.x += dir * speed * pace * dt;
+      }
+      a.y = g.ground;
+      if ((goal - a.x) * dir <= 0.3 || refused > 1) {
+        if (refused <= 1) a.x = goal;
         a.mode = 'stand';
         handle.current?.setWalk?.(0);
         remember();
@@ -215,8 +244,10 @@ export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    // The click that follows a drag is not a poke; a press that never moved is.
-    setTimeout(() => (press.current = undefined), 0);
+    // The press is over (a late move event must not carry him again), but the click that follows
+    // still needs to know whether it was a drag: that is not a poke.
+    p.id = -1;
+    setTimeout(() => press.current === p && (press.current = undefined), 0);
     if (p.moved) drop();
   };
 

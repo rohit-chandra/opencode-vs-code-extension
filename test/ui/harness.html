@@ -44,17 +44,25 @@
   window.__posted = [];
   window.__errors = [];
   window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+  // Like VS Code, the state a webview saves survives a reload of the view (here: of the page).
+  const saved = () => JSON.parse(sessionStorage.getItem('oh-state') || 'null') ?? undefined;
   window.acquireVsCodeApi = () => ({
     postMessage: (m) => window.__posted.push(m),
-    getState: () => undefined,
-    setState: () => undefined,
+    getState: saved,
+    setState: (state) => sessionStorage.setItem('oh-state', JSON.stringify(state)),
   });
+  window.__saved = saved;
   window.__host = (m) => window.postMessage(m, '*');
   document.addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-' + theme));
 </script>
 </head>
 <body>
 <div id="root" data-avatar-src="/dist/avatar.js" data-mermaid-src="/dist/mermaid.js"></div>
+<script nonce="harness">
+  // ?roam=400: Agent Smith strolls after 400 ms of idle instead of 45 s (see Roamer.tsx).
+  const roam = new URLSearchParams(location.search).get('roam');
+  if (roam) document.getElementById('root').dataset.roamIdleMs = roam;
+</script>
 <script nonce="harness" src="/dist/webview.js"></script>
 </body>
 </html>

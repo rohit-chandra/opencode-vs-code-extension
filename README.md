@@ -24,6 +24,18 @@
 
 <br>
 
+## 👋 What is OpenHub?
+
+**OpenHub is a free, open-source chat panel for VS Code that puts every AI coding agent you use in one place.** Instead of one extension per vendor, each with its own window, history and habits, you get a single chat that talks to opencode, Claude Code, Codex, GitHub Copilot, or any model you bring a key for.
+
+- **One chat, any model.** Pick an engine and a model, ask for a change, and watch it read, edit and run commands in your workspace. Switch to another engine at any time; the chat, the commands and the shortcuts stay the same.
+- **Use what you already pay for.** Sign in with your Claude, ChatGPT, Copilot or OpenCode subscription. An API key is only needed if you want one, and local models (Ollama, LM Studio) need neither.
+- **Nothing in between.** OpenHub has no server and no account of its own. Your prompts go straight from your editor to the engine you chose, and your sessions and keys stay on your machine.
+
+It is for developers who use more than one AI tool, or who want to try a new one without learning a new interface.
+
+<br>
+
 ## ⚡ Install in under a minute
 
 > [!TIP]
@@ -94,6 +106,7 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.19** | 🏷️ **A new name: OpenHub** (was OpenCode Hub), because it works with every engine, not only opencode. The companion is now **Agent Smith** and types at a laptop while tools run |
 | **v0.18** | 🗂️ **History across all projects**, grouped by folder; a session of another project opens to read or as context. A cleaner reply footer: icons only, details behind **ⓘ** |
 | **v0.17** | 🔁 **One history with your terminal.** Conversations started with `claude` or `codex` in a terminal show up here and continue here, and the other way round |
 | **v0.16** | 🔎 **Search** the conversation (`Ctrl+F`), 📊 **Mermaid diagrams** drawn in replies, 🔖 **Bookmarks**, and model lists with the **newest models first** |

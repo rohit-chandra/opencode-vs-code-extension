@@ -28,25 +28,47 @@ type Ask = (request: Omit<PermissionRequest, 'id' | 'sessionId'>) => Promise<Per
 /** Resolves to one list of answers per question, or `null` when the user skips them. */
 type AskQuestions = (questions: QuestionItem[]) => Promise<string[][] | null>;
 
-interface Turn {
+/** What one reply answers with: where its approvals and questions are shown. */
+interface TurnCallbacks {
   ask: Ask;
   questions: AskQuestions;
+}
+
+interface Bridge {
+  /** The reply that is running now; absent between replies of a process that is kept open. */
+  turn: TurnCallbacks | undefined;
   /** Tools the user chose "Always allow" for, in this session. */
   always: Set<string>;
+}
+
+/** One opened bridge: the MCP server definition to hand to Claude Code, and what the caller does with it. */
+export interface ApproverHandle {
+  server: Record<string, unknown>;
+  /** Route requests to this reply from now on (a process kept open answers one reply after another). */
+  use(ask: Ask, questions: AskQuestions): void;
+  /** The reply is over: until the next `use`, requests are denied. */
+  release(): void;
+  /** Forget the bridge; its token stops working. */
+  close(): void;
 }
 
 export class ClaudeApprover {
   private server: http.Server | undefined;
   private port = 0;
-  private turns = new Map<string, Turn>();
+  private turns = new Map<string, Bridge>();
 
   constructor(private readonly storageDir: string) {}
 
-  /** Register a turn; returns the MCP server definition to hand to Claude Code, and a disposer. */
-  async open(ask: Ask, always: Set<string>, questions: AskQuestions): Promise<{ server: Record<string, unknown>; close: () => void }> {
+  /**
+   * Open a bridge for one Claude Code process. With `ask` and `questions` it answers for a
+   * reply straight away (one process per message); a process that is kept open calls `use`
+   * at the start of every reply instead, and `release` at its end.
+   */
+  async open(always: Set<string>, ask?: Ask, questions?: AskQuestions): Promise<ApproverHandle> {
     await this.listen();
     const token = randomBytes(24).toString('hex');
-    this.turns.set(token, { ask, always, questions });
+    const bridge: Bridge = { turn: ask && questions ? { ask, questions } : undefined, always };
+    this.turns.set(token, bridge);
     const script = await this.writeScript();
     return {
       server: {
@@ -56,6 +78,8 @@ export class ClaudeApprover {
         // In VS Code `process.execPath` is Electron; this makes it behave as plain Node.
         env: { ELECTRON_RUN_AS_NODE: '1', OCHUB_APPROVER_URL: `http://127.0.0.1:${this.port}/approve`, OCHUB_APPROVER_TOKEN: token },
       },
+      use: (a, q) => void (bridge.turn = { ask: a, questions: q }),
+      release: () => void (bridge.turn = undefined),
       close: () => void this.turns.delete(token),
     };
   }
@@ -85,8 +109,8 @@ export class ClaudeApprover {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
-    const turn = this.turns.get(String(req.headers['x-ochub-token'] ?? ''));
-    if (req.method !== 'POST' || req.url !== '/approve' || !turn) return reply(403, { error: 'forbidden' });
+    const bridge = this.turns.get(String(req.headers['x-ochub-token'] ?? ''));
+    if (req.method !== 'POST' || req.url !== '/approve' || !bridge) return reply(403, { error: 'forbidden' });
     let raw = '';
     for await (const chunk of req) {
       raw += chunk;
@@ -100,6 +124,9 @@ export class ClaudeApprover {
     }
     const tool = String(body.tool_name ?? 'tool');
     const input = body.input && typeof body.input === 'object' ? body.input : {};
+    // The reply that is running when the request arrives answers it, also when the process is an older one.
+    const turn = bridge.turn;
+    if (!turn) return reply(200, { behavior: 'deny', message: 'No reply is running in VS Code, so nobody can be asked.' });
     if (tool === ASK_TOOL) {
       const questions = parseQuestions(input);
       if (questions.length > 0) {
@@ -107,9 +134,9 @@ export class ClaudeApprover {
         return reply(200, answers ? { behavior: 'allow', updatedInput: { ...input, answers: answersByQuestion(questions, answers) } } : { behavior: 'deny', message: QUESTIONS_SKIPPED });
       }
     }
-    if (turn.always.has(tool)) return reply(200, { behavior: 'allow', updatedInput: input });
+    if (bridge.always.has(tool)) return reply(200, { behavior: 'allow', updatedInput: input });
     const answer = await turn.ask(describe(tool, input, body.tool_use_id)).catch((): PermissionReply => 'reject');
-    if (answer === 'always') turn.always.add(tool);
+    if (answer === 'always') bridge.always.add(tool);
     reply(200, answer === 'reject' ? { behavior: 'deny', message: 'The user denied this action. Do not retry it; ask the user how to proceed instead.' } : { behavior: 'allow', updatedInput: input });
   }
 

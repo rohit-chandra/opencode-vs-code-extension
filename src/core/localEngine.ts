@@ -257,7 +257,7 @@ export abstract class LocalEngine implements Engine {
    */
   protected async load(sessionId: string): Promise<StoredSession | undefined> {
     const kept = await this.store.get(sessionId);
-    if (kept) return this.cliRefKey && !this.running.has(sessionId) ? this.catchUp(kept) : kept;
+    if (kept) return this.cliRefKey && !this.running.has(sessionId) && !this.cliWriting(sessionId) ? this.catchUp(kept) : kept;
     if (!this.cliRefKey || !sessionId.startsWith(CLI_PREFIX)) return undefined;
     let adopting = this.adopting.get(sessionId);
     if (!adopting) {
@@ -303,6 +303,7 @@ export abstract class LocalEngine implements Engine {
         session.messages.push(...read.messages);
         session.info = { ...session.info, updatedAt: Math.max(session.info.updatedAt, found.updatedAt) };
         this.emit({ type: 'session.updated', session: session.info });
+        this.cliAdvanced(session.info.id);
       }
       await this.store.persist(session.info.id);
     } catch (err) {
@@ -311,8 +312,21 @@ export abstract class LocalEngine implements Engine {
     return session;
   }
 
+  /**
+   * Whether the CLI is still writing what a reply of ours left (a stopped reply winds down after
+   * the chat is free again). Until it is done, its file is not read for turns made elsewhere.
+   */
+  protected cliWriting(_sessionId: string): boolean {
+    return false;
+  }
+
+  /** The CLI added turns to a conversation by itself (it was continued in a terminal). For engines that keep a process per session. */
+  protected cliAdvanced(_sessionId: string): void {
+    /* nothing to do by default */
+  }
+
   /** After a turn of ours: what the CLI wrote for it is already on screen, so it is not read back. */
-  private async markCliRead(session: StoredSession): Promise<void> {
+  protected async markCliRead(session: StoredSession): Promise<void> {
     const cliId = this.cliRefKey ? session.meta[this.cliRefKey] : undefined;
     if (typeof cliId !== 'string') return;
     const found = (await this.cliSessions().catch(() => [] as CliSession[])).find((c) => c.cliId === cliId);

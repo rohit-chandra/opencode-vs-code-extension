@@ -137,7 +137,7 @@ export class VscodeLmEngine extends LocalEngine {
             const response = await model.sendRequest(
               messages,
               {
-                justification: 'OpenCode Hub sends your chat messages to the model you selected.',
+                justification: 'OpenHub sends your chat messages to the model you selected.',
                 tools: tools.length ? tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) : undefined,
               },
               cts.token,

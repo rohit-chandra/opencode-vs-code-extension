@@ -152,7 +152,7 @@ export function describe(tool: string, input: Record<string, unknown>, callId?: 
 }
 
 /** The stdio MCP server Claude Code starts. Plain CommonJS, no dependencies. */
-const APPROVER_SCRIPT = `// Written by OpenCode Hub: forwards Claude Code permission prompts to VS Code.
+const APPROVER_SCRIPT = `// Written by OpenHub: forwards Claude Code permission prompts to VS Code.
 'use strict';
 const http = require('http');
 const url = new URL(process.env.OCHUB_APPROVER_URL);

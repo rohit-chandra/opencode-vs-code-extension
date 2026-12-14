@@ -1,6 +1,6 @@
 # Architecture
 
-![How OpenCode Hub is put together](images/architecture.png)
+![How OpenHub is put together](images/architecture.png)
 
 `extension.ts` is the only file that touches the VS Code API on behalf of the rest: it wires VS Code into two small interfaces, `EngineContext` (what an engine needs) and `ControllerHost` (what the chat controller needs: pickers, dialogs, files, the environment). Everything behind those interfaces runs in the tests without an editor.
 

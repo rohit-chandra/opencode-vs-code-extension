@@ -29,7 +29,7 @@ body:
     id: logs
     attributes:
       label: Log output
-      description: 'Optional. Run the command "OpenCode Hub: Show Logs" and paste the lines around the problem. Check them for anything private first.'
+      description: 'Optional. Run the command "OpenHub: Show Logs" and paste the lines around the problem. Check them for anything private first.'
       render: text
     validations:
       required: false

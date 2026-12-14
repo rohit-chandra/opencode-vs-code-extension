@@ -37,7 +37,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   /** Open (or reveal) the chat as an editor tab, which can be resized, split or moved to its own window. */
   openPanel(): void {
     if (this.panel) return this.panel.reveal();
-    const panel = vscode.window.createWebviewPanel(ChatViewProvider.panelType, 'OpenCode Hub', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: this.roots() });
+    const panel = vscode.window.createWebviewPanel(ChatViewProvider.panelType, 'OpenHub', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: this.roots() });
     this.adopt(panel);
   }
 
@@ -135,7 +135,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link rel="stylesheet" href="${asset('dist', 'webview.css')}" />
-<title>OpenCode Hub</title>
+<title>OpenHub</title>
 </head>
 <body>
 <div id="root" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}"></div>

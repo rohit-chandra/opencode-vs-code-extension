@@ -1,5 +1,5 @@
 /*
- * OpenCode Hub chat view.
+ * OpenHub chat view.
  * Colours come from the active VS Code theme; the only colour of our own is the accent
  * that Oki glows in, with a darker step for light themes.
  */
@@ -42,7 +42,7 @@ body {
   padding: 0;
   color: var(--vscode-foreground);
   font-family: var(--vscode-font-family);
-  /* --oh-zoom is the user's chat text scale (OpenCode Hub: Increase/Decrease Chat Text Size). */
+  /* --oh-zoom is the user's chat text scale (OpenHub: Increase/Decrease Chat Text Size). */
   font-size: calc(var(--vscode-font-size, 13px) * var(--oh-zoom, 1));
   line-height: 1.5;
   overflow: hidden;

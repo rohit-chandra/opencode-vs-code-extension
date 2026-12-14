@@ -159,6 +159,6 @@ jobs:
           ! grep -E '(^|/)node_modules/|\.map$|^src/|^test/' files.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: opencode-hub-vsix
-          path: opencode-hub.vsix
+          name: openhub-vsix
+          path: openhub.vsix
           if-no-files-found: error

@@ -643,7 +643,7 @@ await test('feedback form: kind, details, diagnostics preview and what is sent',
   // The user can see exactly what "diagnostics" means before anything leaves.
   await t.page.click('.diagnostics summary');
   const diagnostics = await t.text('.diagnostics pre');
-  assert.match(diagnostics, /OpenCode Hub: 0\.5\.0/);
+  assert.match(diagnostics, /OpenHub: 0\.5\.0/);
   assert.match(diagnostics, /OS: macOS arm64/);
   await t.page.click('.segmented button:nth-child(2)');
   await t.page.type('.sheet .field-input[type="text"]', 'A cape for Oki');

@@ -940,7 +940,7 @@ export class ChatController {
         detail: s.state === 'unavailable' ? s.detail : ENGINE_DETAILS[s.engine],
         value: s.engine,
       })),
-      { title: 'OpenCode Hub: Select Engine', placeholder: 'Which backend should answer in this workspace?' },
+      { title: 'OpenHub: Select Engine', placeholder: 'Which backend should answer in this workspace?' },
     );
     if (picked) await this.setEngine(picked);
   }
@@ -987,7 +987,7 @@ export class ChatController {
       this.notify('warn', waiting ? `The models of ${ENGINE_LABELS[this.state.engine]} are still loading. Try again in a moment.` : 'No models available for this engine yet. Use /providers to connect one.');
       return;
     }
-    const picked = await this.host.pick(items, { title: 'OpenCode Hub: Select Model', placeholder: 'Model for this workspace' });
+    const picked = await this.host.pick(items, { title: 'OpenHub: Select Model', placeholder: 'Model for this workspace' });
     if (picked) await this.setModel(picked);
   }
 
@@ -1085,7 +1085,7 @@ export class ChatController {
     if (all.length === 0) return this.notify('info', 'There is no other saved session to bring in yet.');
     const q = query.toLowerCase();
     const matches = q ? all.filter((x) => x.title.toLowerCase().includes(q)) : [];
-    const chosen = matches.length === 1 ? matches[0] : await this.host.pick(all.map((x) => ({ label: x.title, description: ENGINE_LABELS[x.engine], detail: new Date(x.updatedAt).toLocaleString(), value: x })), { title: 'OpenCode Hub: Add a session as context', placeholder: 'A condensed copy is attached to your next message' });
+    const chosen = matches.length === 1 ? matches[0] : await this.host.pick(all.map((x) => ({ label: x.title, description: ENGINE_LABELS[x.engine], detail: new Date(x.updatedAt).toLocaleString(), value: x })), { title: 'OpenHub: Add a session as context', placeholder: 'A condensed copy is attached to your next message' });
     if (chosen) await this.attachSession(chosen.id, chosen.engine);
   }
 
@@ -1505,7 +1505,7 @@ export class ChatController {
       }
       case 'agent': {
         if (!caps.agents || this.state.agents.length === 0) return unsupported();
-        const match = args ? this.state.agents.find((a) => a.name.toLowerCase() === args.toLowerCase()) : await this.host.pick(this.state.agents.map((a) => ({ label: a.name, detail: a.description, value: a })), { title: 'OpenCode Hub: Select Agent' });
+        const match = args ? this.state.agents.find((a) => a.name.toLowerCase() === args.toLowerCase()) : await this.host.pick(this.state.agents.map((a) => ({ label: a.name, detail: a.description, value: a })), { title: 'OpenHub: Select Agent' });
         if (!match) return args ? this.notify('warn', `No agent named "${args}".`) : undefined;
         await this.setAgent(match.name);
         return this.notify('info', `Agent: ${match.name}`);
@@ -1523,7 +1523,7 @@ export class ChatController {
       }
       case 'move': {
         const a = args.toLowerCase();
-        const to = a === 'left' || a === 'right' || a === 'editor' ? a : await this.host.pick([{ label: 'Right side bar', detail: 'Next to the editor, like other chat views', value: 'right' as const }, { label: 'Left side bar', value: 'left' as const }, { label: 'Editor tab', detail: 'A full-size chat you can split or move to its own window', value: 'editor' as const }], { title: 'OpenCode Hub: Where should the chat live?' });
+        const to = a === 'left' || a === 'right' || a === 'editor' ? a : await this.host.pick([{ label: 'Right side bar', detail: 'Next to the editor, like other chat views', value: 'right' as const }, { label: 'Left side bar', value: 'left' as const }, { label: 'Editor tab', detail: 'A full-size chat you can split or move to its own window', value: 'editor' as const }], { title: 'OpenHub: Where should the chat live?' });
         if (to) await this.guard('Could not move the chat', () => this.host.moveView(to));
         return;
       }
@@ -1706,7 +1706,7 @@ export class ChatController {
     const mcpOn = this.state.mcp.filter((m) => m.status === 'connected').length;
     this.localMessage(
       [
-        '**OpenCode Hub doctor**',
+        '**OpenHub doctor**',
         '',
         `- Version: ${env.extensionVersion}`,
         `- Editor: ${env.editor} (${env.ui}${env.remote ? `, remote: ${env.remote}` : ''})`,
@@ -1720,7 +1720,7 @@ export class ChatController {
         '|---|---|---|---|',
         ...rows,
         '',
-        'Engines that are "not started" are checked when you switch to them (`/engine`). If a CLI is installed but not found, set its path in settings, then run *OpenCode Hub: Restart Active Engine*. `/feedback` reports a problem with these details attached.',
+        'Engines that are "not started" are checked when you switch to them (`/engine`). If a CLI is installed but not found, set its path in settings, then run *OpenHub: Restart Active Engine*. `/feedback` reports a problem with these details attached.',
       ].join('\n'),
     );
   }
@@ -1740,7 +1740,7 @@ export class ChatController {
           { label: '$(key) Use an API key instead…', description: 'billed per token', detail: 'For providers without a subscription sign-in. Stored by opencode on this computer.', value: 'key' as const },
           { label: '$(settings-gear) Manage Direct BYOK providers (no opencode needed)…', value: 'direct' as const },
         ],
-        { title: 'OpenCode Hub: Connect opencode to a model provider', placeholder },
+        { title: 'OpenHub: Connect opencode to a model provider', placeholder },
       );
       if (choice === 'login') return this.signInOpencode();
       if (choice === 'key') return this.connectOpencodeProvider();
@@ -2115,7 +2115,7 @@ export class ChatController {
     }
     items.push({ label: '$(add) Custom OpenAI-compatible endpoint…', description: 'vLLM, llama.cpp, LiteLLM, Azure, any /chat/completions server', value: { kind: 'custom', type: 'openai-compatible' } });
     items.push({ label: '$(add) Custom Anthropic-compatible endpoint…', description: 'Any /v1/messages server', value: { kind: 'custom', type: 'anthropic' } });
-    const choice = await this.host.pick(items, { title: 'OpenCode Hub: BYOK Providers', placeholder: 'Add a provider or manage an existing one' });
+    const choice = await this.host.pick(items, { title: 'OpenHub: BYOK Providers', placeholder: 'Add a provider or manage an existing one' });
     if (!choice) return;
     if (choice.kind === 'subscription') return this.pickEngine();
 

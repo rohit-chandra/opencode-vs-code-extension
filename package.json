@@ -1,8 +1,8 @@
 {
   "name": "opencode-hub",
-  "displayName": "OpenCode Hub — BYOK AI Chat",
+  "displayName": "OpenHub — BYOK AI Chat",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -22,6 +22,7 @@
     "theme": "dark"
   },
   "keywords": [
+    "openhub",
     "opencode",
     "ai",
     "chat",
@@ -75,14 +76,14 @@
       "activitybar": [
         {
           "id": "opencodeHub",
-          "title": "OpenCode Hub",
+          "title": "OpenHub",
           "icon": "media/activity.svg"
         }
       ],
       "secondarySidebar": [
         {
           "id": "opencodeHubSecondary",
-          "title": "OpenCode Hub",
+          "title": "OpenHub",
           "icon": "media/activity.svg"
         }
       ]
@@ -94,7 +95,7 @@
           "name": "Chat",
           "type": "webview",
           "icon": "media/activity.svg",
-          "contextualTitle": "OpenCode Hub"
+          "contextualTitle": "OpenHub"
         }
       ]
     },
@@ -102,162 +103,162 @@
       {
         "command": "opencodeHub.focus",
         "title": "Open Chat",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "opencodeHub.newSession",
         "title": "New Session",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(add)"
       },
       {
         "command": "opencodeHub.switchSession",
         "title": "Switch Session…",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(history)"
       },
       {
         "command": "opencodeHub.selectEngine",
         "title": "Select Engine…",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(server-process)"
       },
       {
         "command": "opencodeHub.selectModel",
         "title": "Select Model…",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.toggleAutoMode",
         "title": "Toggle Auto Mode (Proceed Without Asking)",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(zap)"
       },
       {
         "command": "opencodeHub.signIn",
         "title": "Sign In / Manage Account (Claude, ChatGPT)…",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(account)"
       },
       {
         "command": "opencodeHub.manageProviders",
         "title": "Manage BYOK Providers & API Keys…",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(key)"
       },
       {
         "command": "opencodeHub.showMcp",
         "title": "Show MCP Servers",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(plug)"
       },
       {
         "command": "opencodeHub.showUsage",
         "title": "Show Token Usage",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(graph)"
       },
       {
         "command": "opencodeHub.resetUsage",
         "title": "Reset Token Usage Statistics",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.attachActiveFile",
         "title": "Attach Active File to Chat",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.attachSelection",
         "title": "Add Selection to Chat",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.attachFiles",
         "title": "Attach Files to Chat…",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.explainSelection",
         "title": "Explain Selection",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.fixSelection",
         "title": "Fix Selection",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.toggleAvatar",
         "title": "Toggle 3D Companion",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.restartEngine",
         "title": "Restart Active Engine",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.showLogs",
         "title": "Show Logs",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.getStarted",
         "title": "Get Started",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(rocket)"
       },
       {
         "command": "opencodeHub.sendFeedback",
         "title": "Send Feedback or Report a Problem…",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(feedback)"
       },
       {
         "command": "opencodeHub.doctor",
         "title": "Run Doctor (Check Engines and Environment)",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(pulse)"
       },
       {
         "command": "opencodeHub.abort",
         "title": "Stop Response",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.moveToRight",
         "title": "Move Chat to the Right (Secondary Side Bar)",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(layout-sidebar-right)"
       },
       {
         "command": "opencodeHub.moveToLeft",
         "title": "Move Chat to the Left (Primary Side Bar)",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(layout-sidebar-left)"
       },
       {
         "command": "opencodeHub.openInEditor",
         "title": "Open Chat in an Editor Tab",
-        "category": "OpenCode Hub",
+        "category": "OpenHub",
         "icon": "$(open-preview)"
       },
       {
         "command": "opencodeHub.zoomIn",
         "title": "Increase Chat Text Size",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.zoomOut",
         "title": "Decrease Chat Text Size",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       },
       {
         "command": "opencodeHub.zoomReset",
         "title": "Reset Chat Text Size",
-        "category": "OpenCode Hub"
+        "category": "OpenHub"
       }
     ],
     "menus": {
@@ -414,7 +415,7 @@
       }
     ],
     "configuration": {
-      "title": "OpenCode Hub",
+      "title": "OpenHub",
       "properties": {
         "opencodeHub.defaultEngine": {
           "type": "string",
@@ -547,7 +548,7 @@
         "opencodeHub.providers": {
           "type": "array",
           "default": [],
-          "markdownDescription": "Direct BYOK providers. API keys are **not** stored here — use *OpenCode Hub: Manage BYOK Providers & API Keys…*.",
+          "markdownDescription": "Direct BYOK providers. API keys are **not** stored here — use *OpenHub: Manage BYOK Providers & API Keys…*.",
           "items": {
             "type": "object",
             "required": [
@@ -692,7 +693,7 @@
         "opencodeHub.editor.quickFix": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Offer **Fix with OpenCode Hub** in the lightbulb menu on errors and warnings. The entries appear once the chat has been opened in the window."
+          "markdownDescription": "Offer **Fix with OpenHub** in the lightbulb menu on errors and warnings. The entries appear once the chat has been opened in the window."
         },
         "opencodeHub.chat.zoom": {
           "type": "number",
@@ -726,7 +727,7 @@
     "walkthroughs": [
       {
         "id": "gettingStarted",
-        "title": "Get started with OpenCode Hub",
+        "title": "Get started with OpenHub",
         "description": "Connect an engine, send your first message and learn the shortcuts.",
         "steps": [
           {
@@ -814,7 +815,7 @@
     "test:e2e": "vitest run --config vitest.e2e.config.mts",
     "test:ui": "node test/ui/run.mjs",
     "test:integration": "node test/integration/run.mjs",
-    "package": "npm run build:prod && vsce package --no-dependencies -o opencode-hub.vsix",
+    "package": "npm run build:prod && vsce package --no-dependencies -o openhub.vsix",
     "vscode:prepublish": "npm run build:prod",
     "icon": "node scripts/render-icon.mjs",
     "diagrams": "node scripts/render-diagrams.mjs",

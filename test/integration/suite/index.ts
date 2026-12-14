@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 import Mocha from 'mocha';
 import * as vscode from 'vscode';
-import type { OpencodeHubApi } from '../../../src/extension';
+import type { OpenHubApi } from '../../../src/extension';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { Part } from '../../../src/shared/types';
 
@@ -25,13 +25,13 @@ const texts = (parts: Part[]) => parts.filter((p): p is Extract<Part, { type: 't
 export async function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'bdd', timeout: 120_000, color: true, reporter: 'spec' });
   const { describe, it, before } = Mocha;
-  let api: OpencodeHubApi;
+  let api: OpenHubApi;
   const state = (): ViewState => api.controller.viewState as ViewState;
 
   mocha.suite.emit('pre-require', globalThis, 'suite', mocha);
-  describe(`OpenCode Hub in VS Code ${vscode.version}`, () => {
+  describe(`OpenHub in VS Code ${vscode.version}`, () => {
     before(async () => {
-      const ext = vscode.extensions.getExtension<OpencodeHubApi>(EXTENSION_ID);
+      const ext = vscode.extensions.getExtension<OpenHubApi>(EXTENSION_ID);
       assert.ok(ext, 'extension is installed');
       api = await ext.activate();
     });
@@ -80,7 +80,7 @@ export async function run(): Promise<void> {
       await vscode.commands.executeCommand('opencodeHub.sendFeedback');
       const s = await until('feedback form', () => (state().panel.name === 'feedback' ? state() : undefined), 10_000);
       const pkg = vscode.extensions.getExtension(EXTENSION_ID)!.packageJSON as { version: string };
-      assert.ok(s.diagnostics.includes(`- OpenCode Hub: ${pkg.version}`), s.diagnostics);
+      assert.ok(s.diagnostics.includes(`- OpenHub: ${pkg.version}`), s.diagnostics);
       assert.ok(s.diagnostics.includes(vscode.version), s.diagnostics);
       assert.match(s.diagnostics, /- OS: (macOS|Windows|Linux) \w+ \(/);
       // Diagnostics must not give away where the user's files are.
@@ -93,7 +93,7 @@ export async function run(): Promise<void> {
       await vscode.commands.executeCommand('opencodeHub.doctor');
       const s = await until('doctor output', () => (state().messages.length > before ? state() : undefined), 10_000);
       const text = texts(s.messages[s.messages.length - 1].parts).join('');
-      assert.match(text, /OpenCode Hub doctor/);
+      assert.match(text, /OpenHub doctor/);
       for (const name of ['opencode', 'Direct BYOK', 'Claude Code', 'Codex (ChatGPT)', 'Copilot / VS Code models']) assert.ok(text.includes(`| ${name}`), `missing ${name}`);
     });
 

@@ -165,7 +165,7 @@ export async function codexModels(exe: string, env: NodeJS.ProcessEnv, cwd: stri
   return queryJsonLines<CodexModelEntry[]>(exe, ['app-server'], {
     env,
     cwd,
-    lines: (send) => send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'opencode_hub', title: 'OpenCode Hub', version } } }),
+    lines: (send) => send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'opencode_hub', title: 'OpenHub', version } } }),
     pick: (msg, send) => {
       if (msg.id === 1) {
         if (msg.error) return [];

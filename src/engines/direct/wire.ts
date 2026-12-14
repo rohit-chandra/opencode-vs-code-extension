@@ -95,7 +95,7 @@ async function failure(res: Response, what: string): Promise<Error> {
   } catch {
     /* not JSON */
   }
-  const hint = res.status === 401 || res.status === 403 ? ' Check the API key for this provider (OpenCode Hub: Manage BYOK Providers & API Keys…).' : res.status === 404 ? ' Check the base URL and model name.' : '';
+  const hint = res.status === 401 || res.status === 403 ? ' Check the API key for this provider (OpenHub: Manage BYOK Providers & API Keys…).' : res.status === 404 ? ' Check the base URL and model name.' : '';
   return new Error(`${what} failed (${res.status}): ${detail || res.statusText}.${hint}`);
 }
 

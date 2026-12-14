@@ -113,7 +113,7 @@ export function diagnosticsMarkdown(d: DiagnosticsInput): string {
   const active = d.engines.find((e) => e.engine === d.engine);
   const others = d.engines.filter((e) => e.engine !== d.engine).map((e) => `${ENGINE_LABELS[e.engine]}: ${state(e)}`);
   return [
-    `- OpenCode Hub: ${d.env.extensionVersion}`,
+    `- OpenHub: ${d.env.extensionVersion}`,
     `- Editor: ${d.env.editor} (${d.env.ui}${d.env.remote ? `, remote: ${d.env.remote}` : ''})`,
     `- OS: ${osLabel(d.env)}`,
     `- Engine: ${ENGINE_LABELS[d.engine]}, ${active ? state(active) : 'unknown'}`,

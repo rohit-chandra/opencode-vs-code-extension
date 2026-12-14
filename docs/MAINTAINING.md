@@ -1,4 +1,4 @@
-# Maintaining OpenCode Hub
+# Maintaining OpenHub
 
 For the person who owns the repository: publishing to the stores, seeing how many people use the extension, and the Claude agent that works on issues.
 
@@ -8,7 +8,7 @@ Releases are automatic. There is nothing to tag or draft.
 
 1. A change that users will see raises `version` (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z` heading at the top of `CHANGELOG.md`. Claude does this as part of the change, in a session and in the pull requests of the issue agent.
 2. The change reaches `main` (a push, or a merged pull request) and CI runs.
-3. When CI is green and that version has no release yet, the **Release** workflow creates the tag `vX.Y.Z` on that commit, builds `opencode-hub-X.Y.Z.vsix`, creates the GitHub release with the changelog section as its notes, attaches the file and its checksum, and publishes to the stores that are set up (below).
+3. When CI is green and that version has no release yet, the **Release** workflow creates the tag `vX.Y.Z` on that commit, builds `openhub-X.Y.Z.vsix`, creates the GitHub release with the changelog section as its notes, attaches the file and its checksum, and publishes to the stores that are set up (below).
 
 A push that does not change the version releases nothing. To see what happened, open **Actions → Release**; each run says in its summary whether it released, and why not when it did not.
 

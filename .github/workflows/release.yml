@@ -130,8 +130,8 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           npm run build:prod
-          npx vsce package --no-dependencies -o "opencode-hub-$VERSION.vsix"
-          sha256sum "opencode-hub-$VERSION.vsix" > "opencode-hub-$VERSION.vsix.sha256"
+          npx vsce package --no-dependencies -o "openhub-$VERSION.vsix"
+          sha256sum "openhub-$VERSION.vsix" > "openhub-$VERSION.vsix.sha256"
       - name: Release notes from the changelog
         if: steps.plan.outputs.build == 'true'
         env:
@@ -150,7 +150,7 @@ jobs:
           RELEASE_EXISTS: ${{ steps.plan.outputs.release_exists }}
         run: |
           if [ "$RELEASE_EXISTS" = "true" ]; then
-            gh release upload "$TAG" "opencode-hub-$VERSION.vsix" "opencode-hub-$VERSION.vsix.sha256" --clobber
+            gh release upload "$TAG" "openhub-$VERSION.vsix" "openhub-$VERSION.vsix.sha256" --clobber
             # A release made by hand usually has no notes; give it the changelog section.
             body="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.body // ""')"
             if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
@@ -158,7 +158,7 @@ jobs:
             fi
           else
             # Creates the tag on the commit that was tested, when it does not exist yet.
-            gh release create "$TAG" "opencode-hub-$VERSION.vsix" "opencode-hub-$VERSION.vsix.sha256" --target "$SHA" --title "OpenCode Hub v$VERSION" --notes-file notes.md
+            gh release create "$TAG" "openhub-$VERSION.vsix" "openhub-$VERSION.vsix.sha256" --target "$SHA" --title "OpenHub v$VERSION" --notes-file notes.md
           fi
           echo "Released: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch the .vsix of the existing release
@@ -171,7 +171,7 @@ jobs:
         if: steps.plan.outputs.publish == 'true'
         with:
           name: vsix
-          path: opencode-hub-${{ steps.plan.outputs.version }}.vsix
+          path: openhub-${{ steps.plan.outputs.version }}.vsix
           if-no-files-found: error
 
   publish:
@@ -200,13 +200,13 @@ jobs:
           node-version: '22'
       - name: Publish to the Visual Studio Marketplace (Trusted Publishing)
         if: env.TRUSTED_PUBLISHING == 'true'
-        run: npx --yes @vscode/vsce publish --oidc --skip-duplicate --packagePath opencode-hub-*.vsix
+        run: npx --yes @vscode/vsce publish --oidc --skip-duplicate --packagePath openhub-*.vsix
       - name: Publish to the Visual Studio Marketplace (personal access token)
         if: env.TRUSTED_PUBLISHING != 'true' && env.VSCE_PAT != ''
-        run: npx --yes @vscode/vsce publish --skip-duplicate --packagePath opencode-hub-*.vsix
+        run: npx --yes @vscode/vsce publish --skip-duplicate --packagePath openhub-*.vsix
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
-        run: npx --yes ovsx publish opencode-hub-*.vsix --skip-duplicate -p "$OVSX_PAT"
+        run: npx --yes ovsx publish openhub-*.vsix --skip-duplicate -p "$OVSX_PAT"
       - name: Say what was skipped
         if: env.TRUSTED_PUBLISHING != 'true' && env.VSCE_PAT == ''
         run: echo "::notice::Not published to the Visual Studio Marketplace, because neither Trusted Publishing nor VSCE_PAT is set up. See docs/MAINTAINING.md."

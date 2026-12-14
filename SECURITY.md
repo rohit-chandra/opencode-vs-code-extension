@@ -5,7 +5,7 @@
 Please report security problems privately, not in a public issue:
 
 1. Open the repository's **Security** tab and choose **Report a vulnerability**, or go straight to <https://github.com/rohit-chandra/opencode-vs-code-extension/security/advisories/new>.
-2. Describe what you found, the version of OpenCode Hub and your operating system, and how to reproduce it.
+2. Describe what you found, the version of OpenHub and your operating system, and how to reproduce it.
 
 You will get an answer as soon as the maintainer has looked at it. Please give a fix a reasonable amount of time before publishing details.
 

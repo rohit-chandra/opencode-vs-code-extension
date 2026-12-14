@@ -93,7 +93,7 @@ export function mount(canvas: HTMLCanvasElement, options: Options): AvatarHandle
   try {
     return mountWebgl(canvas, options);
   } catch (err) {
-    console.warn('[opencode-hub] WebGL unavailable, using the 2D companion', err);
+    console.warn('[openhub] WebGL unavailable, using the 2D companion', err);
     return mount2d(canvas, options);
   }
 }

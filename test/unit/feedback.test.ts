@@ -69,7 +69,7 @@ describe('feedback', () => {
       avatar: { enabled: true, style: 'buddy', renderer: 'webgl' },
       trusted: true,
     });
-    expect(text).toContain('- OpenCode Hub: 0.5.0');
+    expect(text).toContain('- OpenHub: 0.5.0');
     expect(text).toContain('- Editor: Visual Studio Code 1.106.0 (desktop, remote: ssh-remote)');
     expect(text).toContain('- OS: macOS arm64 (25.1.0)');
     expect(text).toContain('- Engine: Claude Code, ready (2.1.300)');

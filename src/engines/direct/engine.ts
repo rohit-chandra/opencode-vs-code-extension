@@ -92,7 +92,7 @@ export class DirectEngine extends LocalEngine {
   protected async checkAvailability(): Promise<{ ok: boolean; detail?: string }> {
     const providers = this.providers();
     if (providers.length === 0) {
-      return { ok: false, detail: 'No BYOK provider configured yet. Run "OpenCode Hub: Manage BYOK Providers & API Keys…" (or /providers) to add OpenAI, Anthropic, OpenRouter, Hugging Face, Ollama or any OpenAI-compatible endpoint.' };
+      return { ok: false, detail: 'No BYOK provider configured yet. Run "OpenHub: Manage BYOK Providers & API Keys…" (or /providers) to add OpenAI, Anthropic, OpenRouter, Hugging Face, Ollama or any OpenAI-compatible endpoint.' };
     }
     return { ok: true };
   }

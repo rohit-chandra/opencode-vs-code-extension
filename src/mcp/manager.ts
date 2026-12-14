@@ -100,7 +100,7 @@ export class McpManager {
       conn.status = 'connecting';
       conn.error = undefined;
       try {
-        const client = new Client({ name: 'opencode-hub', version: '0.1.0' }, { capabilities: {} });
+        const client = new Client({ name: 'openhub', version: '0.1.0' }, { capabilities: {} });
         await withTimeout(this.open(client, conn.config), CONNECT_TIMEOUT_MS, `MCP server "${name}" did not respond within ${CONNECT_TIMEOUT_MS / 1000}s`);
         const listed = await client.listTools();
         conn.client = client;

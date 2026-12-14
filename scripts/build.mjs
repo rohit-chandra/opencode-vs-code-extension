@@ -85,7 +85,7 @@ function writeNotices(results) {
     }
   }
   const list = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const out = ['THIRD-PARTY NOTICES', '', 'OpenCode Hub bundles the following open-source packages.', '', ...list.map((p) => `- ${p.name}@${p.version} (${p.license})`), '', ...list.flatMap((p) => ['='.repeat(78), `${p.name}@${p.version} (${p.license})`, '='.repeat(78), p.text || '(no licence file shipped with the package)', ''])];
+  const out = ['THIRD-PARTY NOTICES', '', 'OpenHub bundles the following open-source packages.', '', ...list.map((p) => `- ${p.name}@${p.version} (${p.license})`), '', ...list.flatMap((p) => ['='.repeat(78), `${p.name}@${p.version} (${p.license})`, '='.repeat(78), p.text || '(no licence file shipped with the package)', ''])];
   writeFileSync('dist/THIRD_PARTY_NOTICES.txt', out.join('\n'));
   console.log(`dist/THIRD_PARTY_NOTICES.txt  ${list.length} packages`);
 }

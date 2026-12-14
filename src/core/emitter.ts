@@ -17,7 +17,7 @@ export class Emitter<T> {
       try {
         l(value);
       } catch (err) {
-        console.error('[opencode-hub] listener failed', err);
+        console.error('[openhub] listener failed', err);
       }
     }
   }

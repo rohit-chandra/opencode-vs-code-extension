@@ -25,15 +25,15 @@ const CONTAINER_LEFT = 'workbench.view.extension.opencodeHub';
 const CONTAINER_RIGHT = 'workbench.view.extension.opencodeHubSecondary';
 
 /** Returned from `activate` so integration tests (and other extensions) can drive the chat. */
-export interface OpencodeHubApi {
+export interface OpenHubApi {
   controller: ChatController;
   view: ChatViewProvider;
   engines: Map<EngineId, Engine>;
   ledger: UsageLedger;
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<OpencodeHubApi> {
-  const log = vscode.window.createOutputChannel('OpenCode Hub', { log: true });
+export async function activate(context: vscode.ExtensionContext): Promise<OpenHubApi> {
+  const log = vscode.window.createOutputChannel('OpenHub', { log: true });
   context.subscriptions.push(log);
   const cfg = () => vscode.workspace.getConfiguration(SECTION);
   const cwd = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -247,7 +247,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Openco
     const total = ledger.summary(0).total;
     statusBar.text = `$(pulse) ${compact(u ? usedTokens(u) : 0)} tok${u?.cost ? ` · $${u.cost.toFixed(2)}` : ''}`;
     statusBar.tooltip = new vscode.MarkdownString(
-      `**OpenCode Hub** — ${ENGINE_LABELS[s.engine]}\n\nThis session: ${u ? `${(u.input + u.cacheWrite).toLocaleString()} in · ${(u.output + u.reasoning).toLocaleString()} out · ${u.cacheRead.toLocaleString()} read from cache` : 'no usage yet'}\n\nAll sessions: ${usedTokens(total).toLocaleString()} tokens${total.cost ? ` · $${total.cost.toFixed(2)}` : ''} (cache reads not counted)\n\nClick for details.`,
+      `**OpenHub** — ${ENGINE_LABELS[s.engine]}\n\nThis session: ${u ? `${(u.input + u.cacheWrite).toLocaleString()} in · ${(u.output + u.reasoning).toLocaleString()} out · ${u.cacheRead.toLocaleString()} read from cache` : 'no usage yet'}\n\nAll sessions: ${usedTokens(total).toLocaleString()} tokens${total.cost ? ` · $${total.cost.toFixed(2)}` : ''} (cache reads not counted)\n\nClick for details.`,
     );
     statusBar.show();
   };
@@ -298,7 +298,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Openco
   const askAboutCode = async (attachment: ReturnType<typeof rangeAttachment> | undefined, prompt: string) => {
     if (!attachment) return void vscode.window.showInformationMessage('Select some code first.');
     await host.focusView();
-    if (controller.viewState.activity !== 'idle') return void vscode.window.showInformationMessage('OpenCode Hub is still working on the previous message. Stop it or wait, then try again.');
+    if (controller.viewState.activity !== 'idle') return void vscode.window.showInformationMessage('OpenHub is still working on the previous message. Stop it or wait, then try again.');
     controller.addAttachment(attachment);
     await controller.send(prompt);
   };
@@ -382,9 +382,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Openco
             .filter((d) => d.severity <= vscode.DiagnosticSeverity.Warning)
             .slice(0, 3)
             .map((d) => {
-              const action = new vscode.CodeAction(`Fix with OpenCode Hub: ${truncateLine(d.message, 60)}`, vscode.CodeActionKind.QuickFix);
+              const action = new vscode.CodeAction(`Fix with OpenHub: ${truncateLine(d.message, 60)}`, vscode.CodeActionKind.QuickFix);
               action.diagnostics = [d];
-              action.command = { command: 'opencodeHub.fixSelection', title: 'Fix with OpenCode Hub', arguments: [doc.uri, d.range, describeProblem(d)] };
+              action.command = { command: 'opencodeHub.fixSelection', title: 'Fix with OpenHub', arguments: [doc.uri, d.range, describeProblem(d)] };
               return action;
             });
         },

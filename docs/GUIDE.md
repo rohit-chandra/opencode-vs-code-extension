@@ -1,6 +1,6 @@
-# OpenCode Hub: the full guide
+# OpenHub: the full guide
 
-Everything about [OpenCode Hub](../README.md): installing it, connecting each engine, every feature and setting, and how it works inside. The [README](../README.md) is the short tour.
+Everything about [OpenHub](../README.md): installing it, connecting each engine, every feature and setting, and how it works inside. The [README](../README.md) is the short tour.
 
 ## Contents
 
@@ -59,37 +59,37 @@ The extension is one platform-independent package with no native modules, so the
 
 ### Step 1: Download the extension
 
-Download **[the latest `.vsix` from the Releases page](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest)**: expand *Assets* under the newest version and pick `opencode-hub-<version>.vsix`. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
+Download **[the latest `.vsix` from the Releases page](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest)**: expand *Assets* under the newest version and pick `openhub-<version>.vsix`. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
 
 ### Step 2: Install the `.vsix`
 
 If you would rather not use the release file, you can also get a `.vsix` these ways:
 
-- **Download a CI build.** Open the [Actions tab](https://github.com/rohit-chandra/opencode-vs-code-extension/actions), choose the latest green *CI* run and download the `opencode-hub-vsix` artifact. Unzip it to get `opencode-hub.vsix`.
+- **Download a CI build.** Open the [Actions tab](https://github.com/rohit-chandra/opencode-vs-code-extension/actions), choose the latest green *CI* run and download the `openhub-vsix` artifact. Unzip it to get `openhub.vsix`.
 - **Build it yourself** (Node.js 22):
 
   ```bash
   git clone https://github.com/rohit-chandra/opencode-vs-code-extension.git
   cd opencode-vs-code-extension
   npm ci
-  npm run package        # writes opencode-hub.vsix in this folder
+  npm run package        # writes openhub.vsix in this folder
   ```
 
 Then install it: in the Extensions view, click the **…** menu, choose **Install from VSIX…** and select the file. Or run **Extensions: Install from VSIX…** from the Command Palette, or use a terminal:
 
 ```bash
-code --install-extension opencode-hub-0.18.1.vsix
+code --install-extension openhub-0.19.0.vsix
 ```
 
-Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\opencode-hub-0.18.1.vsix"`.
+Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.
 
 ### Step 3: Open the chat
 
-Click the Oki icon in the activity bar, or press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS). You can also run **OpenCode Hub: Open Chat** from the Command Palette.
+Click the Oki icon in the activity bar, or press `Ctrl+Alt+O` (`Cmd+Alt+O` on macOS). You can also run **OpenHub: Open Chat** from the Command Palette.
 
 The first time, VS Code may ask whether you trust the folder. Chat only works in trusted folders, because engines run programs and can change files.
 
-**OpenCode Hub: Get Started** in the Command Palette opens a short walkthrough of the steps below.
+**OpenHub: Get Started** in the Command Palette opens a short walkthrough of the steps below.
 
 ### Step 4: Connect an engine
 
@@ -175,7 +175,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 1. Install the GitHub Copilot Chat extension and sign in.
 2. In the chat: `/engine`, then **Copilot / VS Code models**.
-3. The first message makes VS Code ask whether OpenCode Hub may use Copilot's models. Choose **Allow**.
+3. The first message makes VS Code ask whether OpenHub may use Copilot's models. Choose **Allow**.
 
 </details>
 
@@ -189,18 +189,18 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 ### Updating and removing
 
 - **Update:** download the newer `.vsix` from the [latest release](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest) and install it the same way. Once the extension is on the Marketplace, VS Code will update it by itself. Sessions, keys and usage statistics are kept either way.
-- **Remove:** in the Extensions view, find *OpenCode Hub*, click the gear and choose **Uninstall**. From a terminal: `code --uninstall-extension rohit-chandra.opencode-hub`.
+- **Remove:** in the Extensions view, find *OpenHub*, click the gear and choose **Uninstall**. From a terminal: `code --uninstall-extension rohit-chandra.opencode-hub`.
 
 ### If something does not work
 
 | What you see | What to do |
 |---|---|
-| *Engine not available* and a sad Oki | The CLI for that engine was not found or did not start. Install it (Step 4), or set its path in settings, then run **OpenCode Hub: Restart Active Engine** |
+| *Engine not available* and a sad Oki | The CLI for that engine was not found or did not start. Install it (Step 4), or set its path in settings, then run **OpenHub: Restart Active Engine** |
 | *No model available* | Run `/providers` and connect a provider, then pick a model |
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
 | Nothing happens after installing | Run **Developer: Reload Window** |
 | An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
-| Anything else | Run **OpenCode Hub: Show Logs**. The log shows how each engine was started and what it answered. `/feedback` reports it to the maintainers |
+| Anything else | Run **OpenHub: Show Logs**. The log shows how each engine was started and what it answered. `/feedback` reports it to the maintainers |
 
 ## Where the chat lives
 
@@ -213,8 +213,8 @@ The chat can sit on the left, on the right, or in an editor tab, and you can cha
 
 | You want | Do this |
 |---|---|
-| Chat on the **right** (secondary side bar) | Run **OpenCode Hub: Move Chat to the Right (Secondary Side Bar)**, type `/move right`, or use the **…** menu of the chat view |
-| Chat back on the **left** | **OpenCode Hub: Move Chat to the Left (Primary Side Bar)** or `/move left` |
+| Chat on the **right** (secondary side bar) | Run **OpenHub: Move Chat to the Right (Secondary Side Bar)**, type `/move right`, or use the **…** menu of the chat view |
+| Chat back on the **left** | **OpenHub: Move Chat to the Left (Primary Side Bar)** or `/move left` |
 | Chat as an **editor tab** | The *Open Chat in an Editor Tab* button in the chat's title bar, or `/move editor`. A tab can be split, dragged beside your code, or moved to its own window like any other editor |
 | A **wider or narrower** chat | Drag the border between the chat and the editor. The layout follows the width, and long lines stay readable because the conversation column stops growing at 880 px |
 | **Bigger or smaller text** | `Ctrl+Alt+=` and `Ctrl+Alt+-` (`Cmd` on macOS), `Ctrl+Alt+0` to reset, or `/zoom 125%`. Range 80% to 160%, saved in `opencodeHub.chat.zoom` |
@@ -260,7 +260,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 ### Ask about your code
 
 - Select code, right-click, then **Explain Selection** or **Fix Selection**. The selection is attached and the question is sent in one step.
-- On an error or warning, open the lightbulb (`Ctrl+.`) and choose **Fix with OpenCode Hub**. The lines around the problem and the message from the compiler or linter go to the chat. The lightbulb entry appears once the chat has been opened in the window; turn it off with `opencodeHub.editor.quickFix`.
+- On an error or warning, open the lightbulb (`Ctrl+.`) and choose **Fix with OpenHub**. The lines around the problem and the message from the compiler or linter go to the chat. The lightbulb entry appears once the chat has been opened in the window; turn it off with `opencodeHub.editor.quickFix`.
 - With opencode, Claude Code and Codex the agent edits the file. Direct BYOK and Copilot answer with the corrected code.
 
 ### Retry and recent models
@@ -395,7 +395,7 @@ The shield button under the message box chooses whether the agent asks before it
 - **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button turns into a yellow **Auto** so you can see it.
 
-Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval card, or *OpenCode Hub: Toggle Auto Mode*. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
+Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval card, or *OpenHub: Toggle Auto Mode*. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
 
 | Engine | What Ask does | What Auto does |
 |---|---|---|
@@ -493,7 +493,7 @@ Token totals (the session figure, the status bar, the bars in `/usage`) leave ou
 
 **Per turn, not running totals.** Codex reports a resumed thread's token counters from the thread's start, and Claude Code reports a resumed conversation's cost the same way. The extension subtracts what the conversation had reached before each turn, so every reply shows its own share. Sessions saved by versions before 0.7.0, which showed the running totals, are corrected when you open them.
 
-Statistics are stored locally in VS Code and survive restarts. *OpenCode Hub: Reset Token Usage Statistics* clears them.
+Statistics are stored locally in VS Code and survive restarts. *OpenHub: Reset Token Usage Statistics* clears them.
 
 **Where the dollars come from**
 
@@ -541,7 +541,7 @@ Oki is an original character made for this project.
 
 ### System design
 
-![How OpenCode Hub is put together: the chat webview, the extension host with the chat controller, five interchangeable engines, and the CLIs, APIs and MCP servers outside the extension](images/architecture.png)
+![How OpenHub is put together: the chat webview, the extension host with the chat controller, five interchangeable engines, and the CLIs, APIs and MCP servers outside the extension](images/architecture.png)
 
 The extension has three layers:
 
@@ -575,7 +575,7 @@ More detail, including how to add an engine, is in [ARCHITECTURE.md](ARCHITECTUR
 
 The extension has no telemetry, so the maintainers only know about a problem when you tell them.
 
-- Type `/feedback`, run **OpenCode Hub: Send Feedback or Report a Problem…**, or click **Report a problem** under a reply that failed.
+- Type `/feedback`, run **OpenHub: Send Feedback or Report a Problem…**, or click **Report a problem** under a reply that failed.
 - Choose *Bug*, *Idea* or *Other*, write a few lines and press **Continue on GitHub**. A pre-filled issue opens in your browser; you review it there and press Submit. Nothing is sent before that.
 - **GitHub says *Unable to create issue*?** Then that browser is signed in with a company-managed GitHub account (the page shows "Users managed by …"), and GitHub does not let those accounts post outside their company. Use **Copy link** in the form, or `/feedback link` afterwards, and open the link in a private window or another browser where you use a personal GitHub account.
 - Diagnostics are optional and you see them first: the versions of the extension and the editor, your operating system, and which engines are ready. Prompts, files, paths and keys are never included.
@@ -620,7 +620,7 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
-| `opencodeHub.editor.quickFix` | `true` | Offer *Fix with OpenCode Hub* in the lightbulb menu |
+| `opencodeHub.editor.quickFix` | `true` | Offer *Fix with OpenHub* in the lightbulb menu |
 | `opencodeHub.systemPrompt` | | Extra instructions for Direct BYOK and Copilot |
 
 A custom provider looks like this:
@@ -663,7 +663,7 @@ npm ci
 npm run build          # bundle extension + webview into dist/
 npm run watch          # rebuild on change, then press F5 in VS Code
 npm run lint && npm run typecheck
-npm run package        # → opencode-hub.vsix
+npm run package        # → openhub.vsix
 npm run diagrams       # re-render the README diagrams from docs/diagrams/*.html
 npm run prices         # refresh the bundled list prices (needs the opencode CLI)
 npm run stats          # installs and downloads on the Marketplace, Open VSX and GitHub

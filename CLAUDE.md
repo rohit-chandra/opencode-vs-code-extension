@@ -1,4 +1,4 @@
-# OpenCode Hub
+# OpenHub
 
 A VS Code extension: one chat view in front of five interchangeable engines (opencode, Direct BYOK, Claude Code, Codex, Copilot / VS Code models). TypeScript, bundled with esbuild. The chat view is a Preact app in a webview; Oki, the 3D companion, is a separate Three.js bundle.
 

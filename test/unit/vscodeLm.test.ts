@@ -128,7 +128,7 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     expect(second.map((m) => m.role)).toEqual(['user', 'user', 'assistant', 'user']);
     expect(String(second[0].content)).toContain('Prefer TypeScript.');
     expect(String(second[0].content)).toContain('Workspace folder: /work/app');
-    expect(model.requests[0].options.justification).toMatch(/OpenCode Hub/);
+    expect(model.requests[0].options.justification).toMatch(/OpenHub/);
     // No MCP servers: the only tool offered is the one for asking you questions.
     expect(model.requests[0].options.tools!.map((t) => t.name)).toEqual(['ask_user']);
     ctx.cleanup();

@@ -1106,7 +1106,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'send', text: '/feedback idea a cape for Oki' });
     let v = await host.until((x) => x.panel.name === 'feedback', 5000, 'feedback panel');
     expect(v.feedbackDraft).toEqual({ kind: 'idea', text: 'a cape for Oki' });
-    expect(v.diagnostics).toContain('- OpenCode Hub: 9.9.9');
+    expect(v.diagnostics).toContain('- OpenHub: 9.9.9');
     expect(v.diagnostics).toContain('- OS: Linux x64 (6.0.0-test)');
     expect(v.diagnostics).not.toContain(project.dir);
 
@@ -1115,7 +1115,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(url.origin + url.pathname).toBe('https://github.com/example/opencode-hub/issues/new');
     expect(url.searchParams.get('template')).toBe('feature_request.yml');
     expect(url.searchParams.get('title')).toBe('Idea: a cape for Oki');
-    expect(url.searchParams.get('diagnostics')).toContain('- OpenCode Hub: 9.9.9');
+    expect(url.searchParams.get('diagnostics')).toContain('- OpenHub: 9.9.9');
     // A card stays in the chat: what to do next, and what GitHub's bare "Unable to create issue" means.
     v = await host.until((x) => texts(x.messages.at(-1)?.parts ?? []).join('').includes('Your feedback is open on GitHub'), 5000, 'confirmation card');
     expect(v.feedbackDraft).toBeUndefined();
@@ -1158,7 +1158,7 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'send', text: '/doctor' });
     const v = await host.until((x) => x.messages.length > before, 5000, 'doctor output');
     const text = texts(v.messages[v.messages.length - 1].parts).join('');
-    expect(text).toContain('OpenCode Hub doctor');
+    expect(text).toContain('OpenHub doctor');
     expect(text).toContain('Version: 9.9.9');
     expect(text).toMatch(/\| opencode.*\| ready \|/);
     expect(text).toMatch(/\| Claude Code \|/);

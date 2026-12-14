@@ -3,6 +3,7 @@
 ## v0.20.1
 
 - **New name on the Marketplace: "OpenHub: opencode, Claude Code & Codex"** (it was "OpenHub — BYOK AI Chat"), so people searching for those agents find it. The extension itself is still called OpenHub everywhere inside VS Code.
+- **A new icon.** OpenHub now has its own logo: an open ring that runs through the engine colours, with a prompt inside. Agent Smith stays in the chat and in the side bar.
 
 ## v0.20.0
 

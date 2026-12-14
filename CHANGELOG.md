@@ -2,9 +2,33 @@
 
 ## v0.21.0
 
-### Changed
+Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Code's own extension, and Agent Smith moves onto the message box.
 
+### Speed
+
+- **Claude Code answers follow-up messages much sooner.** OpenHub now keeps one Claude Code process open per conversation instead of starting one for every message, so only the first message waits for the CLI and its MCP servers. Measured with two MCP servers that take 1.5 seconds to start: the first message waited 1.7 seconds for the CLI, each later one about 15 milliseconds. Before, every message waited 1.7 seconds.
+- **Stop no longer ends the process.** Stop interrupts Claude Code's reply and keeps the process, so your next message starts at once.
+- **New setting `opencodeHub.claudeCode.keepProcess`**, on by default. Turn it off to start a process for every message, as before. The process restarts when you change the model, effort, permission mode, MCP servers, account or key. It stops after 10 minutes without a message, at most 3 are kept, and all of them stop when VS Code closes.
+- **You can see how soon a reply started.** The Output log (**OpenHub: Show Logs**) has one line per reply, for every engine, for example `Claude Code: first text after 412 ms (process reused; CLI ready after 3 ms; engine answered after 1 ms)`. `/doctor` shows the last reply and the average of the last five under **Reply start**.
+- **Codex still starts a process for every message.** Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol. The timing line shows what that costs.
 - **Replies from providers that send large pieces show sooner.** Gemini, Grok and others through opencode deliver a paragraph at a time, and the chat held that text back to write it out evenly: about 0.3 to 0.4 seconds behind what had arrived. It now runs about 0.25 seconds behind, with the same even pace and no more pauses than before. Replies that arrive in small pieces (Claude Code, most others) were already within a few hundredths of a second and are unchanged.
+
+### A quieter chat
+
+- **The header shows only the session title, History and New session.**
+- **Everything else is in the message box.** `+` adds context: attach a file, mention a file, or add the file you have open. `/` opens one menu for the session, the model, tools, the view and support; type to filter, and it finds slash commands too. The model's name opens the model picker. Then come the agent button (opencode's build and plan), the context ring, Ask/Auto, Send later and Send. The row of buttons under the box is gone, and the box now says "Ask OpenHub".
+- **The model picker is a small popup, not a full panel.** It lists the five newest models, with **More models** for the rest and a search box. The engine switch is in its header, and effort is a slider with the names of the levels.
+- **Usage and cost, MCP servers, Bookmarks, Providers, Doctor, Feedback and the Agent Smith switch are in the `/` menu.** A red dot on `/` means an MCP server needs your attention.
+- **The welcome screen shows the name and your recent sessions** (up to five, from every engine) instead of the large companion and three suggestions.
+- **Tool steps are one small line each.** Finished steps of the same kind in a row fold into one line, such as "Wrote 3 files  a.py, b.py, c.py". Click it to see the single steps; each still opens to its complete output. File paths are shown relative to the project. A failed step is always red and on a line of its own, and a running step is shown live. Step icons keep the colour of the model's maker. Search (`Ctrl+F`) opens a folded group that holds a match.
+- **One dim line above the message box says what is going on**, and only while the agent works, waits for you or has failed. The "Ready" strip with the engine and model is gone.
+
+### Agent Smith
+
+- **He stands on the top edge of the message box**, small, instead of in a strip at the top of the chat. He looks the same as before, and wears his shades only while he works at the laptop.
+- **He strolls.** When nothing happens for a while he walks along the box: he turns, steps and swings his arms. After two minutes he falls asleep and then stops drawing completely, so he uses no CPU until you type or a reply starts.
+- **You can carry him.** Pick him up with the mouse and take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the box below. He stays where you put him.
+- **To hide him,** use the Agent Smith switch in the `/` menu, or `/avatar off`.
 
 ## v0.20.2
 

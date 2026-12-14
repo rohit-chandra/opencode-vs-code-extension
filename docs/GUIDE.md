@@ -11,10 +11,11 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 | [Connect an engine](#step-4-connect-an-engine) | [Attachments](#attachments) | [Performance](#performance) | [Tests](#tests) |
 | [Where the chat lives](#where-the-chat-lives) | [Sessions](#sessions) | [Settings](#settings) | [Releasing and maintaining](#releasing-and-maintaining) |
 | [If something does not work](#if-something-does-not-work) | [Effort](#effort) | [Security and privacy](#security-and-privacy) | [Licence](#licence) |
-|  | [Fork and rewind](#fork-and-rewind) |  |  |
+|  | [Fork and rewind](#fork-and-rewind) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
+|  | [The message box](#the-message-box) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
 |  | [Steps of a reply](#steps-of-a-reply) |  |  |
@@ -37,7 +38,7 @@ The chat takes the colour of the model's maker as its accent, so you always see 
 
 **Your subscription comes first.** Every engine that can sign in with a plan (opencode, Claude Code, Codex, Copilot) offers that before an API key, which is billed per token and is always the last option. Direct BYOK is for API keys and local models only, so its menu starts by pointing you to the engines that use your plan.
 
-Switch at any time with `/engine` or the engine button under the message box. Each engine keeps its own sessions and model choice per folder, and the history shows all of them (see [Sessions](#sessions)).
+Switch at any time with `/engine`, with **Engine** in the `/` menu, or with the engine name in the header of the model picker. Each engine keeps its own sessions and model choice per folder, and the history shows all of them (see [Sessions](#sessions)).
 
 ## Install
 
@@ -127,7 +128,7 @@ You need one of these. The chat tells you when the selected engine is missing an
    ```
 
    An API key (billed per token) is the last option in the same menu, for providers without a subscription sign-in.
-4. Choose a model with the model button under the message box.
+4. Choose a model: click the model's name in the message box.
 
 The extension looks for the CLIs on your `PATH` and in the usual install locations (Homebrew, nvm, Volta, fnm, asdf, mise, pnpm, bun, `~/.local/bin`, npm's global folder on Windows, and more), so an editor started from the macOS Dock or a Linux launcher finds them too. If `opencode` is installed somewhere else, set `opencodeHub.opencode.path` to the full path of the executable. `/doctor` shows what was found.
 
@@ -138,7 +139,7 @@ The extension looks for the CLIs on your `PATH` and in the usual install locatio
 
 1. Type `/engine` in the chat and choose **Direct BYOK**.
 2. Type `/providers`, choose a provider (OpenAI, Anthropic, OpenRouter, Hugging Face, Google Gemini, Groq, Mistral, DeepSeek, xAI, Together AI, Ollama or LM Studio) and paste your API key. Keys go to VS Code Secret Storage, not to settings files.
-3. Choose a model with the model button.
+3. Choose a model: click the model's name in the message box.
 
 **Hugging Face** has three entries:
 
@@ -159,9 +160,9 @@ For a local server such as Ollama or LM Studio, start the server first; no key i
 2. In the chat: `/engine`, then **Claude Code**.
 3. Click **Sign in with Claude**. A terminal runs `claude auth login --claudeai` and your browser opens; sign in with your Claude account. The chat notices when you are done.
 
-The model picker lists the models your Claude plan includes, as Claude Code reports them for your account (for example Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5). The list follows your account: it is fetched again after you sign in, after the first reply, when you open the model picker, and whenever the window gets the focus back after a sign-in elsewhere. Models with an effort setting show an effort button next to the model name (see [Effort](#effort)).
+The model picker lists the models your Claude plan includes, as Claude Code reports them for your account (for example Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5). The list follows your account: it is fetched again after you sign in, after the first reply, when you open the model picker, and whenever the window gets the focus back after a sign-in elsewhere. For a model with an effort setting, the model picker has an effort slider (see [Effort](#effort)).
 
-After that list come the entries Claude Code accepts but may leave out for your account: any of the Fable, Opus, Sonnet and Haiku families that is missing, and **Opus Plan Mode** (Opus while planning, Sonnet for the rest). For anything else, such as an earlier version, click **Add a model by name…** at the bottom of the picker and type its id (for example `claude-opus-5`); it is kept in `opencodeHub.claudeCode.models`. If your plan does not include a model, Claude's reply says so.
+After that list come the entries Claude Code accepts but may leave out for your account: any of the Fable, Opus, Sonnet and Haiku families that is missing, and **Opus Plan Mode** (Opus while planning, Sonnet for the rest). For anything else, such as an earlier version, open **More models** in the picker, click **Add a model by name…** at the end of the list and type its id (for example `claude-opus-5`); it is kept in `opencodeHub.claudeCode.models`. If your plan does not include a model, Claude's reply says so.
 
 Your Claude Pro or Max plan is used, not per-token API billing. In this mode the extension also hides `ANTHROPIC_API_KEY` from the CLI, so a key set in your shell for other tools cannot quietly take over. To use an API key instead, click **Use an API key instead** (or `/login`); the key is kept in VS Code Secret Storage. `/login` switches back at any time.
 
@@ -193,7 +194,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 1. Type `hello` and press `Enter`. Agent Smith starts thinking and the reply streams in.
 2. Type `/` to see the commands, and `@` to attach a file from the workspace.
-3. Click the plug icon to see your MCP servers and the chart icon for token usage.
+3. Click `/` in the message box for everything else: your MCP servers, usage and cost, the history, providers and more (see [The message box](#the-message-box)).
 4. Type `/doctor` to see which engines are installed and ready on this machine.
 
 ### Updating and removing
@@ -210,6 +211,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 | The chat says the workspace is not trusted | Run **Workspaces: Manage Workspace Trust** and trust the folder |
 | Nothing happens after installing | Run **Developer: Reload Window** |
 | An engine is installed but shows as missing | Type `/doctor`. If the CLI is not found, set its path in settings (`opencodeHub.opencode.path`, `.claudeCode.path`, `.codex.path`) |
+| The first message takes seconds to start, later ones do not | The CLI and its MCP servers start with the first message. See [How soon a reply starts](#how-soon-a-reply-starts) |
 | Anything else | Run **OpenHub: Show Logs**. The log shows how each engine was started and what it answered. `/feedback` reports it to the maintainers |
 
 ## Where the chat lives
@@ -219,7 +221,7 @@ The chat can sit on the left, on the right, or in an editor tab, and you can cha
 | | |
 |---|---|
 | ![Chat docked in the secondary side bar on the right](images/chat-right.png) | ![Chat opened as an editor tab](images/readme/editor-tab.png) |
-| On the right, next to the editor | As an editor tab |
+| On the right, next to the editor (the picture is from an earlier version, before the rename to OpenHub: the buttons in the header and the companion at the top have since moved into the message box) | As an editor tab |
 
 | You want | Do this |
 |---|---|
@@ -237,9 +239,9 @@ The side bar view and the editor tab can be open at the same time. Both show the
 
 ### Slash commands
 
-Type `/` to see every command, filtered as you type. Commands defined by the engine (opencode custom commands and skills, Claude Code commands) appear in the same list.
+Type `/` to see every command, filtered as you type. Commands defined by the engine (opencode custom commands and skills, Claude Code commands) appear in the same list. The `/` button in the message box opens a menu that finds them too (see [The message box](#the-message-box)).
 
-![Slash command list](images/commands.png)
+![The list of slash commands that opens over the message box when you type /](images/commands.png)
 
 | Command | What it does |
 |---|---|
@@ -260,8 +262,8 @@ Type `/` to see every command, filtered as you type. Commands defined by the eng
 | `/preview <request>` | Ask for a visual answer drawn in the chat (see [Visual answers](#visual-answers-html-previews)) |
 | `/move [left\|right\|editor]` | Put the chat on the left, on the right, or in an editor tab |
 | `/zoom [in\|out\|reset\|125%]` | Change the chat's text size |
-| `/avatar [on\|off\|buddy\|dots]` | Show, hide or restyle the companion |
-| `/doctor` | Versions, your system and the state of every engine |
+| `/avatar [on\|off\|buddy\|dots]` | Show, hide or restyle Agent Smith, the companion |
+| `/doctor` | Versions, your system, the state of every engine, and how soon the last replies started (**Reply start**, see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `/feedback [bug\|idea\|other] [text]` | Report a bug or share an idea (opens a pre-filled GitHub issue) |
 | `/help` | List all commands |
 
@@ -276,14 +278,16 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 ### Retry and recent models
 
 - When a reply fails, or you stop it, a **Retry** button appears under it. It sends your last message again (attachments are not re-sent).
-- The model picker lists the models you used most recently for the current engine at the top, above the full list by provider.
+- The model picker is a small popup over the model's name. It lists five models: the one in use, the ones you picked lately, then the newest of each provider. **More models** shows the full list by provider, with a search box.
 - New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
 - **Which model answered.** Point at the **ⓘ** under a reply to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
 
 ### Effort
 
-Models that can think harder or lighter get an effort button next to the model name. It opens the levels that model has, lightest first, each with a line on what it trades: for example **Low**, **Medium**, **High**, **Extra high** and **Max**. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; the top level says so in the menu and tints the button. **Default** leaves the choice to the model.
+Models that can think harder or lighter get an effort slider, in the model picker and in the `/` menu. Its stops are **Default**, which leaves the choice to the model, and then the levels that model has, lightest first: for example **Low**, **Med**, **High**, **XHigh** and **Max**. The line under the slider says what the chosen level trades. Higher levels give more thorough answers, take longer, and use up a plan's limits (or tokens) faster; a costly level tints the model's name in the message box. In a wide chat the level is also written next to the model's name.
+
+![The model picker with the effort slider: Default, Low, Med, High, XHigh, Max](images/readme/models.png)
 
 The levels are never guessed for an account: they are the ones the engine reports for the model you picked.
 
@@ -293,13 +297,13 @@ The levels are never guessed for an account: they are the ones the engine report
 | Codex | The CLI's model list (with its own descriptions and default) | `model_reasoning_effort` |
 | opencode | The model's *variants* | The prompt's `variant` |
 | Direct BYOK | Low, medium and high for OpenAI-compatible APIs; low to max for Anthropic's | `reasoning_effort`, or `output_config.effort` |
-| Copilot | Set in VS Code's own chat model picker, per model. VS Code applies that level (and the context size chosen there) to every request for the model, including ours, and does not let another extension read or change it | No button; the model's details say where it is set |
+| Copilot | Set in VS Code's own chat model picker, per model. VS Code applies that level (and the context size chosen there) to every request for the model, including ours, and does not let another extension read or change it | No slider; the model's details say where it is set |
 
 `/effort high` sets a level by name, `/effort default` clears it, and `/effort` alone shows what the model has. The choice is kept per engine; a model without that level uses its own default until you switch back. A BYOK endpoint does not say which of its models take the setting, so when one refuses a level the message is sent again without it and the chat says so once.
 
 ### Model details
 
-Every model in the picker has a small arrow on its row. It opens one page about that model:
+Every model in the picker has an **ⓘ** on its row. It opens one page about that model:
 
 - **Effort level**: the levels the model has, to choose from right there. For Copilot it says where the level is set instead.
 - **Context size**: how much the model can read at once.
@@ -320,13 +324,13 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 
 - **The file you have open** appears as a dashed chip above the message box (its selected lines, when you have a selection). Click it to add it, like Copilot's *current file*.
 - Type `@` to search workspace files and attach one.
-- Use the paperclip, or drop files on the chat (hold `Shift` when dragging from the Explorer, a VS Code requirement).
+- Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat (hold `Shift` when dragging from the Explorer, a VS Code requirement).
 - Paste an image from the clipboard.
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
 
 ### Sessions
 
-The history button (or `/sessions`) lists your saved sessions, newest first, each tagged with its engine in that engine's colour; opening one switches to that engine. The engine filter in the search row shows **All engines** or only the current one. After a restart the chat opens on the engine and session you were last using, even in a window with no folder open.
+The History button in the header (or `/sessions`) lists your saved sessions, newest first, each tagged with its engine in that engine's colour; opening one switches to that engine. The engine filter in the search row shows **All engines** or only the current one. After a restart the chat opens on the engine and session you were last using, even in a window with no folder open. A new, empty chat lists your most recent sessions of this project (up to five, from every engine); click one to open it.
 
 ![The session history with All projects on: sessions grouped by folder, the open project first, each tagged with its engine](images/readme/history.png)
 
@@ -366,13 +370,13 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 |---|---|
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
-- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it.
+- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. A folded group of steps that holds a match is opened for you.
 - **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
-- **Bookmarks.** Point at a reply and click the bookmark icon. The bookmark button at the top of the chat (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
+- **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
 ### Send later
 
-The clock next to **Send** schedules the message in the box, with its attachments and the model, agent and effort that are selected:
+The clock next to **Send**, in the message box, schedules the message in the box, with its attachments and the model, agent and effort that are selected:
 
 - **In 30 minutes**, **In 1 hour**, **In 3 hours**, **This evening**, **Tomorrow at 9:00**, or **Choose date and time…**
 - **When this reply is done** (offered while a reply is being written) queues the message behind it. Several queued messages go out one after the other.
@@ -398,9 +402,42 @@ Things to know:
 - Any ` ```html ` or ` ```svg ` code block in a reply gets a **Preview** button, and a model can produce a preview on its own by writing a ` ```html-preview ` block.
 - `opencodeHub.chat.htmlPreview` turns all of this off; the blocks are then shown as code.
 
+### The message box
+
+The header of the chat has three things: the session title, **History** and **New session**. Everything else is in the message box, on the row under the text ("Ask OpenHub"):
+
+| From the left | What it does |
+|---|---|
+| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), or the file or selection you have open |
+| `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
+| The model's name | Opens the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state |
+| The agent | With opencode: **build**, **plan** and your own agents |
+| A pill with a number | Appears while a reply uses [sub-agents](#sub-agents) |
+| The ring | How full the model's context window is; click it for the usage panel |
+| The shield, **Ask** or **Auto** | See [Ask or Auto](#ask-or-auto) |
+| The clock | [Send later](#send-later) |
+| The arrow | Send. While a reply is being written it is a Stop button (`Esc`) |
+
+In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
+
+![The / menu over the message box: Context, Session, Model and Customize, with a red dot on MCP servers](images/readme/slash-menu.png)
+
+The `/` menu has everything that is not the message itself. Type to filter it; the filter also finds slash commands. The arrow keys move, `Enter` chooses and `Esc` closes.
+
+| Section | Rows |
+|---|---|
+| **Context** | Attach file, Mention file |
+| **Session** | History, Bookmarks, Export session (as Markdown), New session |
+| **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
+| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Slash commands (the full list) |
+| **View** | Usage and cost (what this session has cost so far), the Agent Smith switch, and the companion's style |
+| **Support** | Doctor, Feedback |
+
+While the agent works, waits for you or has failed, one dim line above the message box says so: *Thinking…*, *Running bash…*, *Waiting for your approval*, *That did not work*. When nothing is going on there is no line.
+
 ### Ask or Auto
 
-The shield button under the message box chooses whether the agent asks before it acts.
+The shield button in the message box chooses whether the agent asks before it acts.
 
 - **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button turns into a yellow **Auto** so you can see it.
@@ -429,18 +466,20 @@ Questions are not approvals, so they are shown in Auto mode too.
 
 ### Steps of a reply
 
-What the agent does on the way to its answer is a timeline: one line per step, with an icon for the kind of action (thinking, reading a file, searching, running a command, editing, fetching a page, a sub-agent, a to-do list, an MCP tool), what it acted on, and how long it took.
+What the agent does on the way to its answer is shown as small, dim lines between the reply's text: one line per step, with an icon for the kind of action (thinking, reading a file, searching, running a command, editing, fetching a page, a sub-agent, a to-do list, an MCP tool), what it did in plain words ("Read", "Edited", "Ran a command"), what it acted on, and how long it took.
 
-![A reply's steps as a timeline: thinking, a file read opened to its input and output, a command opened to its IN and OUT box, and a failed command in red](images/readme/steps.png)
+![A reply's steps: "Wrote 3 files" and "Ran 2 commands" folded into one line each, a failed command in red on its own line, and a read that is still running](images/readme/steps.png)
 
+- **Steps of the same kind fold.** Two or more finished steps of one kind in a row become one line: "Wrote 3 files  classify.py, schema.py, sources.py", "Ran 2 commands". Click the line to see the single steps. A failed step, a running step, thinking and sub-agents are never folded.
 - **Click a step** to open it, and again to close it. It shows the step's complete input and output; a block that gets tall scrolls inside itself, and a copy button takes the whole text.
+- **File paths are short.** A file inside the project is shown relative to the project folder; point at the line for the full path.
 - **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
 - **A very long output** draws its first 200 lines at once and offers the rest with **Show all**. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
-- **Running** steps show their icon in a ring; a **failed** step is red, whatever the accent.
+- **Running** steps show their icon in a ring and say what they are doing ("Reading", "Fetching"). A **failed** step is red, whatever the accent, and always on a line of its own. The other icons take the colour of the model's maker.
 
 ### Sub-agents
 
-A model can hand parts of a job to sub-agents that work on their own, often several at once. While a reply has any, the row under the message box shows a pill such as **● 2 agents**: how many are still running, or how many the reply used once they are all done. Click it to open the **agent map**.
+A model can hand parts of a job to sub-agents that work on their own, often several at once. While a reply has any, the message box shows a pill such as **● 2 agents** (in a narrow side bar only the number): how many are still running, or how many the reply used once they are all done. Click it to open the **agent map**.
 
 ![The agent map: the conversation on the left, three sub-agents on the right with their running time and context size, and the details of the selected one below](images/readme/agent-map-wide.png)
 
@@ -460,13 +499,13 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 
 ### MCP servers
 
-The plug icon shows how many MCP servers are connected. Open it to see each server's status and switch servers on or off.
+**MCP servers** in the `/` menu (or `/mcp`) says how many servers are connected. Open it to see each server's status and switch servers on or off. A red dot on the `/` button means a server failed or needs a sign-in.
 
 | Engine | Where servers are defined | What the toggle does |
 |---|---|---|
 | opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance |
 | Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval |
-| Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers |
+| Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
 | Codex | `~/.codex/config.toml` | Passes `mcp_servers.<name>.enabled` for each run |
 
 ```jsonc
@@ -494,12 +533,12 @@ Every reply records what it used, plus cost when the engine reports it.
 Token totals (the session figure, the status bar, the bars in `/usage`) leave out the cache reads, which have a figure of their own. A reply of ten tool steps on a 50k-token conversation reads 500k tokens from the cache; counting those would make one question look like half a million tokens.
 
 - Under each reply, behind the **ⓘ** icon: the model that answered, **in**, **cached**, **out**, the number of model calls when there were several, the cost, and the size of the context after the reply. The reply itself stays clean: Copy, Bookmark and ⓘ are icons that name themselves when you point at them.
-- Next to the model under the message box: what the **open session** has used so far and its cost (in a narrow side bar the dollars are shown and the tokens move to the tooltip). Click to open the usage panel. The status bar shows the same total.
+- **Usage and cost** in the `/` menu: what the **open session** has cost so far (its tokens when no cost is known). Click it to open the usage panel. The status bar shows the session's tokens and cost.
 - `/usage`: this session with a **per-reply breakdown** (model, in, cache, out, cost of each reply), all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
 - The sessions list shows each session's total.
-- In the corner of the message box: a ring that fills as the conversation approaches the model's context window. It turns into a warning with a percentage at 75% and again at 90%, and its tooltip gives the numbers. It shows the size of the context after the last model call, not the sum over a reply's calls. Codex does not report that figure, so there is no ring for Codex.
+- In the message box: a ring that fills as the conversation approaches the model's context window. It turns into a warning with a percentage at 75% and again at 90%, and its tooltip gives the numbers. It shows the size of the context after the last model call, not the sum over a reply's calls. Codex does not report that figure, so there is no ring for Codex.
 
-**A first reply that already shows a few hundred thousand tokens** means the first request was that large before you typed anything: it carries the engine's own instructions, your project's instruction files (`AGENTS.md`, `CLAUDE.md`), the definition of every tool including those of each connected MCP server, and whatever you attached. `/usage` says so when it happens. The usual cause is MCP servers with many tools; turn off the ones you do not need for the project (the plug icon).
+**A first reply that already shows a few hundred thousand tokens** means the first request was that large before you typed anything: it carries the engine's own instructions, your project's instruction files (`AGENTS.md`, `CLAUDE.md`), the definition of every tool including those of each connected MCP server, and whatever you attached. `/usage` says so when it happens. The usual cause is MCP servers with many tools; turn off the ones you do not need for the project (**MCP servers** in the `/` menu).
 
 **Per turn, not running totals.** Codex reports a resumed thread's token counters from the thread's start, and Claude Code reports a resumed conversation's cost the same way. The extension subtracts what the conversation had reached before each turn, so every reply shows its own share. Sessions saved by versions before 0.7.0, which showed the running totals, are corrected when you open them.
 
@@ -520,30 +559,36 @@ Estimates use a price table that ships with the extension. It is regenerated eve
 
 ### Agent Smith, the companion
 
-Agent Smith is a small 3D character that lives at the top of the chat and acts out what the session is doing, so you can tell how things are going without reading the log.
+Agent Smith is a small 3D character who stands on the top edge of the message box and acts out what the session is doing, so you can tell how things are going without reading the log.
 
-| When | Agent Smith | Status line |
+![Agent Smith standing on the message box, strolling along it, being carried over a reply, and floating back down with his antenna spinning](images/readme/agent-smith.png)
+
+| When | Agent Smith | Line above the message box |
 |---|---|---|
-| Nothing is happening | Breathes, blinks and looks around | *Ready* |
-| You are typing | Leans in with raised brows | *Listening* |
-| The model has not answered yet | Looks up with a hand on its chin, thought bubbles rise | *Thinking…* |
+| Nothing is happening | Breathes, blinks and looks around. After a while he strolls along the box | |
+| You are typing | Leans in with raised brows | |
+| The model has not answered yet | Looks up with a hand on his chin, thought bubbles rise | *Thinking…* |
 | Text is streaming | Mouth moves in time with the incoming text | *Writing…* |
-| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and it holds a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
+| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
-| The agent needs your approval | Waves at you under a question mark | *Needs your OK* |
-| The turn ended and tools succeeded | Jumps, spins and throws confetti | *It worked!* |
-| The turn ended without tools | Smiles with closed eyes | *Done* |
+| The agent needs your approval | Waves at you under a question mark | *Waiting for your approval* |
+| The agent asked you a question | The same wave | *Waiting for your answer* |
+| The turn ended and tools succeeded | Jumps, spins and throws confetti | |
+| The turn ended without tools | Smiles with closed eyes | |
 | The turn ended with an error, or the last tool failed | Droops, tears up, antenna hangs | *That did not work* |
-| Three minutes without activity | Falls asleep | *Resting* |
+| Two minutes without activity | Falls asleep | |
 
 | | |
 |---|---|
-| ![Agent Smith celebrating after a successful run](images/excited.png) | ![Agent Smith sad after a failed edit](images/sad.png) |
+| ![Agent Smith celebrating on the message box after a successful run](images/excited.png) | ![Agent Smith sad after a failed edit, with "That did not work" above the message box](images/sad.png) |
 
-- **Click Agent Smith** to poke it. The small button beside it switches between the character and a minimal **dots** style that shows the same moods with five dots. `/avatar buddy` and `/avatar dots` do the same.
-- **Hide it** with the eye icon or `/avatar off`.
-- It is drawn with Three.js in a separate bundle that loads after the chat is usable. It stops rendering when the chat is hidden, slows down when idle, honours the *reduce motion* setting, and falls back to a flat drawing when WebGL is not available.
+- **He strolls.** When nothing has happened for about 45 seconds he walks along the top of the message box and back: he turns, steps and swings his arms. He stops as soon as you type or a reply starts.
+- **He sleeps, and then costs nothing.** After two minutes without activity he falls asleep and stops drawing completely, so he uses no CPU until you type or a reply starts.
+- **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
+- **Click him** to poke him.
+- **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
+- He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
 
 The character is an original design made for this project. Its name is a nod to the film *The Matrix*; the project is not affiliated with it.
 
@@ -563,8 +608,8 @@ The extension has three layers:
 |---|---|---|
 | opencode | Starts `opencode serve` on `127.0.0.1` with a random password (or attaches to a server you run), sends requests over HTTP and listens to its event stream | opencode |
 | Direct BYOK | Calls `/chat/completions` or Anthropic's `/v1/messages` directly and streams the answer. Runs MCP tools itself, asking you before each call | The extension |
-| Claude Code | Runs `claude -p` with JSON-lines output for each turn and resumes the same CLI session on the next one | The extension, mirroring the CLI's session |
-| Codex | Runs `codex exec --json` for each turn and resumes the same thread | The extension, mirroring the CLI's thread |
+| Claude Code | Keeps one `claude -p` process open per conversation and writes each message to it as a JSON line; a new process resumes the same CLI session when one has to be started (see [How soon a reply starts](#how-soon-a-reply-starts)). With `claudeCode.keepProcess` off: one process per message | The extension, mirroring the CLI's session |
+| Codex | Runs `codex exec --json` for each message and resumes the same thread | The extension, mirroring the CLI's thread |
 | Copilot / VS Code models | Uses VS Code's Language Model API, with the same MCP tool loop as Direct BYOK | The extension |
 
 ### What happens when you send a message
@@ -577,7 +622,7 @@ A few details that matter:
 - **Usage is counted once.** The ledger is keyed by message id. Reloading history or receiving the same update twice changes nothing.
 - **Questions travel that path too.** When the model asks you something (opencode's question tool, Claude Code's `AskUserQuestion`, or the `ask_user` tool offered to Direct BYOK and Copilot models), the engine emits the questions, the chat shows them one at a time, and your answers go back as the tool's result. Auto mode never answers them for you.
 - **Approvals travel the same path.** When opencode asks for a permission, Claude Code calls its permission-prompt tool, or an MCP tool is about to run in Direct BYOK or Copilot, the engine emits a request, the chat shows it, and your answer goes back to the engine. In Auto mode the answer is "allow" straight away.
-- **MCP toggles go to whoever owns the servers.** For opencode that is the running opencode instance; for Direct BYOK and Copilot it is the extension's own MCP client; Claude Code and Codex get the enabled set as start-up arguments.
+- **MCP toggles go to whoever owns the servers.** For opencode that is the running opencode instance; for Direct BYOK and Copilot it is the extension's own MCP client; Claude Code and Codex get the enabled set as start-up arguments, so for Claude Code a change starts a new process with the next message.
 
 More detail, including how to add an engine, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -598,12 +643,38 @@ The chat is built to stay out of the editor's way.
 
 - **Fast start.** The extension activates only when you open the chat or run one of its commands. The chat bundle is about 230 KB; the 3D companion is a separate bundle that loads when the browser is idle.
 - **Models without the wait.** Asking an engine for its models can take seconds (a CLI has to start and ask your account, opencode's server has to boot, a BYOK endpoint has to answer). The last list of each engine is kept and shown the moment you select the engine or open VS Code, and the fresh one replaces it when it arrives. Only an engine's first use in a workspace waits.
-- **Smooth streaming.** Tokens are grouped on the extension side and applied once per animation frame. Markdown is parsed block by block, and only the block that is still growing is parsed again. Finished messages are not re-rendered at all.
+- **Smooth streaming.** Tokens are grouped on the extension side and applied once per animation frame. Text is written out at an even pace however the provider chunks it: within a few hundredths of a second of what has arrived for providers that send small pieces, and about a quarter of a second behind for providers that send a paragraph at a time. Markdown is parsed block by block, and only the block that is still growing is parsed again. Finished messages are not re-rendered at all.
 - **Steady scrolling.** The list follows a streaming reply until you scroll up, and follows again when you are back at the end. Whether to follow is decided from what you did (wheel, keys, touch, dragging the scroll bar), not from how close to the end the view happens to be, so a new chunk of text never pulls the view back while you start to scroll. Every message keeps its real height, so the scroll bar does not jump as you move through a long session, and the **Latest** button floats over the list instead of sitting in it.
 - **Long conversations.** Each message is its own layout island (`contain: layout`), so a streaming reply lays out only itself. Large model lists are capped and searched as you type.
-- **A cheap companion.** Agent Smith renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden or out of view. Its face is redrawn only when the expression changes.
+- **A cheap companion.** Agent Smith renders only when something moves: about 60 frames per second during a celebration, fewer when idle, and none when the chat is hidden, when he is out of view or when he has fallen asleep (after two minutes without activity). While he stands still nothing runs but one timer for his next stroll. His face is redrawn only when the expression changes.
 
 Measured with the UI test suite (headless Chrome, software rendering): a reply streamed as 977 chunks (11.7 KB of Markdown with code blocks) is on screen in about 1.2 seconds at 60 frames per second with no long tasks. Before these changes the same reply took about 7.8 seconds. `npm run test:ui` repeats the measurement and fails if streaming gets slow again.
+
+### How soon a reply starts
+
+**The first message of a conversation can take longer than the ones after it.** A CLI engine has to start before it can answer, and it connects its MCP servers first. A server that takes a second and a half to start delays the first answer by that much.
+
+- **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message waited 1.7 seconds for the CLI, each later one about 15 milliseconds. **Stop** interrupts the reply without ending the process.
+- **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. The next message after any of these waits like a first message.
+- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`.
+- **Codex** starts a process for every message. Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol.
+- **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start.
+
+**To see where the time went,** run **OpenHub: Show Logs**. Every reply of every engine writes one line:
+
+```
+Claude Code: first text after 412 ms (process reused; CLI ready after 3 ms; engine answered after 1 ms)
+```
+
+| Part | Meaning |
+|---|---|
+| `first text after 412 ms` | From sending your message to the first text of the reply. This is what you waited for. A reply without text says `no text; first output after …` instead |
+| `process reused` or `new process` | Claude Code only: whether the kept process took the message or one had to be started |
+| `CLI ready after 3 ms` | Claude Code only: how long it took until the CLI reported anything after it was given the message. With a new process this includes starting the CLI and its MCP servers; when it is large, look at your MCP servers first |
+| `engine answered after 1 ms` | When the engine first reported anything about the session |
+| `first output after …` | Shown when the reply began with thinking or a tool call before its first text |
+
+The time between "CLI ready" and "first text" is the model itself. `/doctor` shows the last reply's line for each engine, and the average of the last five, under **Reply start**. The lines hold numbers only, never text from the conversation.
 
 ## Settings
 
@@ -619,9 +690,10 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 | `opencodeHub.mcp.servers` | `{}` | MCP servers for Direct BYOK and Copilot |
 | `opencodeHub.claudeCode.auth` | `subscription` | `subscription` (your Claude account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.claudeCode.path`, `.permissionMode`, `.models` | `acceptEdits` | Claude Code CLI location, permission mode, extra model names |
+| `opencodeHub.claudeCode.keepProcess` | `true` | Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers. Off: a new process for every message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names |
-| `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Companion on/off, and `buddy` (the character) or `dots` |
+| `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
@@ -653,10 +725,11 @@ A custom provider looks like this:
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
 - In an untrusted workspace no engine is started and chat is off, because engines run executables, load project configuration (MCP servers, plugins) and can run tools. Engine settings stored in the workspace (CLI paths, providers, MCP servers) are ignored there.
-- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls and MCP tool calls in Direct BYOK and Copilot are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token per turn. Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
+- Tool permissions: in Ask mode, opencode permission requests, Claude Code tool calls and MCP tool calls in Direct BYOK and Copilot are shown for approval. Claude Code's requests, and the questions it asks you, come through a small MCP server the extension writes to its storage folder and gives the CLI with `--permission-prompt-tool`; it talks only to `127.0.0.1` with a random token for each Claude Code process (for each message when `claudeCode.keepProcess` is off). Codex runs non-interactively, so what it may do is set by `codex.sandbox`. In Auto mode everything is approved without asking.
 
 ## Limits worth knowing
 
+- Codex starts a new process for every message, so each message waits for the CLI and its MCP servers to start (see [How soon a reply starts](#how-soon-a-reply-starts)).
 - Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
@@ -700,7 +773,7 @@ Releases are automatic; nobody tags or drafts one by hand.
 2. When CI is green on `main` and that version has no release yet, the **Release** workflow creates the tag, builds the `.vsix`, writes the GitHub release from the changelog section, attaches the file and its checksum, and publishes to the Visual Studio Marketplace and Open VSX when they are set up. A push that keeps the version releases nothing.
 3. Every Monday the **Model prices** workflow regenerates the list prices behind the cost estimates and, when something changed, commits a patch version that is released the same way.
 
-[MAINTAINING.md](MAINTAINING.md) has the details, the one-time Marketplace set-up, where to see how many people use the extension, and the Claude agent that fixes issues.
+[MAINTAINING.md](MAINTAINING.md) has the details, where the pictures in these docs come from, the one-time Marketplace set-up, where to see how many people use the extension, and the Claude agent that fixes issues.
 
 ## Licence
 

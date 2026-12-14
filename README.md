@@ -83,7 +83,7 @@ Sign in with Claude Pro/Max, ChatGPT Plus/Pro, Copilot or your OpenCode account 
 <td valign="top">
 
 ### 🧭 See what the agent does
-Every thought, read, edit and command is a step on a **timeline**. Sub-agents get a live **agent map**, and each one has a full **transcript**.
+Every thought, read, edit and command is one quiet line you can open for its **complete output**. Sub-agents get a live **agent map**, and each one has a full **transcript**.
 
 </td>
 <td valign="top">
@@ -95,7 +95,7 @@ Every thought, read, edit and command is a step on a **timeline**. Sub-agents ge
 <td valign="top">
 
 ### 🎨 Always know who's talking
-The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI green, opencode yellow, Gemini blue, Grok pink, Copilot purple, local cyan. And **Agent Smith**, a 3D companion, acts out how the work is going.
+The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI green, opencode yellow, Gemini blue, Grok pink, Copilot purple, local cyan. And **Agent Smith**, a small 3D companion on the message box, acts out how the work is going.
 
 </td>
 </tr>
@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.21** | ⚡ **Claude Code answers follow-up messages much sooner**: one process stays open per conversation, so only the first message waits for the CLI and its MCP servers (measured with two slow MCP servers: 1.7 s, then about 15 ms). 🧹 **A quieter chat**: everything is in the message box, behind `+`, `/` and the model's name; tool steps fold into single lines. Agent Smith stands on the message box, strolls, and can be carried |
 | **v0.20** | 🛒 **On the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)**: search *OpenHub* in the Extensions view, and updates arrive by themselves. A new logo, and 💲 **current model prices** again (GPT-6.3 Astra, Gemini 4 Neon and ~90 more), now refreshed weekly from models.dev |
 | **v0.19** | 🏷️ **A new name: OpenHub** (was OpenCode Hub), because it works with every engine, not only opencode. The companion is now **Agent Smith** and types at a laptop while tools run |
 | **v0.18** | 🗂️ **History across all projects**, grouped by folder; a session of another project opens to read or as context. A cleaner reply footer: icons only, details behind **ⓘ** |
 | **v0.17** | 🔁 **One history with your terminal.** Conversations started with `claude` or `codex` in a terminal show up here and continue here, and the other way round |
-| **v0.16** | 🔎 **Search** the conversation (`Ctrl+F`), 📊 **Mermaid diagrams** drawn in replies, 🔖 **Bookmarks**, and model lists with the **newest models first** |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -123,10 +123,10 @@ Full history in the [changelog](CHANGELOG.md).
 <tr>
 <td width="50%" valign="top">
 
-#### Every step on a timeline
-Thinking, reads, searches, edits and commands, one line each with an icon and a time. Click a step for its **complete** input and output; commands keep a terminal-style IN/OUT box, failures are red.
+#### Every step, one quiet line
+Thinking, reads, searches, edits and commands are one small line each. Finished steps of the same kind fold into one ("Wrote 3 files"). Click a line for its **complete** input and output; a failed step is always red and on its own line.
 
-<img src="docs/images/readme/steps.png" alt="A reply's steps as a timeline">
+<img src="docs/images/readme/steps.png" alt="A reply's steps: folded lines such as Wrote 3 files and Ran 2 commands, a failed command in red, a read that is still running, and Agent Smith at his laptop on the message box">
 
 </td>
 <td width="50%" valign="top">
@@ -134,7 +134,7 @@ Thinking, reads, searches, edits and commands, one line each with an icon and a 
 #### A live map of sub-agents
 When the model hands work to sub-agents, a pill says how many are running. The **agent map** shows who started whom (Claude Code nests agents started by agents), how long each has run and how big its context is.
 
-<img src="docs/images/readme/agent-map.png" alt="The agent map with nested sub-agents">
+<img src="docs/images/readme/agent-map.png" alt="The agent map with nested sub-agents, opened from the agents pill in the message box">
 
 </td>
 </tr>
@@ -186,9 +186,9 @@ Sessions come from each CLI's own store, so a chat started in the terminal is he
 <td valign="top">
 
 #### Every model, newest first
-Models come live from the engine and your account, so a model released today shows up today. Effort levels where the model has them.
+Click the model's name: a small popup lists the five newest models, **More models** has the rest with search, and the engine switch is in its header. Effort is a slider where the model has levels. Models come live from the engine and your account, so a model released today shows up today.
 
-<img src="docs/images/readme/models.png" alt="The model picker for Claude Code">
+<img src="docs/images/readme/models.png" alt="The model popup over the message box: five models, More models, the engine switch, an effort slider from Default to Max, and the agent">
 
 </td>
 </tr>
@@ -214,7 +214,7 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <td valign="top">
 
 #### Tokens and cost, without the noise
-`/usage` shows this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
+**Usage and cost** in the `/` menu (or `/usage`) shows this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
 
 <img src="docs/images/readme/usage.png" alt="The token usage panel">
 
@@ -228,15 +228,39 @@ Copy, Bookmark and **ⓘ** are icons under each reply. **ⓘ** holds the model t
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+#### Everything else is one `/` away
+The header has the session title, History and New session. The rest is in the message box: `+` adds context, and `/` opens one menu for the session, model, MCP servers, usage, bookmarks, providers, Doctor and Feedback. Type to filter; it finds slash commands too.
+
+<img src="docs/images/readme/slash-menu.png" alt="The / menu over the message box, with the sections Context, Session, Model and Customize, and a red dot on MCP servers">
+
+</td>
+<td valign="top">
+
+#### Back to where you were
+A new chat shows your recent sessions of this project, from every engine. One click opens one.
+
+<img src="docs/images/readme/welcome.png" alt="The welcome screen: the OpenHub name, three recent sessions, and Agent Smith standing on the message box">
+
+</td>
+</tr>
 </table>
 
 <p align="center">
   <img src="docs/images/moods.png" alt="Agent Smith's moods: idle, listening, thinking, speaking, waiting, three kinds of working, happy, excited, sad and sleepy" width="88%">
   <br>
-  <sub><b>Meet Agent Smith.</b> It thinks while the model thinks, puts on its shades and types at a laptop while tools run, celebrates when things work, and falls asleep when you do. Prefer quiet? <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
+  <sub><b>Meet Agent Smith.</b> He thinks while the model thinks, puts on his shades and types at a laptop while tools run, and celebrates when things work.</sub>
 </p>
 
-And there is more: `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**.
+<p align="center">
+  <img src="docs/images/readme/agent-smith.png" alt="Agent Smith standing on the top edge of the message box, strolling along it, being carried over a reply, and floating back down with his antenna spinning" width="88%">
+  <br>
+  <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
+</p>
+
+And there is more: `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**.
 
 <br>
 

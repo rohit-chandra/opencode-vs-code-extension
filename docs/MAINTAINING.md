@@ -1,6 +1,6 @@
 # Maintaining OpenHub
 
-For the person who owns the repository: publishing to the stores, seeing how many people use the extension, and the Claude agent that works on issues.
+For the person who owns the repository: publishing to the stores, keeping the pictures in the docs current, seeing how many people use the extension, and the Claude agent that works on issues.
 
 ## Releasing a version
 
@@ -24,6 +24,23 @@ A push that does not change the version releases nothing. To see what happened, 
 Cost estimates use the list prices in `src/core/prices.json`. The **Model prices** workflow regenerates that file every Monday from [models.dev](https://github.com/anomalyco/models.dev), the open model catalogue opencode uses, read from a fresh clone of its repository. When a price changed or a model was added it commits the file to `main` as a patch version with a changelog line and starts CI; the release follows as above. A week without changes does nothing. To pause it, disable the workflow under **Actions → Model prices**; to run it now, **Run workflow** there. By hand: `git clone --depth 1 https://github.com/anomalyco/models.dev ../models.dev`, then `npm run prices -- ../models.dev`. Tests must not name a model from that table (use `listedModels`): the refresh drops retired models, and its own check would then fail and stop it.
 
 Because that workflow commits to `main`, pull before you push after a Monday (`git pull --rebase`).
+
+## Pictures in the docs
+
+The README is also the Marketplace page, so its pictures are what people see before they install. After a change to the chat's look, run `npm run build && npm run test:ui` and compare the screenshots in `test-results/ui/` with the pictures below. Replace a picture under its old name, so links keep working, and correct its alt text.
+
+| Picture | Where it comes from |
+|---|---|
+| `docs/images/readme/*.png` (the tour) | UI test screenshots, framed as cards: scaled to 720 px wide (1600 for `editor-tab` and `agent-map-wide`), corners rounded by 24 px, a soft shadow, 40 px of transparent margin. A card is 1008 px tall where the screenshot allows it. The framing script is not in the repository |
+| `steps`, `welcome`, `usage`, `models`, `agent-map`, `slash-menu` in that folder | The same states as the UI tests (`foldState`, `base`, `usageSummary`, `nestedAgentsState` in `test/ui/fixtures.mjs`), taken in a 400 × 560 window so the card needs no cropping. A screenshot taken right after a panel opens catches its 0.14 s fade: wait half a second first |
+| `readme/hero.png`, `install.png`, `guide.png` | Drawn banners. The two screenshots in the hero are pasted in at 1200 × 800 (the wide editor tab) and 400 × 650 (the agent map) |
+| `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
+| `commands.png`, `excited.png`, `sad.png` and the other 800 px wide pictures in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`, …) |
+| `moods.png` | `18-moods-buddy` from the UI tests, which is `test/ui/gallery.html`. Take it again until no mood is caught mid-move |
+| `chat-right.png`, `chat-editor-tab.png` | A real VS Code window (`npm run test:integration` or by hand). `chat-right.png` still shows a version from before the rename to OpenHub, and the guide's caption says so; `chat-editor-tab.png` is not used |
+| `architecture.png`, `message-flow.png` | `npm run diagrams`, from `docs/diagrams/*.html` |
+
+Two more pages help when looking at a change: `test/ui/gallery.html?set=moves` (served by the UI test server, or opened from a local web server at the repository root) shows Agent Smith walking, carried and floating down, and `node test/ui/stream-bench.mjs` prints how evenly streamed text appears. Its numbers come from software rendering, so compare two builds on the same machine. For v0.21.0 the text of a stream that arrives a paragraph at a time ran about 0.25 seconds behind what had arrived (0.3 to 0.4 seconds before).
 
 ## Visual Studio Marketplace
 

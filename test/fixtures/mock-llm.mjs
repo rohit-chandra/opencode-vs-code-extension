@@ -12,7 +12,7 @@
 //     "TOOL_RESULT: <result text>". `[[tool!:NAME {json}]]` skips the "was offered" check.
 //   - If the last user text contains `[[think]]` it emits reasoning first.
 //   - If the last user text contains `[[error]]` it responds with HTTP 500.
-//   - If the last user text contains `[[slow]]` the chat-completions stream pauses 150 ms per chunk.
+//   - If the last user text contains `[[slow]]` the chat-completions and Anthropic messages streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
@@ -204,6 +204,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const over = overflow(body);
       if (over) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `prompt is too long: ${over.tokens} tokens > ${over.limit} maximum` } })); return; }
       const pl = plan(body, messages, (body.tools || []).map((t) => t.name));
+      const slowly = lastUserText(messages).includes('[[slow]]'); // stream slowly enough to be stopped
       const usage = { input_tokens: USAGE.prompt - USAGE.cached, output_tokens: USAGE.completion, cache_read_input_tokens: USAGE.cached, cache_creation_input_tokens: 0 };
       const id = 'msg_mock' + Date.now();
       if (!body.stream) {
@@ -232,7 +233,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
           idx++;
         }
         ev('content_block_start', { index: idx, content_block: { type: 'text', text: '' } });
-        for (const c of chunks(pl.text)) { ev('content_block_delta', { index: idx, delta: { type: 'text_delta', text: c } }); await sleep(delayMs); }
+        for (const c of chunks(pl.text)) { ev('content_block_delta', { index: idx, delta: { type: 'text_delta', text: c } }); await sleep(slowly ? 150 : delayMs); }
         ev('content_block_stop', { index: idx });
         ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
       }

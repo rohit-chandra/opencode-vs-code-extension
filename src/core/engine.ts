@@ -95,6 +95,11 @@ export interface Engine {
   /** Run an engine-defined slash command. */
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;
+  /**
+   * A few words on how the latest reply of a session started, for the timing line in the log
+   * ("process reused; CLI ready after 3 ms"). Nothing sensitive.
+   */
+  turnNote?(sessionId: string): string | undefined;
 
   listMcp(): Promise<McpServerInfo[]>;
   setMcpEnabled(name: string, enabled: boolean): Promise<void>;

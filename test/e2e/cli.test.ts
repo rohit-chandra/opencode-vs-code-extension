@@ -557,6 +557,454 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
   });
 });
 
+describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per session', () => {
+  const SLOW_MCP = path.resolve('test/fixtures/slow-mcp.mjs');
+  /** How long each of the two MCP servers takes to start. */
+  const SLOW_MS = 1500;
+  const model = { providerId: 'claude-code', modelId: 'sonnet' };
+  let mock: Mock;
+  let ctx: TestContext;
+  let engine: ClaudeCodeEngine;
+  let project: string;
+
+  beforeAll(async () => {
+    mock = createMockLlm();
+    const port = await mock.listen();
+    const base = makeContext();
+    project = path.join(base.dir, 'project');
+    const home = path.join(base.dir, 'home');
+    mkdirSync(project, { recursive: true });
+    mkdirSync(home, { recursive: true });
+    const slow = { command: process.execPath, args: [SLOW_MCP], env: { SLOW_MCP_MS: String(SLOW_MS) } };
+    writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { mockmcp: slow, other: slow } }));
+    ctx = Object.assign(base, {
+      cwd: () => project,
+      env: cleanEnv({ HOME: home, USERPROFILE: home, ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`, ANTHROPIC_API_KEY: 'sk-mock', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1' }),
+    });
+    ctx.settings['claudeCode.path'] = claudeBin;
+    ctx.settings['claudeCode.auth'] = 'apiKey';
+    engine = new ClaudeCodeEngine(ctx);
+    expect((await engine.start()).state).toBe('ready');
+  });
+
+  afterAll(async () => {
+    await engine?.dispose();
+    await mock?.close();
+    ctx?.cleanup();
+  });
+
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const gone = async (pid: number, withinMs = 8000) => {
+    for (const end = Date.now() + withinMs; Date.now() < end && alive(pid); ) await new Promise((r) => setTimeout(r, 50));
+    return !alive(pid);
+  };
+
+  /** Send a message and wait for the reply; resolves to the milliseconds until its first text. */
+  async function say(e: ClaudeCodeEngine, rec: ReturnType<typeof record>, sessionId: string, text: string, input: Partial<Parameters<Engine['sendPrompt']>[1]> = {}): Promise<number> {
+    const sent = Date.now();
+    let first: number | undefined;
+    const sub = e.onEvent((ev) => {
+      if (first !== undefined || !('sessionId' in ev) || ev.sessionId !== sessionId) return;
+      if ((ev.type === 'part.updated' && ev.part.type === 'text' && ev.part.text) || ev.type === 'part.delta') first = Date.now() - sent;
+    });
+    try {
+      await e.sendPrompt(sessionId, { text, attachments: [], model, ...input });
+      await rec.waitIdle(sessionId, 100_000);
+    } finally {
+      sub.dispose();
+    }
+    // A reply that failed says why, with what the engine logged around it.
+    const reply = rec.messages(sessionId).at(-1)!;
+    if (reply.error || first === undefined) throw new Error(`"${text}" got ${reply.error ? `the error: ${reply.error}` : `no text: ${JSON.stringify(reply.parts).slice(0, 400)}`}\n${ctx.logs.filter((l) => !l.startsWith('debug')).slice(-12).join('\n')}`);
+    return first;
+  }
+  /** What the model was sent with the latest request that holds `text`. */
+  const sentWith = (text: string) => JSON.stringify(mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes(text)).pop()?.body.messages ?? null);
+  const bodyWith = (text: string) => mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes(text)).pop()!.body;
+  const replies = (rec: ReturnType<typeof record>, sessionId: string) => rec.messages(sessionId).filter((m) => m.role === 'assistant');
+
+  it('answers later messages from the same process, without waiting for the MCP servers again', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const first = await say(engine, rec, session.id, 'kept one');
+    const pid = engine.keptProcesses().get(session.id)!;
+    expect(pid).toBeGreaterThan(0);
+    expect(engine.turnNote(session.id)).toMatch(/^new process; CLI ready after \d+ ms$/);
+    const later: number[] = [];
+    for (const text of ['kept two', 'kept three', 'kept four']) {
+      later.push(await say(engine, rec, session.id, text));
+      expect(engine.keptProcesses().get(session.id)).toBe(pid);
+      expect(engine.turnNote(session.id)).toMatch(/^process reused; CLI ready after \d+ ms$/);
+    }
+    console.log(`[timing] kept process, MCP servers that take ${SLOW_MS} ms to start: first text after ${first} ms, then ${later.join(', ')} ms`);
+    // The first message waits for the servers; the others do not.
+    expect(first).toBeGreaterThanOrEqual(SLOW_MS);
+    for (const ms of later) expect(ms).toBeLessThan(first / 3);
+    const all = replies(rec, session.id);
+    expect(all.map((m) => m.error)).toEqual([undefined, undefined, undefined, undefined]);
+    expect((all[3].parts.at(-1) as { text: string }).text).toMatch(/kept four$/);
+    // It is one conversation: the last request carries the first message.
+    expect(sentWith('kept four')).toContain('kept one');
+    // Each prompt has its restore point, and the MCP servers' state was learned from the process.
+    expect(rec.messages(session.id).filter((m) => m.role === 'user').map((m) => m.checkpoint)).toEqual([true, true, true, true]);
+    expect((await engine.listMcp()).map((s) => [s.name, s.status])).toEqual([['mockmcp', 'connected'], ['other', 'connected']]);
+    // The process counts its cost up from reply to reply; each reply is charged its own part.
+    for (const m of all) expect(m.usage).toMatchObject({ input: 100, output: 30, cacheRead: 20 });
+    const costs = all.map((m) => m.usage!.cost);
+    expect(costs[0]).toBeGreaterThan(0);
+    for (const c of costs) expect(c).toBeCloseTo(costs[0], 6);
+    // And a new process that resumes the conversation goes on from the same total.
+    const again = await engine.createSession();
+    await say(engine, rec, again.id, 'other session');
+    expect(engine.keptProcesses().get(session.id)).toBe(pid);
+    await say(engine, rec, session.id, 'kept five', { model: { providerId: 'claude-code', modelId: 'haiku' } });
+    await say(engine, rec, session.id, 'kept six', { model: { providerId: 'claude-code', modelId: 'haiku' } });
+    const haiku = replies(rec, session.id).slice(4).map((m) => m.usage!.cost);
+    expect(haiku[0]).toBeGreaterThan(0);
+    expect(haiku[1]).toBeCloseTo(haiku[0], 6);
+    expect(haiku[0]).toBeLessThan(costs[0]);
+  });
+
+  it('starts a new process when the model, the effort or the permission mode changes, and the conversation goes on', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await say(engine, rec, session.id, 'restart one');
+    const pids = [engine.keptProcesses().get(session.id)!];
+    const next = async (text: string, input: Partial<Parameters<Engine['sendPrompt']>[1]> = {}) => {
+      await say(engine, rec, session.id, text, input);
+      pids.push(engine.keptProcesses().get(session.id)!);
+      return pids.at(-1) !== pids.at(-2);
+    };
+    expect(await next('restart same')).toBe(false);
+    expect(await next('restart model', { model: { providerId: 'claude-code', modelId: 'opus' } })).toBe(true);
+    expect(bodyWith('restart model').model).toMatch(/^claude-opus-/);
+    expect(replies(rec, session.id).at(-1)!.model!.modelId).toMatch(/^claude-opus-/);
+    expect(await next('restart back')).toBe(true);
+    expect(await next('restart effort', { effort: 'low' })).toBe(true);
+    expect((bodyWith('restart effort').output_config as { effort?: string }).effort).toBe('low');
+    expect(await next('restart effort kept', { effort: 'low' })).toBe(false);
+    ctx.settings['claudeCode.permissionMode'] = 'bypassPermissions';
+    try {
+      expect(await next('restart mode [[tool!:mcp__mockmcp__add {"a":2,"b":3}]]', { effort: 'low' })).toBe(true);
+      // Bypassed: the tool ran without a question.
+      expect(rec.events.some((e) => e.type === 'permission.asked')).toBe(false);
+      expect(replies(rec, session.id).at(-1)!.parts.find((p) => p.type === 'tool')).toMatchObject({ status: 'completed', output: '5' });
+    } finally {
+      ctx.settings['claudeCode.permissionMode'] = 'acceptEdits';
+    }
+    // Switching an MCP server off is a restart too, and the server is gone for the new process.
+    await engine.setMcpEnabled('other', false);
+    try {
+      expect(await next('restart mcp', { effort: 'low' })).toBe(true);
+    } finally {
+      await engine.setMcpEnabled('other', true);
+    }
+    expect(replies(rec, session.id).map((m) => m.error).filter(Boolean)).toEqual([]);
+    // Every earlier process is gone, and the conversation is whole.
+    for (const pid of new Set(pids.slice(0, -1).filter((p) => p !== pids.at(-1)))) expect(await gone(pid), `process ${pid}`).toBe(true);
+    const sent = sentWith('restart mcp');
+    for (const text of ['restart one', 'restart same', 'restart model', 'restart back', 'restart effort kept']) expect(sent).toContain(text);
+    expect(ctx.logs.some((l) => /starting a new process for this session because the model, effort, permission mode, MCP servers, account or folder changed/.test(l))).toBe(true);
+  });
+
+  it('stops a reply without ending the process, and the next message knows the whole conversation', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await say(engine, rec, session.id, 'stop one');
+    const pid = engine.keptProcesses().get(session.id)!;
+    const streaming = rec.waitFor('part.delta', (e) => e.sessionId === session.id, 60_000);
+    await engine.sendPrompt(session.id, { text: `stop two [[slow]] ${'word '.repeat(80)}`, attachments: [], model });
+    await streaming;
+    const stopped = Date.now();
+    await engine.abort(session.id);
+    await rec.waitIdle(session.id, 20_000);
+    // Stop is immediate on screen; the CLI winds the reply down behind it.
+    expect(Date.now() - stopped).toBeLessThan(3000);
+    const cut = replies(rec, session.id)[1];
+    expect(cut.error).toBeUndefined();
+    expect(cut.parts.at(-1)).toMatchObject({ type: 'notice', text: 'Stopped' });
+    expect((cut.parts[0] as { text: string }).text.length).toBeLessThan(200);
+
+    const ms = await say(engine, rec, session.id, 'stop three');
+    expect(engine.keptProcesses().get(session.id)).toBe(pid);
+    expect(ms).toBeLessThan(SLOW_MS);
+    const after = replies(rec, session.id)[2];
+    expect(after.error).toBeUndefined();
+    expect((after.parts.at(-1) as { text: string }).text).toMatch(/stop three$/);
+    const sent = sentWith('stop three');
+    expect(sent).toContain('stop one');
+    expect(sent).toContain('stop two');
+    // The stopped reply is not charged to the next one.
+    expect(after.usage!.cost).toBeCloseTo(replies(rec, session.id)[0].usage!.cost, 6);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+
+    // Stopping while an approval is open: the request is withdrawn and the tool does not run.
+    const asked = rec.waitFor('permission.asked', (e) => e.request.sessionId === session.id, 60_000);
+    await engine.sendPrompt(session.id, { text: 'stop four [[tool!:mcp__mockmcp__echo {"text":"never"}]]', attachments: [], model });
+    await asked;
+    await engine.abort(session.id);
+    await rec.waitIdle(session.id, 20_000);
+    expect(rec.events.some((e) => e.type === 'permission.resolved' && e.sessionId === session.id)).toBe(true);
+    await say(engine, rec, session.id, 'stop five');
+    expect(engine.keptProcesses().get(session.id)).toBe(pid);
+    // The model is shown the call that was refused and the new message after it.
+    expect(sentWith('stop five')).toContain('stop four');
+    // What the CLI wrote while the stopped replies wound down is not taken for turns made in a terminal.
+    expect(ctx.logs.some((l) => /continued outside the chat/.test(l))).toBe(false);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(JSON.stringify(await engine.getMessages(session.id))).not.toContain('echo:never');
+  });
+
+  it('asks before a tool runs on the first and on a later reply of one process, and follows Ask and Auto', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const tool = (i: number) => replies(rec, session.id)[i].parts.find((p) => p.type === 'tool') as ToolPart;
+    const ask = async (text: string, reply: 'once' | 'reject') => {
+      const asked = rec.waitFor('permission.asked', (e) => e.request.sessionId === session.id, 60_000);
+      await engine.sendPrompt(session.id, { text, attachments: [], model });
+      const { request } = await asked;
+      await engine.replyPermission(session.id, request.id, reply);
+      await rec.waitIdle(session.id, 100_000);
+      return request;
+    };
+    expect(await ask('approve first [[tool!:mcp__mockmcp__add {"a":1,"b":2}]]', 'once')).toMatchObject({ kind: 'mcp', title: 'Allow add (mockmcp MCP server)?' });
+    const pid = engine.keptProcesses().get(session.id)!;
+    expect(tool(0)).toMatchObject({ status: 'completed', output: '3' });
+    await ask('approve later [[tool!:mcp__mockmcp__add {"a":4,"b":5}]]', 'once');
+    expect(tool(1)).toMatchObject({ status: 'completed', output: '9' });
+    await ask('deny later [[tool!:mcp__mockmcp__add {"a":6,"b":7}]]', 'reject');
+    expect(tool(2)).toMatchObject({ status: 'error' });
+    // Auto mode from the next message on, in the same process: no question.
+    ctx.settings.approvals = 'auto';
+    try {
+      const before = rec.events.filter((e) => e.type === 'permission.asked').length;
+      await say(engine, rec, session.id, 'auto later [[tool!:mcp__mockmcp__add {"a":8,"b":9}]]');
+      expect(rec.events.filter((e) => e.type === 'permission.asked').length).toBe(before);
+      expect(tool(3)).toMatchObject({ status: 'completed', output: '17' });
+    } finally {
+      delete ctx.settings.approvals;
+    }
+    // And back to asking. Claude's own questions come through the same bridge on a later reply.
+    await ask('ask again [[tool!:mcp__mockmcp__add {"a":1,"b":1}]]', 'once');
+    const questions = { questions: [{ question: 'Which one?', header: 'Pick', options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] };
+    const asked = rec.waitFor('question.asked', (e) => e.request.sessionId === session.id, 60_000);
+    await engine.sendPrompt(session.id, { text: `question later [[tool!:AskUserQuestion ${JSON.stringify(questions)}]]`, attachments: [], model });
+    await engine.replyQuestion(session.id, (await asked).request.id, [['B']]);
+    await rec.waitIdle(session.id, 100_000);
+    expect(tool(5)).toMatchObject({ tool: 'AskUserQuestion', status: 'completed' });
+    expect(tool(5).output).toContain('B');
+    expect(engine.keptProcesses().get(session.id)).toBe(pid);
+  });
+
+  it('forks and rewinds after replies in a kept process, and follows sub-agents in it', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const file = path.join(realpathSync.native(project), 'kept-one.txt');
+    const fileTwo = path.join(realpathSync.native(project), 'kept-two.txt');
+    const write = (label: string, target: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: target, content: `${label}\n` })}]]`;
+    await say(engine, rec, session.id, write('keep rewind one', file));
+    const pid = engine.keptProcesses().get(session.id)!;
+    await say(engine, rec, session.id, write('keep rewind two', fileTwo));
+    expect(engine.keptProcesses().get(session.id)).toBe(pid);
+    expect(readFileSync(file, 'utf8')).toBe('keep rewind one\n');
+    expect(readFileSync(fileTwo, 'utf8')).toBe('keep rewind two\n');
+    const [first, , second] = await engine.getMessages(session.id);
+    expect([first.checkpoint, second.checkpoint]).toEqual([true, true]);
+
+    // The rewind runs in its own process: the kept one has left before it starts.
+    await engine.rewindFiles(session.id, second.id);
+    expect(await gone(pid, 100)).toBe(true);
+    expect(engine.keptProcesses().has(session.id)).toBe(false);
+    expect(existsSync(fileTwo)).toBe(false);
+    expect(readFileSync(file, 'utf8')).toBe('keep rewind one\n');
+
+    // The conversation goes on in a new process after the rewind.
+    await say(engine, rec, session.id, 'keep after rewind');
+    expect(replies(rec, session.id).at(-1)!.error).toBeUndefined();
+    expect(sentWith('keep after rewind')).toContain('keep rewind two');
+    const original = engine.keptProcesses().get(session.id)!;
+
+    // A fork from the second message, made while the original has a process: it gets its own.
+    const fork = await engine.forkSession(session.id, second.id);
+    await say(engine, rec, fork.id, 'keep in the fork');
+    await say(engine, rec, fork.id, 'keep in the fork again');
+    expect(replies(rec, fork.id).map((m) => m.error)).toEqual([undefined, undefined]);
+    const sent = sentWith('keep in the fork again');
+    expect(sent).toContain('keep rewind one');
+    expect(sent).toContain('keep in the fork');
+    expect(sent).not.toContain('keep rewind two');
+    expect(engine.keptProcesses().get(fork.id)).toBeGreaterThan(0);
+    expect(engine.keptProcesses().get(fork.id)).not.toBe(original);
+    // The original is untouched by the fork and goes on by itself.
+    await say(engine, rec, session.id, 'keep original goes on');
+    expect(sentWith('keep original goes on')).toContain('keep after rewind');
+    expect(sentWith('keep original goes on')).not.toContain('keep in the fork');
+    expect((await engine.getMessages(session.id)).length).toBe(8);
+    // The fork can rewind to a point it inherited.
+    await engine.rewindFiles(fork.id, (await engine.getMessages(fork.id))[0].id);
+    expect(existsSync(file)).toBe(false);
+
+    // Sub-agents on a later reply of a kept process: the reply ends when both have reported.
+    const agent = (label: string) => `[[tool!:Agent {"description":"${label}","prompt":"just say ${label}","subagent_type":"Explore"}]]`;
+    await say(engine, rec, session.id, `two agents ${agent('alpha')} ${agent('beta')}`);
+    const turn = agentTurn(rec.messages(session.id), false);
+    expect(turn.agents.map((a) => [a.label, a.state])).toEqual([['alpha', 'completed'], ['beta', 'completed']]);
+    expect(turn.agents[0].result).toContain('just say alpha');
+    await say(engine, rec, session.id, 'keep after agents');
+    expect((replies(rec, session.id).at(-1)!.parts.at(-1) as { text: string }).text).toMatch(/keep after agents$/);
+  });
+
+  it('starts again after the process died, was idle too long, or made room for newer sessions', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await say(engine, rec, session.id, 'died one');
+    const pid = engine.keptProcesses().get(session.id)!;
+    // Killed in the middle of a reply: that reply fails as it always did.
+    const streaming = rec.waitFor('part.delta', (e) => e.sessionId === session.id, 60_000);
+    await engine.sendPrompt(session.id, { text: `died two [[slow]] ${'word '.repeat(80)}`, attachments: [], model });
+    await streaming;
+    process.kill(pid, 'SIGKILL');
+    await rec.waitIdle(session.id, 20_000);
+    expect(replies(rec, session.id)[1].error).toMatch(/^Claude Code exited \(code .+\) before finishing\./);
+    await say(engine, rec, session.id, 'died three');
+    expect(replies(rec, session.id)[2].error).toBeUndefined();
+    expect(sentWith('died three')).toContain('died one');
+    const second = engine.keptProcesses().get(session.id)!;
+    expect(second).not.toBe(pid);
+    // Killed between replies: the next message notices and starts a new one.
+    process.kill(second, 'SIGKILL');
+    expect(await gone(second)).toBe(true);
+    await say(engine, rec, session.id, 'died four');
+    expect(replies(rec, session.id)[3].error).toBeUndefined();
+    expect(sentWith('died four')).toContain('died three');
+
+    // Idle too long (10 minutes; shortened here): the process is stopped, the next message starts one.
+    engine.setKeptLimits({ idleMs: 300 });
+    try {
+      await say(engine, rec, session.id, 'idle one');
+      const idle = engine.keptProcesses().get(session.id)!;
+      expect(await gone(idle)).toBe(true);
+      expect(engine.keptProcesses().has(session.id)).toBe(false);
+      await say(engine, rec, session.id, 'idle two');
+      expect(replies(rec, session.id).at(-1)!.error).toBeUndefined();
+      expect(sentWith('idle two')).toContain('idle one');
+    } finally {
+      engine.setKeptLimits({ idleMs: 10 * 60_000 });
+    }
+
+    // At most three are kept: a fourth session takes the place of the one used longest ago.
+    const sessions = [session];
+    for (let i = 0; i < 3; i++) sessions.push(await engine.createSession());
+    const before = [...engine.keptProcesses().values()];
+    for (const [i, s] of sessions.entries()) await say(engine, rec, s.id, `room ${i}`);
+    const kept = engine.keptProcesses();
+    expect(kept.size).toBe(3);
+    expect(kept.has(sessions[0].id)).toBe(false);
+    expect(sessions.slice(1).every((s) => kept.has(s.id))).toBe(true);
+    for (const old of before) if (![...kept.values()].includes(old)) expect(await gone(old), `process ${old}`).toBe(true);
+    // Deleting a session ends its process.
+    const doomed = kept.get(sessions[3].id)!;
+    await engine.deleteSession(sessions[3].id);
+    expect(await gone(doomed)).toBe(true);
+  });
+
+  it('starts a process per message when keeping it is switched off', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await say(engine, rec, session.id, 'switch kept');
+    const pid = engine.keptProcesses().get(session.id)!;
+    ctx.settings['claudeCode.keepProcess'] = false;
+    try {
+      const times: number[] = [];
+      for (const text of ['each one', 'each two', 'each three', 'each four']) times.push(await say(engine, rec, session.id, text));
+      console.log(`[timing] a process per message, MCP servers that take ${SLOW_MS} ms to start: first text after ${times.join(', ')} ms`);
+      // The process that was kept is gone, none is kept, and every message waits for the MCP servers again.
+      expect(await gone(pid)).toBe(true);
+      expect(engine.keptProcesses().has(session.id)).toBe(false);
+      for (const ms of times) expect(ms).toBeGreaterThanOrEqual(SLOW_MS);
+      expect(engine.turnNote(session.id)).toMatch(/^new process; CLI ready after \d+ ms$/);
+      expect(replies(rec, session.id).map((m) => m.error).filter(Boolean)).toEqual([]);
+      expect(sentWith('each four')).toContain('switch kept');
+      const costs = replies(rec, session.id).map((m) => m.usage!.cost);
+      for (const c of costs) expect(c).toBeCloseTo(costs[0], 6);
+    } finally {
+      delete ctx.settings['claudeCode.keepProcess'];
+    }
+    // Switched on again: the next message starts one and it stays.
+    await say(engine, rec, session.id, 'kept again');
+    expect(engine.keptProcesses().get(session.id)).toBeGreaterThan(0);
+    expect(sentWith('kept again')).toContain('each four');
+  });
+
+  it('logs how soon each reply started, and /doctor shows the last reply and the average', async () => {
+    ctx.settings.defaultEngine = 'claude-code';
+    const mine = new ClaudeCodeEngine(ctx);
+    const host = new FakeHost(ctx);
+    const controller = new ChatController(new Map<EngineId, Engine>([['claude-code', mine]]), new UsageLedger(new MemoryStore()), host);
+    try {
+      await controller.handleMessage({ type: 'ready' });
+      await controller.activate();
+      await host.until((v) => !v.loading && !!v.model, 60_000, 'a model');
+      const lines = () => ctx.logs.filter((l) => /^info Claude Code: (first text|no text|no output)/.test(l));
+      const before = lines().length;
+      for (const text of ['timed one', 'timed two', 'timed three']) {
+        await controller.handleMessage({ type: 'send', text });
+        await host.until((v) => v.activity === 'idle' && v.messages.at(-1)?.role === 'assistant' && !!v.messages.at(-1)!.completedAt && JSON.stringify(v.messages.at(-1)!.parts).includes(text), 100_000, `the reply to "${text}"`);
+      }
+      const timed = lines().slice(before);
+      expect(timed).toHaveLength(3);
+      const shape = (how: string) => new RegExp(`^info Claude Code: first text after (\\d+) ms \\(${how}; CLI ready after (\\d+) ms; engine answered after \\d+ ms\\)$`);
+      expect(timed[0]).toMatch(shape('new process'));
+      expect(timed[1]).toMatch(shape('process reused'));
+      expect(timed[2]).toMatch(shape('process reused'));
+      const ms = timed.map((l) => Number(/first text after (\d+) ms/.exec(l)![1]));
+      const ready = timed.map((l) => Number(/CLI ready after (\d+) ms/.exec(l)![1]));
+      // The first reply waited for the CLI and its MCP servers, and the line says so.
+      expect(ready[0]).toBeGreaterThanOrEqual(SLOW_MS);
+      expect(ms[0]).toBeGreaterThanOrEqual(ready[0]);
+      expect(ms[1]).toBeLessThan(ms[0] / 3);
+      // Nothing of the conversation is in these lines.
+      expect(timed.join('\n')).not.toContain('timed');
+
+      const count = host.view!.messages.length;
+      await controller.handleMessage({ type: 'send', text: '/doctor' });
+      const v = await host.until((x) => x.messages.length > count, 5000, 'doctor output');
+      const doctor = v.messages.at(-1)!.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
+      expect(doctor).toMatch(/- Reply start, Claude Code: first text after \d+ ms \(process reused; CLI ready after \d+ ms; engine answered after \d+ ms\)\. Average of the last 3: first text after \d+ ms/);
+      const average = Number(/Average of the last 3: first text after (\d+) ms/.exec(doctor)![1]);
+      expect(average).toBe(Math.round((ms[0] + ms[1] + ms[2]) / 3));
+    } finally {
+      controller.dispose();
+      await mine.dispose();
+    }
+  });
+
+  it('leaves no process behind when the engine is disposed, also in the middle of a reply', async () => {
+    const other = new ClaudeCodeEngine(ctx);
+    await other.start();
+    const rec = record(other);
+    const idle = await other.createSession();
+    const busy = await other.createSession();
+    await say(other, rec, idle.id, 'dispose idle');
+    await say(other, rec, busy.id, 'dispose busy');
+    const pids = [...other.keptProcesses().values()];
+    expect(pids).toHaveLength(2);
+    const streaming = rec.waitFor('part.delta', (e) => e.sessionId === busy.id, 60_000);
+    await other.sendPrompt(busy.id, { text: `dispose now [[slow]] ${'word '.repeat(80)}`, attachments: [], model });
+    await streaming;
+    await other.dispose();
+    for (const pid of pids) expect(await gone(pid, 3000), `process ${pid}`).toBe(true);
+    expect(other.keptProcesses().size).toBe(0);
+  });
+});
+
 describe.skipIf(!codexBin)('Codex engine (real `codex` CLI + mock Responses API)', () => {
   let mock: Mock;
   let ctx: TestContext;

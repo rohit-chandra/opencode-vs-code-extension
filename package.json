@@ -507,6 +507,11 @@
           "default": "acceptEdits",
           "markdownDescription": "Permission mode passed to Claude Code. `default` denies anything that would prompt, `acceptEdits` allows file edits, `plan` is read-only, `bypassPermissions` allows everything."
         },
+        "opencodeHub.claudeCode.keepProcess": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers to start. The process is restarted when you change the model, effort, permission mode, MCP servers or account, and stopped after 10 minutes without a message (at most 3 are kept). Turn this off to start a new process for every message, as earlier versions did."
+        },
         "opencodeHub.claudeCode.models": {
           "type": "array",
           "items": {

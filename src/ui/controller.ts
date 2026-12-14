@@ -15,6 +15,8 @@ import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
 import { deviceCode } from '../engines/opencode/mappingV2';
+import { TurnTimer, doctorTimingLine, timingLine } from '../core/turnTiming';
+import type { TurnTiming } from '../core/turnTiming';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
 import { effortLabel, isCostlyEffort, matchEffort, resolveEffort } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
@@ -774,6 +776,8 @@ export class ChatController {
       if (event.type === 'session.status') this.lastStatusEvent = this.lastEngineEvent;
     }
 
+    if (this.turnTimer.watching(engineId, 'sessionId' in event ? event.sessionId : event.type === 'message.updated' ? event.message.sessionId : undefined)) this.timeEvent(engineId, event);
+
     switch (event.type) {
       case 'session.updated': {
         if (event.session.parentId) return;
@@ -1159,15 +1163,43 @@ export class ChatController {
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
     this.lastEngineEvent = Date.now();
     this.watchActivity();
+    this.turnTimer.begin(engine.id, sessionId);
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, input);
       else await engine.sendPrompt(sessionId, input);
       return undefined;
     } catch (err) {
+      this.turnTimer.cancel();
       this.set({ activity: 'idle', attachments: input.attachments });
       return { level: 'error', text: errorMessage(err) };
     }
+  }
+
+  /* ------------------------------------------------- how soon a reply starts */
+
+  /** Measures every reply from handing the message over to its first text (see `turnTiming.ts`). */
+  private turnTimer = new TurnTimer<EngineId>();
+
+  /** Called for every event of the open session's engine while a reply is being measured. */
+  private timeEvent(engineId: EngineId, event: EngineEvent): void {
+    const timer = this.turnTimer;
+    timer.event();
+    let done: TurnTiming | undefined;
+    if (event.type === 'session.status' && event.activity === 'idle') {
+      done = timer.end(() => this.engines.get(engineId)?.turnNote?.(event.sessionId));
+    } else if (event.type === 'part.updated' || event.type === 'part.delta') {
+      // The user's own message arrives as parts too on some engines: only the reply counts.
+      const messages = this.state.messages;
+      let message: ChatMessage | undefined;
+      for (let i = messages.length - 1; i >= 0 && !message; i--) if (messages[i].id === event.messageId) message = messages[i];
+      if (message?.role !== 'assistant') return;
+      const part = event.type === 'part.updated' ? event.part : message.parts.find((p) => p.id === event.partId);
+      const text = part?.type === 'text' && (event.type === 'part.delta' ? !!event.delta : !!part.text);
+      if (!text && part?.type !== 'reasoning' && part?.type !== 'tool') return;
+      done = timer.output(text ? 'text' : 'other', () => this.engines.get(engineId)?.turnNote?.(event.sessionId));
+    }
+    if (done) this.host.log.info(timingLine(ENGINE_LABELS[engineId], done));
   }
 
   /* ------------------------------------------------- is it really still busy? */
@@ -1697,6 +1729,16 @@ export class ChatController {
   }
 
 
+  /** How soon the latest replies started, per engine that has answered in this window. */
+  private replyStartLines(): string[] {
+    const lines: string[] = [];
+    for (const [engine, turns] of this.turnTimer.recent()) {
+      const line = doctorTimingLine(ENGINE_LABELS[engine], turns);
+      if (line) lines.push(`- Reply start, ${line}`);
+    }
+    return lines.length ? lines : ['- Reply start: no message answered in this window yet'];
+  }
+
   /** `/doctor`: what is installed and working, shown in the chat. Nothing leaves the machine. */
   private doctor(): void {
     const env = this.host.environment();
@@ -1714,6 +1756,7 @@ export class ChatController {
         `- Workspace: ${this.host.cwd() ? (this.state.trusted ? 'trusted' : 'not trusted, so engines stay off') : 'no folder open'}`,
         `- Model: ${this.state.model ? `${this.state.model.providerId}/${this.state.model.modelId}` : 'none selected'}`,
         `- MCP servers: ${mcpOn} of ${this.state.mcp.length} connected`,
+        ...this.replyStartLines(),
         `- Companion: ${this.state.avatar.enabled ? `${this.state.avatar.style}${this.avatarRenderer ? ` (${this.avatarRenderer})` : ''}` : 'off'}`,
         '',
         '| Engine | State | Version | Detail |',

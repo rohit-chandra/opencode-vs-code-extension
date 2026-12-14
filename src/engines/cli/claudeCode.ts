@@ -10,12 +10,15 @@ import type { ForkCut, Turn } from '../../core/localEngine';
 import { listPriceInfo, listedModels } from '../../core/listPrices';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
-import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SlashCommand } from '../../shared/types';
+import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, EngineStatus, McpServerInfo, ModelInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionInfo, SlashCommand } from '../../shared/types';
 import { FreshList } from './freshList';
 import { claudeInitInfo, claudeModelInfo, claudeVersions } from './modelDiscovery';
 import type { ClaudeVersion } from './modelDiscovery';
 import { apiKeySecret, authMode, claudeEnv, parseClaudeAuthStatus, shellExe } from './auth';
 import { APPROVER_SERVER, APPROVER_TOOL, ClaudeApprover } from './claudeApprover';
+import type { ApproverHandle } from './claudeApprover';
+import { ClaudeProcessPool, launchKey, restartReason } from './claudeProcess';
+import type { ClaudeProcess, LaunchSpec } from './claudeProcess';
 import { ClaudeStreamTranslator } from './claudeStream';
 import { StateFile, imageBase64, promptForAgent, readJsonFile, runJsonl } from './common';
 import { repairClaudeCosts } from './usageRepair';
@@ -124,8 +127,11 @@ export class ClaudeCodeEngine extends LocalEngine {
   }
 
   override async dispose(): Promise<void> {
-    this.approver.dispose();
+    // Replies in flight end with their process; none is left behind.
+    this.closing = true;
     await super.dispose();
+    await this.procs.stopAll(true);
+    this.approver.dispose();
   }
 
   private env(): NodeJS.ProcessEnv {
@@ -339,6 +345,8 @@ export class ClaudeCodeEngine extends LocalEngine {
     const at = checkpointsOf(session.meta)[messageId];
     const claudeSession = session.meta.claudeSessionId;
     if (!at || typeof claudeSession !== 'string') throw new EngineError('Claude Code has no restore point for that message.');
+    // The rewind runs in a process of its own: the one kept for this session leaves first, so two never write one conversation.
+    await this.procs.stop(sessionId);
     const res = await runCapture(this.exe, ['-p', '--resume', claudeSession, '--rewind-files', at.uuid], {
       env: checkpointEnv(await this.runEnv()),
       cwd: this.ctx.cwd() ?? this.ctx.storageDir,
@@ -355,9 +363,9 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   /* ------------------------------------------------------------------ turn */
 
-  protected async runTurn(turn: Turn): Promise<void> {
-    if (!this.exe) throw new EngineError('Claude Code CLI not found.');
-    const { session, input, assistant, signal } = turn;
+  /** What a `claude` process for this message is started with, apart from which conversation it continues. */
+  private async launchSpec(turn: Turn): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
+    const { input } = turn;
     // `--replay-user-messages` makes the CLI report the id it gave the prompt, which is the
     // restore point for "Rewind code to here".
     const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages'];
@@ -365,103 +373,290 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (mode && mode !== 'default') args.push('--permission-mode', mode);
     if (input.model && input.model.modelId !== 'default') args.push('--model', input.model.modelId);
     if (input.effort && /^[A-Za-z0-9_-]+$/.test(input.effort)) args.push('--effort', input.effort);
-    const resume = session.meta.claudeSessionId as string | undefined;
-    if (resume) {
-      args.push('--resume', resume);
-      if (session.meta.forkPending) {
-        args.push('--fork-session');
-        // A fork from a message: the new conversation ends at the reply before that message.
-        if (typeof session.meta.resumeAt === 'string') args.push('--resume-session-at', session.meta.resumeAt);
-      }
-    }
-
     const env = checkpointEnv(await this.runEnv());
-    const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
+    // A prompt waits for the user; don't let Claude Code time it out.
+    env.MCP_TOOL_TIMEOUT ??= String(24 * 3600_000);
     const state = await this.stateFile.read();
     const servers: McpDefs = {};
     const strict = state.disabledMcp.length > 0;
-    if (strict) {
-      const { defs } = await this.mcpDefinitions();
-      Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
+    const { defs } = await this.mcpDefinitions();
+    if (strict) Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
+    if (strict) args.push('--strict-mcp-config');
+    args.push('--permission-prompt-tool', APPROVER_TOOL);
+    // `defs` is what the CLI reads itself when nothing is switched off: a server added or changed there counts too.
+    return { spec: { exe: this.exe!, args, cwd: this.ctx.cwd() ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : defs } }, servers, strict, mode };
+  }
+
+  /** The arguments that pick the conversation: none for a new one, `--resume` (and the fork's) otherwise. */
+  private resumeArgs(session: StoredSession): string[] {
+    const resume = session.meta.claudeSessionId as string | undefined;
+    if (!resume) return [];
+    const args = ['--resume', resume];
+    if (session.meta.forkPending) {
+      args.push('--fork-session');
+      // A fork from a message: the new conversation ends at the reply before that message.
+      if (typeof session.meta.resumeAt === 'string') args.push('--resume-session-at', session.meta.resumeAt);
     }
+    return args;
+  }
+
+  /** Whether one `claude` process is kept open per session (the setting; on unless switched off). */
+  private keepsProcess(): boolean {
+    return this.ctx.config<boolean>('claudeCode.keepProcess', true) !== false;
+  }
+
+  protected async runTurn(turn: Turn): Promise<void> {
+    if (!this.exe) throw new EngineError('Claude Code CLI not found.');
+    if (this.keepsProcess() && !this.closing) return this.runTurnKept(turn);
+    // Switched off while a process was kept for this session: two must never write one conversation.
+    await this.procs.stop(turn.session.info.id);
+    return this.runTurnOnce(turn);
+  }
+
+  /** One process for this message: started, given the message, and gone when the reply is over. */
+  private async runTurnOnce(turn: Turn): Promise<void> {
+    const { session, input, assistant, signal } = turn;
+    const { spec, servers, mode } = await this.launchSpec(turn);
+    const args = [...spec.args, ...this.resumeArgs(session)];
+    const resume = session.meta.claudeSessionId as string | undefined;
+    const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
     // Tool approvals and questions: Claude Code asks our bridge, which shows the request in the chat
     // (or approves it straight away in Auto mode). With permissions bypassed nothing needs approval,
     // but Claude's questions still come through the bridge, so it is opened either way.
     const sid = session.info.id;
-    const always = this.alwaysAllowed.get(sid) ?? new Set<string>();
-    this.alwaysAllowed.set(sid, always);
-    const approver = await this.approver.open(
-      (req) => (mode === 'bypassPermissions' ? Promise.resolve<PermissionReply>('once') : this.askPermission(sid, req, signal)),
-      always,
-      (questions) => this.askQuestions(sid, questions, signal),
-    );
+    const approver = await this.approver.open(this.alwaysFor(sid), ...this.asking(sid, mode, signal));
     servers[APPROVER_SERVER] = approver.server as McpDefs[string];
-    args.push('--permission-prompt-tool', APPROVER_TOOL);
-    // A prompt waits for the user; don't let Claude Code time it out.
-    env.MCP_TOOL_TIMEOUT ??= String(24 * 3600_000);
     const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${session.info.id}.json`);
     await fs.mkdir(this.ctx.storageDir, { recursive: true });
     await fs.writeFile(mcpFile, JSON.stringify({ mcpServers: servers }), 'utf8');
-    if (strict) args.push('--strict-mcp-config');
     args.push('--mcp-config', mcpFile);
 
     // Claude Code reports a resumed conversation's cost from its first turn on; what it had
     // reached is kept with the session, so each reply is charged only its own part.
     const translator = new ClaudeStreamTranslator(assistant, resume ? costSoFar(session) : 0);
+    const started = Date.now();
+    let readyMs: number | undefined;
     try {
       const { code, stderr } = await runJsonl({
-        file: this.exe,
+        file: spec.exe,
         args,
-        cwd: this.ctx.cwd() ?? this.ctx.storageDir,
-        env,
+        cwd: spec.cwd,
+        env: spec.env,
         stdin: (await userLine(input)) + '\n',
         signal,
         onEvent: (ev) => {
-          translator.handle(ev);
-          this.noteCheckpoint(turn, ev, resumeAt);
-          // Keep the CLI's session id from the first event, so --resume works even if VS Code closes mid-reply.
-          if (translator.init.sessionId && session.meta.claudeSessionId !== translator.init.sessionId) {
-            session.meta.claudeSessionId = translator.init.sessionId;
-            delete session.meta.forkPending;
-            delete session.meta.resumeAt;
-          }
+          if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh: true, readyMs: (readyMs = Date.now() - started) });
+          this.onTurnEvent(turn, translator, ev, resumeAt);
         },
         onText: (line) => this.ctx.log.debug(`[claude] ${line}`),
       });
       if (signal.aborted) return;
-      if (translator.init.sessionId) {
-        session.meta.claudeSessionId = translator.init.sessionId;
-        delete session.meta.forkPending;
-        delete session.meta.resumeAt;
-      }
-      if (translator.costTotal !== undefined) {
-        session.meta.claudeCostTotal = translator.costTotal;
-        session.meta.costPerTurn = true;
-      }
-      // The model that actually answered (`claude-opus-5-5`), not the alias that was asked for
-      // (`opus`, `default`): the reply's footer and the usage panel then name the real version.
-      if (translator.init.model && turn.assistant.message.model) {
-        turn.assistant.message.model = { providerId: 'claude-code', modelId: translator.init.model };
-      }
-      const patch: Partial<ClaudeState> = {};
-      if (translator.init.slashCommands?.length) patch.slashCommands = translator.init.slashCommands;
-      if (translator.init.mcpServers) patch.mcpStatus = Object.fromEntries(translator.init.mcpServers.map((s) => [s.name, s.status]));
-      if (Object.keys(patch).length) {
-        await this.stateFile.update(patch);
-        this.emit({ type: 'catalog.changed' });
-        this.emit({ type: 'mcp.changed' });
-      }
-      // The CLI has just talked to Anthropic and knows the account's plan now: check the model list again.
-      this.models.refresh(this.account.mode(), 20_000);
-      if (translator.error) throw new Error(translator.error);
-      if (!translator.finished) {
-        throw new Error(`Claude Code exited (code ${code ?? '?'}) before finishing.${stderr.trim() ? ' ' + stderr.trim().slice(-500) : ''}${/login|auth|credential|api key/i.test(stderr) ? ' Use /login to sign in with your Claude account.' : ''}`);
-      }
+      await this.afterTurn(turn, translator, `Claude Code exited (code ${code ?? '?'}) before finishing.`, stderr);
     } finally {
       approver.close();
       await fs.rm(mcpFile, { force: true }).catch(() => undefined);
     }
   }
+
+  /**
+   * The same reply in a process that stays open for the session (see `claudeProcess.ts`): the
+   * first message starts it, later ones are written to it, and it is started again (resuming
+   * the conversation) only when something it was started with has changed.
+   */
+  private async runTurnKept(turn: Turn): Promise<void> {
+    const { session, input, assistant, signal } = turn;
+    const sid = session.info.id;
+    const { spec, servers, mode } = await this.launchSpec(turn);
+    const line = await userLine(input);
+    let proc = this.procs.get(sid);
+    // A reply that was stopped a moment ago may still be winding down in it.
+    await proc?.settled();
+    const why = proc ? restartReason({ key: proc.key, alive: proc.alive, cliSessionId: proc.cliSessionId }, { key: launchKey(spec), cliSessionId: session.meta.claudeSessionId as string | undefined, forkPending: !!session.meta.forkPending }) : undefined;
+    if (proc && why) {
+      this.ctx.log.info(`Claude Code: starting a new process for this session because ${why}.`);
+      await this.procs.stop(sid);
+      proc = undefined;
+    }
+    if (signal.aborted) return;
+    const resume = session.meta.claudeSessionId as string | undefined;
+    const fresh = !proc;
+    const started = Date.now();
+    if (!proc) {
+      const approver = await this.approver.open(this.alwaysFor(sid));
+      // A file per process: the one of the process before is removed when that has gone, which may be later than this.
+      const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${sid}-${++this.launches}.json`);
+      await fs.mkdir(this.ctx.storageDir, { recursive: true });
+      await fs.writeFile(mcpFile, JSON.stringify({ mcpServers: { ...servers, [APPROVER_SERVER]: approver.server } }), 'utf8');
+      const mine: { proc?: ClaudeProcess } = {};
+      proc = await this.procs.start(sid, {
+        spec,
+        args: [...spec.args, ...this.resumeArgs(session), '--mcp-config', mcpFile],
+        onText: (text) => this.ctx.log.debug(`[claude] ${text}`),
+        onExit: () => {
+          approver.close();
+          if (mine.proc && this.bridges.get(sid)?.proc === mine.proc) this.bridges.delete(sid);
+          void fs.rm(mcpFile, { force: true }).catch(() => undefined);
+        },
+      });
+      mine.proc = proc;
+      this.bridges.set(sid, { proc, approver });
+    }
+    const bridge = this.bridges.get(sid);
+    if (!bridge || bridge.proc !== proc) throw new Error('Claude Code ended before the message could be handed over. Send it again.');
+    // What the conversation had cost before this reply. A process that is kept open counts on
+    // from its own last result; a new one that resumes counts from the conversation's first turn.
+    const before = resume ? costSoFar(session) : 0;
+    if (!fresh && proc.lastCost !== undefined) session.meta.claudeCostTotal = proc.lastCost;
+    const translator = new ClaudeStreamTranslator(assistant, !fresh && proc.lastCost !== undefined ? proc.lastCost : before);
+    // A CLI that says `init` once per process rather than once per reply: what it said then still holds.
+    if (!fresh && proc.lastInit) translator.handle(proc.lastInit);
+    const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
+    bridge.approver.use(...this.asking(sid, mode, signal));
+    this.procs.wake(sid);
+    let readyMs: number | undefined;
+    try {
+      const outcome = await proc.turn(line, signal, (ev) => {
+        if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, readyMs: (readyMs = Date.now() - started) });
+        this.onTurnEvent(turn, translator, ev, resumeAt);
+      });
+      if (signal.aborted) {
+        // The CLI goes on writing the stopped reply to its file for a moment. That is ours, not a
+        // turn made elsewhere: once it is done, the file counts as read up to there.
+        this.windingDown.add(sid);
+        void proc
+          .settled()
+          .then(() => this.markCliRead(session))
+          .then(() => this.store.persist(sid))
+          .catch(() => undefined)
+          .finally(() => this.windingDown.delete(sid));
+        return;
+      }
+      await this.afterTurn(turn, translator, outcome.exited ? `Claude Code exited (code ${outcome.code ?? '?'}) before finishing.` : 'Claude Code stopped answering before finishing.', outcome.stderr);
+    } finally {
+      bridge.approver.release();
+      this.procs.rest(sid);
+    }
+  }
+
+  private alwaysFor(sid: string): Set<string> {
+    const always = this.alwaysAllowed.get(sid) ?? new Set<string>();
+    this.alwaysAllowed.set(sid, always);
+    return always;
+  }
+
+  /** How one reply answers the CLI's approval requests and questions. */
+  private asking(sid: string, mode: string, signal: AbortSignal): [(req: Parameters<LocalEngine['askPermission']>[1]) => Promise<PermissionReply>, (questions: Parameters<LocalEngine['askQuestions']>[1]) => Promise<string[][] | null>] {
+    return [(req) => (mode === 'bypassPermissions' ? Promise.resolve<PermissionReply>('once') : this.askPermission(sid, req, signal)), (questions) => this.askQuestions(sid, questions, signal)];
+  }
+
+  private onTurnEvent(turn: Turn, translator: ClaudeStreamTranslator, ev: Record<string, unknown>, resumeAt: string | undefined): void {
+    const { session } = turn;
+    translator.handle(ev);
+    this.noteCheckpoint(turn, ev, resumeAt);
+    // Keep the CLI's session id from the first event, so --resume works even if VS Code closes mid-reply.
+    if (translator.init.sessionId && session.meta.claudeSessionId !== translator.init.sessionId) {
+      session.meta.claudeSessionId = translator.init.sessionId;
+      delete session.meta.forkPending;
+      delete session.meta.resumeAt;
+    }
+  }
+
+  /** What every finished reply leaves behind, and the error of one that did not finish. */
+  private async afterTurn(turn: Turn, translator: ClaudeStreamTranslator, unfinished: string, stderr: string): Promise<void> {
+    const { session } = turn;
+    if (translator.init.sessionId) {
+      session.meta.claudeSessionId = translator.init.sessionId;
+      delete session.meta.forkPending;
+      delete session.meta.resumeAt;
+    }
+    if (translator.costTotal !== undefined) {
+      session.meta.claudeCostTotal = translator.costTotal;
+      session.meta.costPerTurn = true;
+    }
+    // The model that actually answered (`claude-opus-5-5`), not the alias that was asked for
+    // (`opus`, `default`): the reply's footer and the usage panel then name the real version.
+    if (translator.init.model && turn.assistant.message.model) {
+      turn.assistant.message.model = { providerId: 'claude-code', modelId: translator.init.model };
+    }
+    const patch: Partial<ClaudeState> = {};
+    if (translator.init.slashCommands?.length) patch.slashCommands = translator.init.slashCommands;
+    if (translator.init.mcpServers) patch.mcpStatus = Object.fromEntries(translator.init.mcpServers.map((s) => [s.name, s.status]));
+    if (Object.keys(patch).length) {
+      await this.stateFile.update(patch);
+      this.emit({ type: 'catalog.changed' });
+      this.emit({ type: 'mcp.changed' });
+    }
+    // The CLI has just talked to Anthropic and knows the account's plan now: check the model list again.
+    this.models.refresh(this.account.mode(), 20_000);
+    if (translator.error) throw new Error(translator.error);
+    if (!translator.finished) {
+      throw new Error(`${unfinished}${stderr.trim() ? ' ' + stderr.trim().slice(-500) : ''}${/login|auth|credential|api key/i.test(stderr) ? ' Use /login to sign in with your Claude account.' : ''}`);
+    }
+  }
+
+  /* -------------------------------------------------------- kept processes */
+
+  private procs = new ClaudeProcessPool((m) => this.ctx.log.info(m));
+  /** The approval bridge of each kept process: it lives as long as the process, and each reply plugs into it. */
+  private bridges = new Map<string, { proc: ClaudeProcess; approver: ApproverHandle }>();
+  /** How the latest reply of each session started, for the timing line in the log. */
+  private starts = new Map<string, { fresh: boolean; readyMs: number }>();
+  private closing = false;
+  private launches = 0;
+
+  /** Process ids of the `claude` processes kept open, by session (for diagnostics and tests). */
+  keptProcesses(): Map<string, number> {
+    return this.procs.pids();
+  }
+
+  /** How long kept processes may idle and how many are kept (the tests shorten both). */
+  setKeptLimits(limits: { idleMs?: number; max?: number }): void {
+    if (limits.idleMs !== undefined) this.procs.idleMs = limits.idleMs;
+    if (limits.max !== undefined) this.procs.max = limits.max;
+  }
+
+  turnNote(sessionId: string): string | undefined {
+    const s = this.starts.get(sessionId);
+    if (!s) return undefined;
+    return s.fresh ? `new process; CLI ready after ${s.readyMs} ms` : `process reused; CLI ready after ${s.readyMs} ms`;
+  }
+
+  private windingDown = new Set<string>();
+
+  protected override cliWriting(sessionId: string): boolean {
+    return this.windingDown.has(sessionId) || !!this.procs.get(sessionId)?.busy;
+  }
+
+  /** The CLI's own files gained turns made elsewhere (a terminal): a kept process does not know them. */
+  protected override cliAdvanced(sessionId: string): void {
+    if (this.procs.get(sessionId)) this.ctx.log.info('Claude Code: this conversation was continued outside the chat; the next message starts a new process that reads it again.');
+    void this.procs.stop(sessionId);
+  }
+
+  override async deleteSession(sessionId: string): Promise<void> {
+    await super.deleteSession(sessionId);
+    this.starts.delete(sessionId);
+    await this.procs.stop(sessionId, true);
+  }
+
+  /** A fork is read from the conversation's file: the process that writes it finishes first. */
+  override async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
+    if (!this.isRunning(sessionId)) await this.procs.stop(sessionId);
+    return super.forkSession(sessionId, messageId);
+  }
+
+  override async restart(): Promise<EngineStatus> {
+    await this.procs.stopAll();
+    return super.restart();
+  }
+}
+
+/**
+ * The CLI is ready to answer: its `init` event, which it sends once its MCP servers are
+ * connected (or, from a CLI that sends `init` only once per process, the first sign of the reply).
+ */
+function isReady(ev: Record<string, unknown>): boolean {
+  return (ev.type === 'system' && ev.subtype === 'init') || ev.type === 'stream_event' || ev.type === 'assistant' || ev.type === 'result';
 }
 
 interface Checkpoint {

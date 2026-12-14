@@ -203,6 +203,46 @@ export const stepsState = (now = Date.now()) => ({
   ],
 });
 
+/**
+ * A reply as an agent writes a package: prose, then several files written one after another
+ * with long absolute paths (some outside the project), commands, and one that failed.
+ */
+export const foldState = (now = Date.now()) => {
+  const far = '/home/skandh487/Projects/pode-ops-tools/pipelines/ingestion/ingestion_uc_bronze_xoe_logs';
+  const write = (id, path, ms = 300) => ({ id, type: 'tool', tool: 'Write', callId: `c_${id}`, status: 'completed', title: path, input: { file_path: path, content: `# ${id}\n` }, output: `Wrote ${path}`, startedAt: now - 30_000, endedAt: now - 30_000 + ms });
+  const bash = (id, command, extra = {}) => ({ id, type: 'tool', tool: 'Bash', callId: `c_${id}`, status: 'completed', title: command, input: { command }, output: `ran: ${command}`, startedAt: now - 20_000, endedAt: now - 19_800, ...extra });
+  return {
+    ...base,
+    sessionId: 'ses_1',
+    activity: 'busy',
+    messages: [
+      { id: 'f1', sessionId: 'ses_1', role: 'user', createdAt: now - 60_000, parts: [{ id: 'f1p', type: 'text', text: 'Port the bronze ingestion package.' }] },
+      {
+        id: 'f2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 59_000, model: { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' },
+        parts: [
+          { id: 'ft1', type: 'text', text: 'Now `classify.py`, the `python_after` hook:' },
+          write('w1', '/work/app/pipelines/ingestion/classify.py'),
+          write('w2', '/work/app/pipelines/ingestion/schema.py'),
+          write('w3', '/work/app/pipelines/ingestion/sources.py'),
+          { id: 'ft2', type: 'text', text: 'Now the bronze entrypoint, outside this project:' },
+          write('w4', `${far}/ingestion_uc_bronze_xoe_logs/ingest.py`),
+          write('w5', `${far}/setup.py`),
+          { id: 'ft3', type: 'text', text: 'Now the boilerplate:' },
+          bash('b1', 'set -e; SRC=/tmp/orderly_zip.7UM4/orderly-reimagine-develop/pipelines/ingestion/ingestion_uc_bronze_oms_ordertech_orders; cp -r "$SRC" .'),
+          { id: 'ft4', type: 'text', text: 'Now silver:' },
+          bash('b2', 'mkdir -p /tmp/xoe_port_scripts'),
+          bash('b3', 'cd pipelines/transform'),
+          bash('b4', 'npm run bench', { status: 'error', output: undefined, error: 'Missing script: "bench"' }),
+          bash('b5', 'ls pipelines'),
+          { id: 'r1', type: 'tool', tool: 'Read', callId: 'c_r1', status: 'completed', title: '/work/app/README.md', input: { file_path: '/work/app/README.md' }, output: '# App' },
+          { id: 'r2', type: 'tool', tool: 'Read', callId: 'c_r2', status: 'completed', title: '/work/app/package.json', input: { file_path: '/work/app/package.json' }, output: '{}' },
+          { id: 'r3', type: 'tool', tool: 'Read', callId: 'c_r3', status: 'running', title: '/work/app/src/index.ts', input: { file_path: '/work/app/src/index.ts' }, startedAt: now - 1_000 },
+        ],
+      },
+    ],
+  };
+};
+
 const day = (offset) => {
   const d = new Date(now - offset * 86400_000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -4040,3 +4040,92 @@ button.agent-node.selected {
   color: var(--oh-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- quiet steps: small, dim, one line each; the reply's own words are what the eye lands on ---- */
+.steps {
+  font-size: 0.96em;
+  gap: 0;
+}
+.step {
+  gap: 7px;
+  padding-bottom: 0;
+}
+/* No rail between lines; only the steps of an opened group hang on one. */
+.step::before {
+  display: none;
+}
+.step-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+}
+.step-head {
+  min-height: 24px;
+  padding: 2px 5px;
+  color: var(--oh-muted);
+}
+.step-label {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+}
+.step.reasoning .step-label {
+  font-style: italic;
+  color: var(--oh-muted);
+}
+.step-title {
+  flex: 0 1 auto;
+}
+.step-meta {
+  font-size: 0.94em;
+}
+.step.running .step-label {
+  color: var(--vscode-foreground);
+}
+.step.failed > .step-main > .step-head,
+.step.failed > .step-main > .step-head > .step-label {
+  color: var(--oh-bad);
+}
+.step.failed > .step-main > .step-head > .step-title {
+  color: var(--oh-muted);
+}
+/* The mark that a line opens: a small chevron at its end, turned down while it is open. */
+.step-chev {
+  flex: none;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 1.2px 1.2px 0 0;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+.step-label + .step-chev,
+.step-title + .step-chev {
+  margin-left: auto;
+}
+.step.open > .step-main > .step-head > .step-chev {
+  transform: rotate(135deg);
+  margin-top: -3px;
+}
+.step-group.open > .step-main > .step-head > .step-title {
+  display: none;
+}
+.step-group > .step-main > .step-body {
+  padding: 0 0 4px;
+}
+.group-steps {
+  display: flex;
+  flex-direction: column;
+  margin-left: -15px;
+  padding-left: 9px;
+  border-left: 1px solid var(--oh-border);
+  font-size: 1em;
+}
+.step-body {
+  color: var(--vscode-foreground);
+}
+/* Prose keeps its full brightness and a little more air than the steps around it. */
+.msg.assistant > .md {
+  padding-block: 2px;
+}

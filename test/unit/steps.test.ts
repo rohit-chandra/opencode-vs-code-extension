@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AssistantWriter } from '../../src/core/localEngine';
 import { providerBrand } from '../../src/shared/providerColors';
-import { MAX_TOOL_OUTPUT, OUTPUT_PREVIEW_LINES, clipOutput, previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../src/shared/steps';
+import { MAX_TOOL_OUTPUT, OUTPUT_PREVIEW_LINES, clipOutput, foldsTogether, groupPhrase, previewLines, shortPath, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../src/shared/steps';
 import type { ChatMessage, ToolPart } from '../../src/shared/types';
 
 describe('stepKind', () => {
@@ -105,5 +105,54 @@ describe('provider colours of the engines people switch between', () => {
     expect(apart(opencode, openai)).toBeGreaterThan(90);
     expect(apart(opencode, claude)).toBeGreaterThan(25);
     expect(apart(claude, openai)).toBeGreaterThan(90);
+  });
+});
+
+describe('quiet steps', () => {
+  it('shows a path relative to the project, or the file with its folder, never the whole path', () => {
+    expect(shortPath('/work/app/src/middleware/auth.ts', '/work/app')).toBe('src/middleware/auth.ts');
+    expect(shortPath('/work/app/src/a.ts', '/work/app/')).toBe('src/a.ts');
+    expect(shortPath('/home/me/Projects/other/pipelines/ingestion/classify.py', '/work/app')).toBe('ingestion/classify.py');
+    expect(shortPath('/home/me/classify.py')).toBe('me/classify.py');
+    expect(shortPath('C:\\Users\\me\\app\\src\\a.ts', 'c:\\Users\\me\\app')).toBe('src/a.ts');
+    expect(shortPath('D:\\elsewhere\\deep\\a.ts', 'C:\\Users\\me\\app')).toBe('deep/a.ts');
+    expect(shortPath('src/a.ts', '/work/app')).toBe('src/a.ts');
+    expect(shortPath('./src/a.ts')).toBe('src/a.ts');
+    expect(shortPath('/work/application/a.ts', '/work/app')).toBe('application/a.ts');
+  });
+
+  it('says what a step acted on', () => {
+    expect(stepTarget({ title: 'whatever', input: { filePath: '/work/app/src/a.ts' } }, 'edit', '/work/app')).toEqual({ text: 'src/a.ts', full: '/work/app/src/a.ts', name: 'a.ts', mono: true });
+    expect(stepTarget({ title: '/tmp/x/y/z.py', input: {} }, 'read', '/work/app')).toMatchObject({ text: 'y/z.py', full: '/tmp/x/y/z.py', name: 'z.py' });
+    expect(stepTarget({ title: 'Measure latency', input: { command: 'npm run bench\n  --all' } }, 'run')).toMatchObject({ text: 'npm run bench', full: 'npm run bench\n  --all' });
+    expect(stepTarget({ title: 'https://example.com/a', input: { url: 'https://example.com/a' } }, 'web')).toMatchObject({ text: 'example.com/a', full: 'https://example.com/a' });
+    expect(stepTarget({ title: 'verify\\(', input: { pattern: 'verify\\(' } }, 'search')).toMatchObject({ text: 'verify\\(', mono: true });
+    expect(stepTarget({ title: 'token caching', input: {} }, 'mcp')).toMatchObject({ text: 'token caching', mono: false });
+  });
+
+  it('uses a plain verb per kind of tool, and says when it is running or failed', () => {
+    expect((['read', 'search', 'run', 'web', 'todo'] as const).map((k) => stepPhrase(k, k, 'done'))).toEqual(['Read', 'Searched', 'Ran a command', 'Fetched', 'Updated the to-do list']);
+    expect(stepPhrase('edit', 'Write', 'done')).toBe('Wrote');
+    expect(stepPhrase('edit', 'edit', 'done')).toBe('Edited');
+    expect(stepPhrase('web', 'WebSearch', 'running')).toBe('Searching the web');
+    expect(stepPhrase('run', 'bash', 'running')).toBe('Running a command');
+    expect(stepPhrase('run', 'bash', 'failed')).toBe('Command failed');
+    expect(stepPhrase('mcp', 'mcp__docs__search', 'done')).toBe('docs › search');
+    expect(stepPhrase('mcp', 'mcp__docs__search', 'failed')).toBe('docs › search failed');
+    expect(stepPhrase('agent', 'Agent', 'running')).toBe('Agent');
+  });
+
+  it('folds several steps of one kind into one line', () => {
+    expect(groupPhrase('edit', ['Write', 'write', 'Write'], ['a.py', 'b.py', 'c.py'])).toBe('Wrote 3 files');
+    expect(groupPhrase('edit', ['Write', 'Edit'], ['a.py', 'b.py'])).toBe('Edited 2 files');
+    expect(groupPhrase('edit', ['Edit', 'Edit'], ['a.py', 'a.py'])).toBe('Made 2 edits');
+    expect(groupPhrase('read', ['read', 'read', 'read', 'read'], ['a', 'b', 'c', 'd'])).toBe('Read 4 files');
+    expect(groupPhrase('run', ['bash', 'bash'], ['ls', 'ls'])).toBe('Ran 2 commands');
+    expect(groupPhrase('search', ['grep', 'glob', 'grep'], ['a', 'b', 'c'])).toBe('Searched 3 times');
+    expect(groupPhrase('web', ['webfetch', 'webfetch'], ['a', 'b'])).toBe('Fetched 2 pages');
+    expect(groupPhrase('mcp', ['mcp__a__b', 'mcp__a__c'], ['x', 'y'])).toBe('Made 2 MCP calls');
+    expect(foldsTogether('think')).toBe(false);
+    expect(foldsTogether('agent')).toBe(false);
+    expect(foldsTogether('run')).toBe(true);
   });
 });

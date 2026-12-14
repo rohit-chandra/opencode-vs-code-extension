@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.20.1
+
+- **New name on the Marketplace: "OpenHub: opencode, Claude Code & Codex"** (it was "OpenHub — BYOK AI Chat"), so people searching for those agents find it. The extension itself is still called OpenHub everywhere inside VS Code.
+
 ## v0.20.0
 
 - **OpenHub gets its own extension ID: `rohit-chandra.openhub`** (it was `rohit-chandra.opencode-hub`), ahead of the listing on the Visual Studio Marketplace, where the ID is permanent. Install it with `code --install-extension rohit-chandra.openhub` once it is listed, or from the `.vsix` as before.

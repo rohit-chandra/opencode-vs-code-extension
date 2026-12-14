@@ -10,6 +10,7 @@
   .grid { display: grid; grid-template-columns: repeat(5, 170px); gap: 10px 14px; }
   figure { margin: 0; text-align: center; }
   canvas { width: 170px; height: 170px; display: block; }
+  canvas.small { width: 60px; height: 60px; margin: 55px auto; }
   figcaption { margin-top: -2px; }
 </style>
 </head>
@@ -21,22 +22,33 @@
   const q = new URLSearchParams(location.search);
   if (q.get('theme') === 'light') document.body.classList.add('light');
   const style = q.get('style') || 'buddy';
-  const cells = [
-    ['idle'], ['listening'], ['thinking'], ['speaking'], ['waiting'],
-    ['working', 'build', 'working: run'], ['working', 'edit', 'working: edit'], ['working', 'search', 'working: look up'], ['happy'], ['excited'],
-    ['sad'], ['sleepy'],
-  ];
+  // ?set=moves shows what he does on the message box instead: walking, carried, floating down, and his small size.
+  // (A page can hold 16 WebGL canvases, so the two sets do not fit on one.)
+  const moves = q.get('set') === 'moves';
+  const cells = moves
+    ? [['idle', '', 'walking left', 'walk-left'], ['idle', '', 'walking right', 'walk-right'], ['idle', '', 'carried', 'carried'], ['idle', '', 'floating down', 'falling'], ['idle', '', 'small (60 px)', 'small']]
+    : [
+        ['idle'], ['listening'], ['thinking'], ['speaking'], ['waiting'],
+        ['working', 'build', 'working: run'], ['working', 'edit', 'working: edit'], ['working', 'search', 'working: look up'], ['happy'], ['excited'],
+        ['sad'], ['sleepy'],
+      ];
   window.__handles = [];
-  for (const [mood, work, label] of cells) {
+  for (const [mood, work, label, move] of cells) {
     const fig = document.createElement('figure');
     const canvas = document.createElement('canvas');
     const cap = document.createElement('figcaption');
     cap.textContent = label || mood;
+    if (move) canvas.dataset.move = move;
+    if (move === 'small') canvas.className = 'small';
     fig.append(canvas, cap);
     document.getElementById('grid').append(fig);
     const h = window.OkiAvatar.mount(canvas, { style, mood: 'idle', light: document.body.classList.contains('light') });
     if (work) h.setWork(work);
     h.setMood(mood);
+    if (move === 'walk-left') h.setWalk(-1);
+    if (move === 'walk-right') h.setWalk(1);
+    if (move === 'carried') h.setCarried(true);
+    if (move === 'falling') h.setFalling(true);
     if (mood === 'speaking') setInterval(() => h.pulse(), 120);
     // Keep the timed celebrations going so a screenshot always catches them.
     if (mood === 'happy' || mood === 'excited') setInterval(() => { h.setMood('idle'); h.setMood(mood); }, mood === 'excited' ? 2400 : 1250);

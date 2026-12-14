@@ -22,6 +22,7 @@ import {
 } from 'three';
 import { MOOD_COLORS, blinkAt, drawFace } from './face';
 import type { Mood, Reaction, WorkKind } from './face';
+import { CAMERA, FOOT, WALK, footStep, layout, profile, walkSpeed } from './motion';
 import { Particles } from './particles';
 
 export type AvatarStyle = 'buddy' | 'dots';
@@ -40,6 +41,12 @@ export interface AvatarHandle {
    * own teal. The body, the dots and the calm glow take it; moods keep their own glow colours.
    */
   setAccent(color: string | undefined): void;
+  /** Walk on the spot, turned towards the left (-1) or the right (1); 0 stops and turns back to the viewer. The host moves the canvas sideways. */
+  setWalk(dir: -1 | 0 | 1): void;
+  /** Held by the pointer and carried: he dangles a little and looks surprised. */
+  setCarried(on: boolean): void;
+  /** Floating down after being let go: the antenna spins like a small propeller. Turning it off plays the landing squash. */
+  setFalling(on: boolean): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -58,6 +65,8 @@ const smooth = (lo: number, hi: number, x: number): number => {
 };
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 /** The companion's own colours, used when no provider colour is set. */
+/** Up to this many CSS pixels wide he counts as tiny and is drawn at a higher pixel ratio. */
+const TINY = 80;
 const OWN = { top: '#62e8d5', bottom: '#27bfae', belly: '#f6fffc', emissive: '#0d5f57', stalk: '#1c8f84', ground: '#8fe3d9' };
 
 /** The body's shades for an accent colour: lighter on top, deeper below, as the teal original is. */
@@ -109,6 +118,19 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     moodSince: performance.now(),
     reaction: undefined as Reaction | undefined,
     reactionAt: 0,
+    /** Walking on the spot towards the left (-1) or the right (1). Only while idle. */
+    walk: 0 as -1 | 0 | 1,
+    carried: false,
+    falling: false,
+    /** Keep drawing until this time even when there is nothing to animate (after a pointer move or a resize). */
+    awakeUntil: 0,
+    /**
+     * Seconds of animation shown since the mood changed. Unlike the wall clock it only counts
+     * frames that were drawn, so a slow start cannot make him skip falling asleep.
+     */
+    moodShown: 0,
+    /** Starts the frame loop again when it has stopped; set by runLoop. */
+    wake: (): void => undefined,
     visible: true,
     /** False while VS Code keeps the view alive but hidden (retainContextWhenHidden). */
     hostVisible: true,
@@ -120,31 +142,115 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     if (!r.width) return;
     s.pointerX = clamp((e.clientX - (r.left + r.width / 2)) / 240, -1, 1);
     s.pointerY = clamp((e.clientY - (r.top + r.height / 2)) / 240, -1, 1);
+    nudge();
+  };
+  /** Something changed that a resting companion should show: draw for a moment. */
+  const nudge = () => {
+    s.awakeUntil = performance.now() + 300;
+    s.wake();
   };
   window.addEventListener('pointermove', onPointer, { passive: true });
-  const onHostVisible = (e: Event) => (s.hostVisible = (e as CustomEvent<boolean>).detail !== false);
+  const onHostVisible = (e: Event) => {
+    s.hostVisible = (e as CustomEvent<boolean>).detail !== false;
+    nudge();
+  };
   window.addEventListener('ochub-visible', onHostVisible);
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => (s.visible = entries.some((e) => e.isIntersecting))) : undefined;
+  const onDocVisible = () => nudge();
+  document.addEventListener('visibilitychange', onDocVisible);
+  const io =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver((entries) => {
+          s.visible = entries.some((e) => e.isIntersecting);
+          nudge();
+        })
+      : undefined;
   io?.observe(canvas);
   const cleanup = () => {
     s.disposed = true;
     window.removeEventListener('pointermove', onPointer);
     window.removeEventListener('ochub-visible', onHostVisible);
+    document.removeEventListener('visibilitychange', onDocVisible);
     io?.disconnect();
   };
   canvas.dataset.mood = s.mood;
   canvas.dataset.style = s.style;
-  return { s, cleanup };
+
+  /* The setters both renderers share. */
+  const setMood = (mood: Mood): boolean => {
+    if (mood === s.mood) return false;
+    s.mood = mood;
+    s.moodSince = performance.now();
+    s.moodShown = 0;
+    canvas.dataset.mood = mood;
+    // He only strolls while nothing is going on.
+    if (mood !== 'idle') setWalk(0);
+    s.wake();
+    return true;
+  };
+  const setWalk = (dir: -1 | 0 | 1): void => {
+    const next = dir && s.mood === 'idle' && !s.carried && !s.falling ? dir : 0;
+    s.walk = next;
+    canvas.dataset.walk = next === 0 ? 'off' : next < 0 ? 'left' : 'right';
+    s.wake();
+  };
+  const setCarried = (on: boolean): void => {
+    s.carried = on;
+    canvas.dataset.carried = String(on);
+    if (on) setWalk(0);
+    s.wake();
+  };
+  /** @returns true when he has just landed */
+  const setFalling = (on: boolean): boolean => {
+    const landed = s.falling && !on;
+    s.falling = on;
+    canvas.dataset.falling = String(on);
+    if (on) setWalk(0);
+    s.wake();
+    return landed;
+  };
+  setWalk(0);
+  canvas.dataset.carried = 'false';
+  canvas.dataset.falling = 'false';
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling };
+}
+
+type Shared = ReturnType<typeof sharedState>['s'];
+
+/** True while he is doing something that should run at the full frame rate. */
+const moving = (s: Shared): boolean => s.walk !== 0 || s.carried || s.falling;
+
+/** How long the falling-asleep pose takes to settle; after that a sleeping companion draws nothing. */
+const ASLEEP_AFTER = 2;
+
+/**
+ * The frame loop. It runs only while there is something to show: it stops when the page, the view
+ * or the canvas is hidden, and when `step` says he has come to rest (asleep), and starts again on
+ * `s.wake()`. `canvas.dataset.loop` says which, for the tests.
+ * @param step draws one frame if it is due; returns true when nothing will change until woken.
+ */
+function runLoop(canvas: HTMLCanvasElement, s: Shared, step: (now: number) => boolean): () => void {
+  let raf = 0;
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    canvas.dataset.loop = 'off';
+  };
+  const frame = (now: number) => {
+    raf = 0;
+    if (s.disposed || document.hidden || !s.visible || !s.hostVisible) return stop();
+    raf = requestAnimationFrame(frame);
+    if (step(now) && now >= s.awakeUntil) stop();
+  };
+  s.wake = () => {
+    if (raf || s.disposed) return;
+    raf = requestAnimationFrame(frame);
+    canvas.dataset.loop = 'on';
+  };
+  s.wake();
+  return stop;
 }
 
 /* ------------------------------------------------------------------ geometry */
-
-/** Silhouette of Agent Smith's body: t runs from the bottom (0) to the top (π). Chubbier towards the feet. */
-function profile(t: number): [radius: number, y: number] {
-  const sin = Math.sin(t);
-  const cos = Math.cos(t);
-  return [sin * (1 + (0.16 * (1 + cos)) / 2), -cos * 0.96];
-}
 
 /**
  * A patch of the body surface. With the full angular range it is the body itself (with a
@@ -203,13 +309,14 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = SRGBColorSpace;
-  const { s, cleanup } = sharedState(canvas, options);
+  const shared = sharedState(canvas, options);
+  const { s, cleanup } = shared;
   canvas.dataset.renderer = 'webgl';
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 0.4, 7.7);
-  camera.lookAt(0, 0.22, 0);
+  const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 50);
+  camera.position.set(0, CAMERA.y, CAMERA.z);
+  camera.lookAt(0, CAMERA.lookY, 0);
 
   const sky = new HemisphereLight(0xffffff, OWN.ground, options.light ? 1.5 : 1.3);
   scene.add(sky);
@@ -274,6 +381,26 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const bulb = new Mesh(track(new SphereGeometry(0.105, 16, 12)), glow);
   bulb.position.y = 0.55;
   antenna.add(bulb);
+  // A little propeller under the bulb; it only unfolds while he floats down.
+  const rotorTilt = new Group();
+  rotorTilt.position.y = 0.47;
+  antenna.add(rotorTilt);
+  const rotor = new Group();
+  rotorTilt.add(rotor);
+  const bladeGeo = track(new SphereGeometry(0.3, 14, 8));
+  for (const side of [-1, 1]) {
+    const blade = new Mesh(bladeGeo, limb); // his own colour, like the ears and the hands
+    blade.position.x = side * 0.33;
+    blade.scale.set(1, 0.09, 0.4);
+    blade.rotation.x = side * 0.3;
+    rotor.add(blade);
+  }
+  // The blur of the spinning blades, in the colour of the bulb so it shows on dark and on light themes.
+  const blurMat = track(new MeshBasicMaterial({ color: moodColor, transparent: true, opacity: 0, depthWrite: false }));
+  const blur = new Mesh(track(new CircleGeometry(0.64, 28)), blurMat);
+  blur.rotation.x = -Math.PI / 2;
+  rotor.add(blur);
+  rotorTilt.visible = false;
 
   const handGeo = track(new SphereGeometry(0.18, 16, 12));
   const handL = new Group();
@@ -283,12 +410,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   torso.add(handL, handR);
 
   const footGeo = track(new SphereGeometry(0.27, 16, 10));
-  for (const side of [-1, 1]) {
+  const feet = [-1, 1].map((side) => {
     const foot = new Mesh(footGeo, limb);
-    foot.position.set(side * 0.44, 0.06, 0.3);
+    foot.position.set(side * FOOT.x, FOOT.y, FOOT.z);
     foot.scale.set(1.05, 0.5, 1.35);
     squish.add(foot);
-  }
+    return foot;
+  });
 
   // Props
   const lens = new Group();
@@ -324,7 +452,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   bench.add(deck, keys, lid);
   buddy.add(bench);
 
-  const shadow = new Mesh(track(new CircleGeometry(0.95, 32)), track(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: options.light ? 0.14 : 0.26, depthWrite: false })));
+  const shadowOpacity = options.light ? 0.14 : 0.26;
+  const shadowMat = track(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: shadowOpacity, depthWrite: false }));
+  const shadow = new Mesh(track(new CircleGeometry(0.95, 32)), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = -1.01;
   shadow.scale.set(1, 0.5, 1);
@@ -352,23 +482,36 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   };
   applyStyle();
 
+  let frames = 0;
   const resize = () => {
     const w = canvas.clientWidth || 160;
     const h = canvas.clientHeight || 160;
+    const dpr = window.devicePixelRatio || 1;
     // Small on-screen size: 1.5× is visually indistinguishable from 2× and a third fewer pixels.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w > 120 ? 2 : 1.5));
+    // Tiny (he lives on the message box at about 60 px): there are so few pixels that drawing at
+    // twice the size or more costs nothing, and it keeps the eyes and the outline crisp.
+    renderer.setPixelRatio(w <= TINY ? clamp(dpr, 2, 3) : Math.min(dpr, w > 120 ? 2 : 1.5));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    // Setting the size clears the canvas: draw at once so a resize never shows an empty frame.
+    if (frames) renderer.render(scene, camera);
+    shared.nudge();
   };
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
   resize();
 
   /* ---- animation state (all scalars; nothing is allocated per frame) ---- */
-  let raf = 0;
   let last = 0;
-  let frames = 0;
+  let t = 0; // the animation's own clock: it stands still while the loop does, so nothing jumps on waking
+  let walkK = 0;
+  let walkPhase = 0;
+  let carryK = 0;
+  let fallK = 0;
+  let airK = 0;
+  let floatY = 0;
+  let antTilt = 0;
   let yaw = 0;
   let pitch = 0;
   let roll = 0;
@@ -386,32 +529,31 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let faceKey = '';
   let benchK = 0;
   let lensK = 0;
-  const start = performance.now();
 
   const impulse = (v: number) => {
     jiggleV += v;
   };
 
-  const frame = (now: number) => {
-    if (s.disposed) return;
-    raf = requestAnimationFrame(frame);
-    if (document.hidden || !s.visible || !s.hostVisible) return;
-    const lively = s.mood !== 'idle' && s.mood !== 'sleepy';
+  const step = (now: number): boolean => {
+    const held = s.carried || s.falling;
+    const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02;
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
-    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' ? 66 : lively || particles.active > 0 || s.reaction ? 15 : 32;
-    if (now - last < budget) return;
+    const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || particles.active > 0 || s.reaction ? 15 : 32;
+    if (now - last < budget) return false;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    const t = (now - start) / 1000;
+    t += dt;
+    s.moodShown += dt;
     const since = (now - s.moodSince) / 1000;
     const still = s.reduced;
     const k = 1 - Math.pow(0.0015, dt);
     s.energy = Math.max(0, s.energy - dt * 1.6);
-    const mood = s.mood;
+    // In the air he forgets what he was doing: no laptop, no hopping, just hanging on.
+    const mood: Mood = held ? 'idle' : s.mood;
     const rSince = s.reaction ? (now - s.reactionAt) / 1000 : 99;
     if (s.reaction && rSince > 1.1) s.reaction = undefined;
 
-    targetColor.set(moodHex(mood, s.accent));
+    targetColor.set(moodHex(s.mood, s.accent));
     moodColor.lerp(targetColor, 0.12);
     glow.color.copy(moodColor);
     dotMat.color.copy(moodColor);
@@ -437,7 +579,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       const kind = s.work;
 
       // Occasional glance to the side while nothing is happening.
-      if (mood === 'idle' && !still) {
+      if (mood === 'idle' && !still && !moving(s)) {
         if (t > nextLook) {
           lookTarget = lookTarget === 0 ? rand(-0.5, 0.5) : 0;
           nextLook = t + (lookTarget === 0 ? rand(3.5, 7) : rand(0.8, 1.6));
@@ -545,6 +687,54 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         lift += Math.abs(Math.sin(Math.min(rSince, 0.5) * Math.PI * 2)) * 0.2;
       }
 
+      /* ----- walking, being carried, floating down: layered on the calm pose, all eased ----- */
+      walkK = lerp(walkK, s.walk ? 1 : 0, k);
+      if (walkK > 0.004) {
+        if (!still) walkPhase += dt * WALK.rate;
+        const sw = Math.cos(walkPhase); // follows the left foot: 1 in front, -1 behind
+        if (s.walk) {
+          tYaw = s.walk * WALK.yaw;
+          tPitch = 0.06;
+        }
+        tRoll += sw * 0.07 * walkK; // waddle
+        lift += Math.abs(Math.sin(walkPhase)) * 0.05 * walkK;
+        // The hands swing against the feet.
+        lz = lerp(lz, 0.3 - sw * 0.34, walkK);
+        rz = lerp(rz, 0.3 + sw * 0.34, walkK);
+        ly = lerp(ly, -0.2, walkK);
+        ry = lerp(ry, -0.2, walkK);
+      } else walkPhase = 0;
+      carryK = lerp(carryK, s.carried && !s.falling ? 1 : 0, k);
+      fallK = lerp(fallK, s.falling ? 1 : 0, k);
+      airK = lerp(airK, held ? 1 : 0, k);
+      const sway = still ? 0 : 1;
+      if (s.falling) {
+        // Floating down under the propeller: arms out like wings, rocking from side to side.
+        tYaw = Math.sin(t * 1.7) * 0.3 * sway;
+        tPitch = -0.06;
+        tRoll = Math.sin(t * 3.1) * 0.13 * sway;
+        lx = -1.14;
+        rx = 1.14;
+        ly = 0.1 + Math.sin(t * 7) * 0.05 * sway;
+        ry = 0.1 + Math.sin(t * 7 + 1.3) * 0.05 * sway;
+        lz = rz = 0.12;
+        earDroop = -0.25;
+      } else if (s.carried) {
+        // Hanging from the pointer: arms up, a slow swing that settles into a sway.
+        tYaw = s.pointerX * 0.15 + Math.sin(t * 1.3) * 0.1 * sway;
+        tPitch = -0.1;
+        tRoll = (Math.sin(t * 2.3) * 0.09 + Math.sin(t * 3.7 + 1) * 0.04) * sway;
+        lx = -0.98;
+        rx = 0.98;
+        ly = 0.42 + Math.sin(t * 2.3 + 0.6) * 0.04 * sway;
+        ry = 0.42 - Math.sin(t * 2.3 + 0.6) * 0.04 * sway;
+        lz = rz = 0.3;
+        earDroop = -0.15;
+        antTarget = Math.sin(t * 2.3 + 2) * 0.2 * sway;
+      }
+      squash += 0.06 * carryK + 0.03 * fallK; // hanging stretches him a little
+      floatY = lerp(floatY, s.falling ? Math.sin(t * 2.5) * 0.05 * sway : 0, k);
+
       /* ----- integrate ----- */
       const wasAir = hop > 0.03;
       hop = lerp(hop, lift, Math.min(1, k * 2.2));
@@ -561,11 +751,31 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       const sy = 1 + squash + jiggle * 0.1 + Math.min(0.12, hop * 0.25);
       const sxz = 1 / Math.sqrt(sy);
       squish.scale.set(sxz, sy, sxz);
-      buddy.position.y = hop;
+      buddy.position.y = hop + floatY;
       buddy.rotation.y = yaw + spin;
       torso.rotation.set(pitch, 0, roll);
-      antenna.rotation.z = antA;
-      antenna.rotation.x = mood === 'sad' || mood === 'sleepy' ? 0.5 : 0;
+      // The propeller holds the antenna straight.
+      antenna.rotation.z = antA * (1 - fallK);
+      antTilt = lerp(antTilt, mood === 'sad' || mood === 'sleepy' ? 0.5 : 0, k);
+      antenna.rotation.x = antTilt;
+      rotorTilt.visible = fallK > 0.02;
+      if (rotorTilt.visible) {
+        rotorTilt.scale.setScalar(fallK);
+        rotorTilt.rotation.x = 0.42 - pitch; // tipped towards the viewer so the disc reads
+        rotor.rotation.y = (rotor.rotation.y + dt * 30 * fallK * sway) % (Math.PI * 2);
+        blurMat.color.copy(moodColor);
+        blurMat.opacity = 0.3 * fallK * sway;
+      }
+      feet.forEach((foot, i) => {
+        const side = i ? 1 : -1;
+        const stepK = footStep(walkPhase + (i ? Math.PI : 0));
+        const dangle = Math.sin(t * 2.6 + i * 2.4) * sway;
+        foot.position.x = side * (FOOT.x - 0.07 * airK);
+        foot.position.y = FOOT.y + stepK.lift * WALK.lift * walkK - (0.15 + dangle * 0.02) * airK;
+        foot.position.z = FOOT.z + stepK.z * WALK.stride * walkK + dangle * 0.09 * airK;
+        // Toes up through the swing; toes down while he hangs.
+        foot.rotation.x = -stepK.lift * 0.5 * walkK + (0.5 + dangle * 0.15) * airK;
+      });
       bulb.scale.setScalar(1 + (mood === 'idle' || mood === 'sleepy' ? 0.1 : 0.32) * Math.abs(Math.sin(t * (mood === 'idle' ? 1.3 : mood === 'sleepy' ? 0.7 : 4.2))));
       ears.forEach((ear, i) => {
         const side = i ? 1 : -1;
@@ -583,6 +793,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       bench.scale.setScalar(benchK * 1.15);
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
+      shadowMat.opacity = shadowOpacity * (1 - airK); // no ground under him in the air
 
       /* ----- particles ----- */
       if (!still && t > emitAt) {
@@ -595,7 +806,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         } else if (working && kind !== 'search') {
           emitAt = t + 0.42;
           particles.emit(kind === 'build' ? 'term' : 'code', { x: (Math.random() < 0.5 ? -1 : 1) * rand(0.95, 1.25), y: rand(-0.3, 0.1), z: 0.9, vx: rand(-0.1, 0.1), vy: rand(0.45, 0.7), ttl: 1.7, size: 0.44, grow: 1.15, color: kind === 'build' ? '#7df29a' : moodColor });
-        } else if (mood === 'sleepy') {
+        } else if (mood === 'sleepy' && s.moodShown < ASLEEP_AFTER) {
+          // A couple of z's as he nods off; then he sleeps without moving, and the loop stops.
           emitAt = t + 1.5;
           particles.emit('zed', { x: 0.62, y: 1.0, vx: 0.22, vy: 0.42, ttl: 2.4, size: 0.2, grow: 2, color: '#c9d0f2' });
         } else if (mood === 'thinking') {
@@ -612,13 +824,15 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
       /* ----- face: redraw only when something on it changes ----- */
       const blink = still ? 1 : blinkAt(t);
-      const animated = mood !== 'idle' && mood !== 'listening' && mood !== 'happy';
       const gazeX = clamp(s.pointerX - yaw * 0.5, -1, 1);
-      const key2 = `${s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood}|${blink < 1 ? blink.toFixed(1) : 1}|${gazeX.toFixed(1)}|${s.pointerY.toFixed(1)}`;
+      // Wide eyes while he is carried, stars in them on the way down.
+      const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood;
+      const animated = look !== 'idle' && look !== 'listening' && look !== 'happy';
+      const key2 = `${look}|${blink < 1 ? blink.toFixed(1) : 1}|${gazeX.toFixed(1)}|${s.pointerY.toFixed(1)}`;
       if (key2 !== faceKey || (animated && !still && t - faceAt > 0.05)) {
         faceKey = key2;
         faceAt = t;
-        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink });
+        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: look, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink });
         faceTexture.needsUpdate = true;
       }
     } else {
@@ -698,18 +912,22 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     particles.update(dt);
     renderer.render(scene, camera);
     canvas.dataset.frames = String(++frames);
+    // Asleep and settled: nothing moves until something wakes him, so stop drawing.
+    return s.mood === 'sleepy' && !held && s.moodShown > ASLEEP_AFTER && particles.active === 0 && !s.reaction && walkK < 0.01 && airK < 0.01 && Math.abs(jiggle) < 0.002 && Math.abs(jiggleV) < 0.02;
   };
-  raf = requestAnimationFrame(frame);
+  const stopLoop = runLoop(canvas, s, step);
 
   return {
     renderer: 'webgl',
     setMood(mood) {
-      if (mood === s.mood) return;
-      s.mood = mood;
-      s.moodSince = performance.now();
+      if (!shared.setMood(mood)) return;
       spin = 0;
       emitAt = 0;
-      canvas.dataset.mood = mood;
+    },
+    setWalk: shared.setWalk,
+    setCarried: shared.setCarried,
+    setFalling(on) {
+      if (shared.setFalling(on) && !s.reduced) impulse(-1.5); // landing squash
     },
     setWork(kind) {
       s.work = kind;
@@ -718,11 +936,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setStyle(style) {
       s.style = style;
       applyStyle();
+      shared.nudge();
     },
     react(kind) {
       s.reaction = kind;
       s.reactionAt = performance.now();
       canvas.dataset.reaction = kind;
+      s.wake();
       if (s.reduced) return;
       if (kind === 'poke') {
         impulse(2.4);
@@ -736,10 +956,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     },
     pulse() {
       s.energy = Math.min(1, s.energy + 0.35);
+      shared.nudge();
     },
     setAccent(color) {
       if (color === s.accent) return;
       s.accent = color;
+      shared.nudge();
       const c = tones(color);
       TOP.set(c.top);
       BOTTOM.set(c.bottom);
@@ -754,8 +976,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       canvas.dataset.accent = color ?? '';
     },
     dispose() {
-      cancelAnimationFrame(raf);
       cleanup();
+      stopLoop();
       ro.disconnect();
       body.geometry.dispose();
       particles.dispose();
@@ -769,30 +991,50 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
 function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const g = canvas.getContext('2d');
-  const { s, cleanup } = sharedState(canvas, options);
+  const shared = sharedState(canvas, options);
+  const { s, cleanup } = shared;
   canvas.dataset.renderer = '2d';
   const face = document.createElement('canvas');
   face.width = 384;
   face.height = 256;
   const fg = face.getContext('2d');
-  let raf = 0;
   let last = 0;
-  const start = performance.now();
-  const frame = (now: number) => {
-    if (s.disposed) return;
-    raf = requestAnimationFrame(frame);
-    if (!g || !fg || document.hidden || !s.visible || !s.hostVisible || now - last < 50) return;
+  let t = 0;
+  let walkK = 0;
+  let carryK = 0;
+  let fallK = 0;
+  let land = 0;
+  let frames = 0;
+  const ro = new ResizeObserver(() => shared.nudge());
+  ro.observe(canvas);
+  const step = (now: number): boolean => {
+    if (!g || !fg) return true;
+    if (now - last < (moving(s) ? 30 : 50)) return false;
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (!s.reduced) t += dt;
+    s.moodShown += dt;
+    const k = 1 - Math.pow(0.0015, dt);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = (canvas.width = (canvas.clientWidth || 160) * dpr);
     const h = (canvas.height = (canvas.clientHeight || 160) * dpr);
-    const t = s.reduced ? 0 : (now - start) / 1000;
     s.energy = Math.max(0, s.energy - 0.08);
     const since = (now - s.moodSince) / 1000;
+    const held = s.carried || s.falling;
+    const mood: Mood = held ? 'idle' : s.mood;
+    walkK = lerp(walkK, s.walk ? 1 : 0, k);
+    carryK = lerp(carryK, s.carried && !s.falling ? 1 : 0, k);
+    fallK = lerp(fallK, s.falling ? 1 : 0, k);
+    land = lerp(land, 0, k);
     const r = Math.min(w, h) * 0.33;
-    const hopping = (s.mood === 'happy' || s.mood === 'excited') && since < 1.6;
-    const cy = h * 0.56 - (hopping ? Math.abs(Math.sin(since * 6.4)) * r * 0.3 : 0) + Math.sin(t * 2) * r * 0.02;
+    const hopping = (mood === 'happy' || mood === 'excited') && since < 1.6;
+    // A bob while walking, a float on the way down.
+    const bob = Math.abs(Math.sin(t * WALK.rate)) * r * 0.06 * walkK + Math.sin(t * 2.5) * r * 0.05 * fallK;
+    const cy = h * 0.56 - (hopping ? Math.abs(Math.sin(since * 6.4)) * r * 0.3 : 0) + Math.sin(t * 2) * r * 0.02 - bob;
+    const cx = w / 2 + s.walk * r * 0.06 * walkK;
     g.clearRect(0, 0, w, h);
+    canvas.dataset.frames = String(++frames);
+    const rest = s.mood === 'sleepy' && !held && s.moodShown > ASLEEP_AFTER && walkK < 0.01 && carryK < 0.01 && fallK < 0.01 && land < 0.01;
     if (s.style === 'dots') {
       g.fillStyle = moodHex(s.mood, s.accent);
       for (let i = 0; i < 5; i++) {
@@ -800,26 +1042,51 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         g.arc(w / 2 + (i - 2) * r * 0.5, cy + Math.sin(t * 3 + i) * r * 0.12, r * 0.17, 0, Math.PI * 2);
         g.fill();
       }
-      return;
+      return rest;
     }
-    const grad = g.createLinearGradient(0, cy - r, 0, cy + r);
     const c = tones(s.accent);
+    g.save();
+    // A tilt that sways while he is carried, a waddle while walking, a rock while floating.
+    g.translate(cx, cy);
+    g.rotate(Math.sin(t * 2.3) * 0.16 * carryK + Math.sin(t * WALK.rate) * 0.06 * walkK + Math.sin(t * 3.1) * 0.1 * fallK);
+    if (fallK > 0.02) {
+      // The antenna and its dot, going round like a propeller.
+      const top = -r * 0.95;
+      g.strokeStyle = c.stalk;
+      g.lineWidth = Math.max(1, r * 0.05);
+      g.beginPath();
+      g.moveTo(0, top);
+      g.lineTo(0, top - r * 0.3 * fallK);
+      g.stroke();
+      g.fillStyle = moodHex(s.mood, s.accent);
+      g.beginPath();
+      g.arc(Math.cos(t * 30) * r * 0.34 * fallK, top - r * 0.3 * fallK + Math.sin(t * 30) * r * 0.07 * fallK, r * 0.1, 0, Math.PI * 2);
+      g.fill();
+    }
+    const grad = g.createLinearGradient(0, -r, 0, r);
     grad.addColorStop(0, c.top);
     grad.addColorStop(1, c.bottom);
     g.fillStyle = grad;
+    const stretch = 1 + 0.06 * carryK + 0.03 * fallK - land * 0.12;
     g.beginPath();
-    g.ellipse(w / 2, cy, r * 1.08, r * (s.mood === 'sad' ? 0.9 : 0.97), 0, 0, Math.PI * 2);
+    g.ellipse(0, r * (1 - stretch) * 0.97, r * 1.08 * (1 + land * 0.08), r * (mood === 'sad' ? 0.9 : 0.97) * stretch, 0, 0, Math.PI * 2);
     g.fill();
-    drawFace(fg, face.width, face.height, { mood: s.mood, t, gazeX: s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
-    g.drawImage(face, w / 2 - r * 0.98 + s.pointerX * r * 0.06, cy - r * 0.72, r * 1.96, r * 1.3);
+    const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : mood;
+    drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
+    g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + s.pointerX * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
+    g.restore();
+    return rest;
   };
-  raf = requestAnimationFrame(frame);
+  const stopLoop = runLoop(canvas, s, step);
   return {
     renderer: '2d',
     setMood(mood) {
-      s.mood = mood;
-      s.moodSince = performance.now();
-      canvas.dataset.mood = mood;
+      shared.setMood(mood);
+    },
+    setWalk: shared.setWalk,
+    setCarried: shared.setCarried,
+    setFalling(on) {
+      if (shared.setFalling(on) && !s.reduced) land = 1; // landing squash
     },
     setWork(kind) {
       s.work = kind;
@@ -828,27 +1095,38 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     setStyle(style) {
       s.style = style;
       canvas.dataset.style = style;
+      shared.nudge();
     },
     react(kind) {
       canvas.dataset.reaction = kind;
+      shared.nudge();
     },
     pulse() {
       s.energy = Math.min(1, s.energy + 0.35);
+      shared.nudge();
     },
     setAccent(color) {
       s.accent = color;
       canvas.dataset.accent = color ?? '';
+      shared.nudge();
     },
     dispose() {
-      cancelAnimationFrame(raf);
       cleanup();
+      stopLoop();
+      ro.disconnect();
     },
   };
 }
 
 declare global {
   interface Window {
-    OkiAvatar?: { mount: typeof mount };
+    OkiAvatar?: {
+      mount: typeof mount;
+      /** Geometry of the character inside a square canvas, as fractions of the canvas size, so the host can stand him on a line: where the feet touch (from the top), and how wide the body is. */
+      layout: { footline: number; bodyWidth: number };
+      /** How far he should travel per second while walking so the feet do not slide, in body widths per second. */
+      walkSpeed: number;
+    };
   }
 }
-window.OkiAvatar = { mount };
+window.OkiAvatar = { mount, layout, walkSpeed };

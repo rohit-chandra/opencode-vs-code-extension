@@ -6,7 +6,6 @@ import {
   CanvasTexture,
   CircleGeometry,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   Group,
@@ -29,7 +28,7 @@ export type AvatarStyle = 'buddy' | 'dots';
 
 export interface AvatarHandle {
   setMood(mood: Mood): void;
-  /** Which prop Agent Smith uses while working: hammer, pencil or magnifying glass. */
+  /** Which prop Agent Smith uses while working: typing at the laptop, or a magnifying glass for look-ups. */
   setWork(kind: WorkKind): void;
   setStyle(style: AvatarStyle): void;
   /** A short one-off reaction layered on top of the current mood. */
@@ -46,8 +45,6 @@ export interface AvatarHandle {
 }
 
 interface Options {
-  /** Mock only: which face to draw. */
-  look?: 'shades' | 'visor' | 'up';
   style: AvatarStyle;
   mood: Mood;
   light: boolean;
@@ -294,33 +291,6 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   }
 
   // Props
-  const hat = new Group();
-  hat.position.set(0, 0.66, 0);
-  const hatMat = track(new MeshStandardMaterial({ color: 0xffc93c, roughness: 0.45 }));
-  const dome = new Mesh(track(new SphereGeometry(0.8, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2)), hatMat);
-  dome.scale.set(1, 0.5, 1);
-  const brim = new Mesh(track(new CylinderGeometry(0.93, 0.93, 0.05, 28)), hatMat);
-  const ridge = new Mesh(track(new BoxGeometry(0.12, 0.08, 1.2)), hatMat);
-  ridge.position.y = 0.37;
-  hat.add(dome, brim, ridge);
-  hat.rotation.x = -0.12;
-  torso.add(hat);
-
-  const hammer = new Group();
-  const handle = new Mesh(track(new CylinderGeometry(0.04, 0.04, 0.62, 8)), track(new MeshStandardMaterial({ color: 0xb9834f, roughness: 0.8 })));
-  handle.position.y = 0.3;
-  const head = new Mesh(track(new BoxGeometry(0.2, 0.2, 0.4)), track(new MeshStandardMaterial({ color: 0xd5dbe7, roughness: 0.35, metalness: 0.4 })));
-  head.position.y = 0.62;
-  hammer.add(handle, head);
-
-  const pencil = new Group();
-  const shaft = new Mesh(track(new CylinderGeometry(0.05, 0.05, 0.5, 8)), track(new MeshStandardMaterial({ color: 0xffc93c, roughness: 0.6 })));
-  shaft.position.y = -0.25;
-  const tip = new Mesh(track(new ConeGeometry(0.05, 0.13, 8)), track(new MeshStandardMaterial({ color: 0x3a3340, roughness: 0.6 })));
-  tip.position.y = -0.565;
-  tip.rotation.x = Math.PI;
-  pencil.add(shaft, tip);
-
   const lens = new Group();
   const rimMat = track(new MeshStandardMaterial({ color: 0xd5dbe7, roughness: 0.35, metalness: 0.4 }));
   const ring = new Mesh(track(new TorusGeometry(0.22, 0.04, 8, 28)), rimMat);
@@ -330,12 +300,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   const grip = new Mesh(track(new CylinderGeometry(0.035, 0.035, 0.26, 8)), rimMat);
   grip.position.y = 0.04;
   lens.add(ring, glass, grip);
-  handR.add(hammer, pencil, lens);
+  handR.add(lens);
 
   // A laptop on the floor in front, its lid towards the viewer so the face stays in view.
   const bench = new Group();
   bench.position.set(0, -0.99, 1.2);
-  bench.scale.setScalar(1.25);
+  bench.scale.setScalar(1.15);
   const shell = track(new MeshStandardMaterial({ color: 0xb4bcc9, roughness: 0.38, metalness: 0.45 }));
   const deck = new Mesh(track(new BoxGeometry(0.96, 0.05, 0.56)), shell);
   deck.position.y = 0.025;
@@ -343,13 +313,13 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   keys.position.set(0, 0.056, -0.04);
   const lid = new Group();
   lid.position.set(0, 0.05, 0.28);
-  lid.rotation.x = 0.3;
-  const lidPanel = new Mesh(track(new BoxGeometry(0.96, 0.6, 0.035)), shell);
-  lidPanel.position.y = 0.3;
-  const screen = new Mesh(track(new BoxGeometry(0.86, 0.5, 0.01)), glow);
-  screen.position.set(0, 0.3, -0.02);
+  lid.rotation.x = 0.62;
+  const lidPanel = new Mesh(track(new BoxGeometry(0.96, 0.56, 0.035)), shell);
+  lidPanel.position.y = 0.28;
+  const screen = new Mesh(track(new BoxGeometry(0.86, 0.46, 0.01)), glow);
+  screen.position.set(0, 0.28, -0.02);
   const mark = new Mesh(track(new CircleGeometry(0.06, 20)), glow);
-  mark.position.set(0, 0.32, 0.019);
+  mark.position.set(0, 0.29, 0.019);
   lid.add(lidPanel, screen, mark);
   bench.add(deck, keys, lid);
   buddy.add(bench);
@@ -412,12 +382,10 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   let lookTarget = 0;
   let nextLook = 3;
   let emitAt = 0;
-  let lastStrike = 0;
   let faceAt = -1;
   let faceKey = '';
-  let hatK = 0;
   let benchK = 0;
-  const propK = { build: 0, edit: 0, search: 0 };
+  let lensK = 0;
   const start = performance.now();
 
   const impulse = (v: number) => {
@@ -464,7 +432,6 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       let rx = 1.0;
       let ry = -0.28;
       let rz = 0.22;
-      let rRotX = 0;
       let rRotZ = 0;
       const working = mood === 'working';
       const kind = s.work;
@@ -567,38 +534,6 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         ly = -0.72 + tap(0);
         lz = 1.08;
       }
-      if (false as boolean) {
-        if (kind === 'build') {
-          // Raise the hammer, strike the crate, repeat.
-          const cycle = (t * 1.9) % 1;
-          const raise = cycle < 0.62 ? smooth(0, 0.62, cycle) : 1 - smooth(0.62, 0.76, cycle);
-          rRotX = lerp(2.05, -0.55, raise);
-          rx = 0.92;
-          ry = -0.12 + raise * 0.42;
-          rz = 0.5;
-          const strike = Math.floor(t * 1.9 + 0.24);
-          if (strike !== lastStrike && !still) {
-            lastStrike = strike;
-            impulse(-0.9);
-            for (let i = 0; i < 4; i++) particles.emit('spark', { x: 1.0 + rand(-0.1, 0.1), y: -0.38, z: 1.25, vx: rand(-1.4, 1.4), vy: rand(1, 2.6), ttl: 0.45, size: rand(0.14, 0.24), color: '#ffe27a', gravity: 6, glow: true, spin: 6 });
-          }
-        } else if (kind === 'edit') {
-          rx = 0.96 + Math.sin(t * 15) * 0.13;
-          ry = 0.14 + Math.sin(t * 31) * 0.02;
-          rz = 0.95 + Math.cos(t * 9) * 0.05;
-          rRotX = 0.35;
-          rRotZ = -0.25 + Math.sin(t * 15) * 0.12;
-        } else {
-          rx = 0.5;
-          ry = 0.02;
-          rz = 1.02; // magnifying glass in front of one eye
-          rRotZ = -0.15;
-        }
-        lx = -0.86;
-        ly = -0.12 + (still ? 0 : Math.sin(t * 7) * 0.03);
-        lz = 0.5;
-      }
-
       // One-off reactions on top of the mood.
       if (s.reaction === 'poke') {
         tRoll += Math.sin(rSince * 22) * 0.12 * (1 - rSince / 1.1);
@@ -632,31 +567,20 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       antenna.rotation.z = antA;
       antenna.rotation.x = mood === 'sad' || mood === 'sleepy' ? 0.5 : 0;
       bulb.scale.setScalar(1 + (mood === 'idle' || mood === 'sleepy' ? 0.1 : 0.32) * Math.abs(Math.sin(t * (mood === 'idle' ? 1.3 : mood === 'sleepy' ? 0.7 : 4.2))));
-      hatK = lerp(hatK, 0, k);
       ears.forEach((ear, i) => {
         const side = i ? 1 : -1;
         ear.rotation.z = lerp(ear.rotation.z, -side * (0.42 + earDroop * 0.9), k);
         ear.rotation.x = lerp(ear.rotation.x, earDroop * 0.25, k);
-        ear.scale.setScalar(Math.max(0.001, 1 - hatK));
       });
-      hat.scale.setScalar(Math.max(0.001, hatK));
-      hat.visible = hatK > 0.02;
       handL.position.set(lerp(handL.position.x, lx, k), lerp(handL.position.y, ly, k), lerp(handL.position.z, lz, k));
       handR.position.set(lerp(handR.position.x, rx, k), lerp(handR.position.y, ry, k), lerp(handR.position.z, rz, k));
-      handR.rotation.x = kind === 'build' && working ? rRotX : lerp(handR.rotation.x, rRotX, k);
       handR.rotation.z = lerp(handR.rotation.z, rRotZ, k);
-      propK.build = lerp(propK.build, 0, k);
-      propK.edit = lerp(propK.edit, 0, k);
-      propK.search = lerp(propK.search, working && kind === 'search' ? 1 : 0, k);
-      hammer.scale.setScalar(Math.max(0.001, propK.build));
-      pencil.scale.setScalar(Math.max(0.001, propK.edit));
-      lens.scale.setScalar(Math.max(0.001, propK.search));
-      hammer.visible = propK.build > 0.02;
-      pencil.visible = propK.edit > 0.02;
-      lens.visible = propK.search > 0.02;
+      lensK = lerp(lensK, working && kind === 'search' ? 1 : 0, k);
+      lens.scale.setScalar(Math.max(0.001, lensK));
+      lens.visible = lensK > 0.02;
       benchK = lerp(benchK, working ? 1 : 0, k);
       bench.visible = benchK > 0.02;
-      bench.scale.setScalar(benchK * 1.25);
+      bench.scale.setScalar(benchK * 1.15);
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
 
@@ -694,7 +618,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (key2 !== faceKey || (animated && !still && t - faceAt > 0.05)) {
         faceKey = key2;
         faceAt = t;
-        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink, shades: true, look: options.look });
+        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink });
         faceTexture.needsUpdate = true;
       }
     } else {
@@ -886,7 +810,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     g.beginPath();
     g.ellipse(w / 2, cy, r * 1.08, r * (s.mood === 'sad' ? 0.9 : 0.97), 0, 0, Math.PI * 2);
     g.fill();
-    drawFace(fg, face.width, face.height, { mood: s.mood, t, gazeX: s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t), shades: true, look: options.look });
+    drawFace(fg, face.width, face.height, { mood: s.mood, t, gazeX: s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
     g.drawImage(face, w / 2 - r * 0.98 + s.pointerX * r * 0.06, cy - r * 0.72, r * 1.96, r * 1.3);
   };
   raf = requestAnimationFrame(frame);

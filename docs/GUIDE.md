@@ -518,7 +518,7 @@ Agent Smith is a small 3D character that lives at the top of the chat and acts o
 | You are typing | Leans in with raised brows | *Listening* |
 | The model has not answered yet | Looks up with a hand on its chin, thought bubbles rise | *Thinking…* |
 | Text is streaming | Mouth moves in time with the incoming text | *Writing…* |
-| A tool is running | Puts on a hard hat and gets to work: a hammer for commands and builds, a pencil for edits, a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
+| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and it holds a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
 | The agent needs your approval | Waves at you under a question mark | *Needs your OK* |

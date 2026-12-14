@@ -46,6 +46,8 @@ export interface AvatarHandle {
 }
 
 interface Options {
+  /** Mock only: which face to draw. */
+  look?: 'shades' | 'visor' | 'up';
   style: AvatarStyle;
   mood: Mood;
   light: boolean;
@@ -692,7 +694,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       if (key2 !== faceKey || (animated && !still && t - faceAt > 0.05)) {
         faceKey = key2;
         faceAt = t;
-        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink, shades: true });
+        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink, shades: true, look: options.look });
         faceTexture.needsUpdate = true;
       }
     } else {
@@ -884,7 +886,7 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     g.beginPath();
     g.ellipse(w / 2, cy, r * 1.08, r * (s.mood === 'sad' ? 0.9 : 0.97), 0, 0, Math.PI * 2);
     g.fill();
-    drawFace(fg, face.width, face.height, { mood: s.mood, t, gazeX: s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t), shades: true });
+    drawFace(fg, face.width, face.height, { mood: s.mood, t, gazeX: s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t), shades: true, look: options.look });
     g.drawImage(face, w / 2 - r * 0.98 + s.pointerX * r * 0.06, cy - r * 0.72, r * 1.96, r * 1.3);
   };
   raf = requestAnimationFrame(frame);

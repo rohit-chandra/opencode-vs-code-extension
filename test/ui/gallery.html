@@ -34,7 +34,7 @@
     cap.textContent = label || mood;
     fig.append(canvas, cap);
     document.getElementById('grid').append(fig);
-    const h = window.OkiAvatar.mount(canvas, { style, mood: 'idle', light: document.body.classList.contains('light') });
+    const h = window.OkiAvatar.mount(canvas, { style, look: q.get('look') || undefined, mood: 'idle', light: document.body.classList.contains('light') });
     if (work) h.setWork(work);
     h.setMood(mood);
     if (mood === 'speaking') setInterval(() => h.pulse(), 120);

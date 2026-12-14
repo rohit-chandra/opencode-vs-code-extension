@@ -29,6 +29,8 @@ export interface FaceParams {
   blink: number;
   /** Dark glasses over the eyes. The brows, the tilt of the lenses and the mouth carry the mood. */
   shades?: boolean;
+  /** Mock only: 'shades' always on, 'visor' one dark band with lit eyes, 'up' glasses on the forehead until there is something to be cool about. */
+  look?: 'shades' | 'visor' | 'up';
 }
 
 const INK = '#172033';
@@ -149,11 +151,17 @@ export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: F
     g.restore();
   };
   // Asleep, the glasses have slipped down and the closed eyes show above them.
-  if (!p.shades || mood === 'sleepy') {
+  const look = p.look ?? 'shades';
+  const down = look === 'up' && (mood === 'working' || mood === 'happy' || mood === 'excited');
+  const covered = p.shades && (look === 'visor' || look === 'shades' || down);
+  if (!covered || (look === 'shades' && mood === 'sleepy')) {
     eye(cx - gap, -1);
     eye(cx + gap, 1);
   }
-  if (p.shades) drawShades(g, w, h, { mood, t, cx, cy: cy + (mood === 'sleepy' ? h * 0.15 : 0), gap, gx });
+  if (p.shades && look === 'visor') drawVisor(g, w, h, { mood, t, cx, cy, gap, gx, gy, blink: p.blink });
+  else if (p.shades && look === 'up' && !down) drawShades(g, w, h, { mood: 'idle', t, cx: w / 2, cy: h * 0.125, gap: gap * 0.82, gx, scale: 0.74 });
+  else if (p.shades) drawShades(g, w, h, { mood, t, cx, cy: cy + (mood === 'sleepy' ? h * 0.15 : 0), gap, gx });
+  if (p.shades && (look === 'visor' || (look === 'up' && !down))) g.globalAlpha = 0; // no brows under a visor or pushed-up glasses
 
   // Brows
   g.strokeStyle = INK;
@@ -184,6 +192,7 @@ export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: F
     brow(1, 0.03, 0.14);
   }
 
+  g.globalAlpha = 1;
   // Tears and sweat
   if (mood === 'sad') {
     g.fillStyle = TEAR;
@@ -298,10 +307,11 @@ export function drawFace(g: CanvasRenderingContext2D, w: number, h: number, p: F
 const LENS = '#0b0d12';
 
 /** Two dark lenses, a bridge and the start of each arm. */
-function drawShades(g: CanvasRenderingContext2D, w: number, h: number, o: { mood: Mood; t: number; cx: number; cy: number; gap: number; gx: number }): void {
+function drawShades(g: CanvasRenderingContext2D, w: number, h: number, o: { mood: Mood; t: number; cx: number; cy: number; gap: number; gx: number; scale?: number }): void {
   const { mood, t, cx, cy, gap } = o;
-  const lw = w * 0.158; // half the width of a lens
-  const lh = h * (mood === 'waiting' || mood === 'listening' ? 0.165 : 0.15);
+  const k = o.scale ?? 1;
+  const lw = w * 0.158 * k; // half the width of a lens
+  const lh = h * (mood === 'waiting' || mood === 'listening' ? 0.165 : 0.15) * k;
   // Outer corners drop when sad, inner corners when concentrating.
   const tilt = mood === 'sad' ? -0.16 : mood === 'working' ? 0.13 : mood === 'thinking' ? 0.05 : 0;
   const lift = mood === 'happy' || mood === 'excited' ? -h * 0.012 : 0;
@@ -353,6 +363,82 @@ function drawShades(g: CanvasRenderingContext2D, w: number, h: number, o: { mood
     g.restore();
     g.restore();
   }
+}
+
+/** One dark band across the face with eyes of light on it, so the mood still shows. */
+function drawVisor(g: CanvasRenderingContext2D, w: number, h: number, o: { mood: Mood; t: number; cx: number; cy: number; gap: number; gx: number; gy: number; blink: number }): void {
+  const { mood, t, cx, cy, gap } = o;
+  const vw = gap + w * 0.185;
+  const vh = h * 0.185;
+  g.fillStyle = LENS;
+  g.beginPath();
+  g.roundRect(cx - vw, cy - vh, vw * 2, vh * 2, vh * 0.72);
+  g.fill();
+  g.save();
+  g.clip();
+  g.globalAlpha = 0.16;
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.ellipse(cx - vw * 0.2, cy - vh * 1.25, vw * 0.95, vh * 0.7, -0.05, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  // Arms towards the ears.
+  g.strokeStyle = LENS;
+  g.lineWidth = w * 0.03;
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx + side * vw * 0.98, cy - vh * 0.2);
+    g.lineTo(cx + side * (vw + w * 0.09), cy - vh * 0.45);
+    g.stroke();
+  }
+  const color = MOOD_COLORS[mood];
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.shadowColor = color;
+  g.shadowBlur = w * 0.035;
+  g.lineWidth = w * 0.03;
+  const ex = o.gx * w * 0.02;
+  const ey = o.gy * h * 0.02;
+  for (const side of [-1, 1] as const) {
+    const x = cx + side * gap + ex;
+    const y = cy + ey;
+    const ew = w * 0.05;
+    const eh = vh * 0.56;
+    g.beginPath();
+    if (mood === 'happy') {
+      g.moveTo(x - ew * 1.2, y + eh * 0.35);
+      g.lineTo(x, y - eh * 0.5);
+      g.lineTo(x + ew * 1.2, y + eh * 0.35);
+      g.stroke();
+    } else if (mood === 'excited') {
+      star(g, x, y, ew * (1.7 + 0.25 * Math.sin(t * 9 + side)), t * 1.5);
+      g.fill();
+    } else if (mood === 'sleepy') {
+      g.moveTo(x - ew * 1.2, y + eh * 0.2);
+      g.lineTo(x + ew * 1.2, y + eh * 0.2);
+      g.stroke();
+    } else if (mood === 'sad') {
+      g.moveTo(x - side * ew * 1.2, y - eh * 0.25);
+      g.lineTo(x + side * ew * 1.2, y + eh * 0.4);
+      g.stroke();
+    } else if (mood === 'working') {
+      g.moveTo(x - side * ew * 1.2, y + eh * 0.1);
+      g.lineTo(x + side * ew * 1.2, y - eh * 0.35);
+      g.stroke();
+      g.beginPath();
+      g.arc(x, y + eh * 0.42, ew * 0.42, 0, Math.PI * 2);
+      g.fill();
+    } else if (mood === 'thinking') {
+      g.roundRect(x - ew * 0.55 - w * 0.02, y - eh * 0.9, ew * 1.1, side === 1 ? eh * 0.7 : eh * 1.3, ew * 0.55);
+      g.fill();
+    } else {
+      const big = mood === 'waiting' || mood === 'listening' ? 1.25 : 1;
+      const hh = Math.max(eh * 0.12, eh * big * o.blink);
+      g.roundRect(x - (ew * big) / 1.6, y - hh, (ew * big) / 0.8, hh * 2, Math.min((ew * big) / 1.6, hh));
+      g.fill();
+    }
+  }
+  g.shadowBlur = 0;
 }
 
 /** Blink roughly every four seconds; returns eye openness 0..1. */

@@ -27,13 +27,16 @@ export interface Pacer {
 /** A pause longer than this says the model was busy with something else, not how it chunks text. */
 const MAX_GAP_MS = 800;
 /** Before the stream's rhythm is known, a backlog is revealed over this long. */
-const FIRST_MS = 220;
+const FIRST_MS = 140;
 /** Never slower than this (characters per second), so the last words of a delivery do not trickle in. */
 const MIN_RATE = 90;
 /** Once the stream has ended, everything is on screen within this long. */
 export const FINISH_MS = 180;
 /** After a pause this long (a hidden view, a suspended machine) the text is simply shown. */
 const STALL_MS = 1000;
+/** Share of the stream's own speed when nothing is waiting, and how much each waiting delivery adds. */
+const EMPTY_RATE = 0.3;
+const FILL_GAIN = 1.4;
 /** How much each new delivery counts in the smoothed gap and size. */
 const BLEND = 0.3;
 
@@ -72,10 +75,13 @@ export function paceRate(p: Pacer, backlog: number): number {
   // What the stream delivers per second, and how full the buffer is compared with one delivery.
   const delivery = (p.chunk / p.gap) * 1000;
   const fill = backlog / Math.max(1, p.chunk);
-  // At three quarters of a delivery waiting, reveal exactly as fast as text arrives. Emptier:
-  // slow down (to 40%) so the buffer lasts until the next delivery. Fuller: speed up in
-  // proportion, which bounds how far the screen can fall behind a fast stream.
-  return Math.max(MIN_RATE, delivery * (0.4 + 0.8 * fill));
+  // At half a delivery waiting, reveal exactly as fast as text arrives. Emptier: slow down (to
+  // 30%) so the buffer lasts until the next delivery. Fuller: speed up in proportion, which
+  // bounds how far the screen can fall behind a fast stream. Until v0.21 the balance was at
+  // three quarters of a delivery (0.4 + 0.8 * fill): a stream of large pieces ran 0.3 to 0.4 s
+  // behind. Sitting closer than this empties the buffer between deliveries and the text stalls
+  // (measured with test/ui/stream-bench.mjs: 14 to 16% of 100 ms windows without new text).
+  return Math.max(MIN_RATE, delivery * (EMPTY_RATE + FILL_GAIN * fill));
 }
 
 /**

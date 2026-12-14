@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.21.0
+
+### Changed
+
+- **Replies from providers that send large pieces show sooner.** Gemini, Grok and others through opencode deliver a paragraph at a time, and the chat held that text back to write it out evenly: about 0.3 to 0.4 seconds behind what had arrived. It now runs about 0.25 seconds behind, with the same even pace and no more pauses than before. Replies that arrive in small pieces (Claude Code, most others) were already within a few hundredths of a second and are unchanged.
+
 ## v0.20.2
 
 ### Changed

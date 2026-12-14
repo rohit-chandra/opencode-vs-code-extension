@@ -113,8 +113,8 @@ describe('stream pacing', () => {
     arrived(p, 1000, 300);
     expect(paceRate(p, 0)).toBe(0);
     expect(paceRate(p, 1)).toBeGreaterThanOrEqual(90);
-    // Three quarters of a delivery waiting: as fast as the stream delivers (600 characters a second).
-    expect(paceRate(p, 225)).toBeCloseTo(600, 0);
+    // Half a delivery waiting: as fast as the stream delivers (600 characters a second).
+    expect(paceRate(p, 150)).toBeCloseTo(600, 0);
     expect(paceRate(p, 3000)).toBeGreaterThan(paceRate(p, 300) * 5);
   });
 

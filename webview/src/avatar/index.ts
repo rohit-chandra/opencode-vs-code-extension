@@ -330,12 +330,26 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   lens.add(ring, glass, grip);
   handR.add(hammer, pencil, lens);
 
+  // A laptop on the floor in front, its lid towards the viewer so the face stays in view.
   const bench = new Group();
-  bench.position.set(0.98, -0.72, 0.98);
-  const crate = new Mesh(track(new BoxGeometry(0.56, 0.56, 0.56)), track(new MeshStandardMaterial({ color: 0xf0a24a, roughness: 0.7 })));
-  const paper = new Mesh(track(new BoxGeometry(0.44, 0.02, 0.34)), track(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })));
-  paper.position.y = 0.29;
-  bench.add(crate, paper);
+  bench.position.set(0, -0.99, 1.2);
+  bench.scale.setScalar(1.25);
+  const shell = track(new MeshStandardMaterial({ color: 0xb4bcc9, roughness: 0.38, metalness: 0.45 }));
+  const deck = new Mesh(track(new BoxGeometry(0.96, 0.05, 0.56)), shell);
+  deck.position.y = 0.025;
+  const keys = new Mesh(track(new BoxGeometry(0.8, 0.012, 0.34)), track(new MeshStandardMaterial({ color: 0x151920, roughness: 0.8 })));
+  keys.position.set(0, 0.056, -0.04);
+  const lid = new Group();
+  lid.position.set(0, 0.05, 0.28);
+  lid.rotation.x = 0.3;
+  const lidPanel = new Mesh(track(new BoxGeometry(0.96, 0.6, 0.035)), shell);
+  lidPanel.position.y = 0.3;
+  const screen = new Mesh(track(new BoxGeometry(0.86, 0.5, 0.01)), glow);
+  screen.position.set(0, 0.3, -0.02);
+  const mark = new Mesh(track(new CircleGeometry(0.06, 20)), glow);
+  mark.position.set(0, 0.32, 0.019);
+  lid.add(lidPanel, screen, mark);
+  bench.add(deck, keys, lid);
   buddy.add(bench);
 
   const shadow = new Mesh(track(new CircleGeometry(0.95, 32)), track(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: options.light ? 0.14 : 0.26, depthWrite: false })));
@@ -533,8 +547,25 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       }
 
       if (working) {
-        tYaw = kind === 'search' ? Math.sin(t * 1.3) * 0.5 : 0.32;
-        tPitch = kind === 'search' ? 0.02 : 0.16;
+        // Heads down at the laptop: both hands type, and the look-up keeps its magnifying glass.
+        tYaw = kind === 'search' ? Math.sin(t * 1.3) * 0.28 : Math.sin(t * 0.9) * 0.07;
+        tPitch = 0.2;
+        const tap = (phase: number) => (still ? 0 : Math.max(0, Math.sin(t * 17 + phase)) * 0.07);
+        if (kind !== 'search') {
+          rx = 0.4 + (still ? 0 : Math.sin(t * 5.3) * 0.08);
+          ry = -0.72 + tap(1.7);
+          rz = 1.08;
+        } else {
+          rx = 0.5;
+          ry = 0.02;
+          rz = 1.02; // magnifying glass in front of one eye
+          rRotZ = -0.15;
+        }
+        lx = -0.4 + (still ? 0 : Math.sin(t * 4.1 + 1) * 0.08);
+        ly = -0.72 + tap(0);
+        lz = 1.08;
+      }
+      if (false as boolean) {
         if (kind === 'build') {
           // Raise the hammer, strike the crate, repeat.
           const cycle = (t * 1.9) % 1;
@@ -599,7 +630,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       antenna.rotation.z = antA;
       antenna.rotation.x = mood === 'sad' || mood === 'sleepy' ? 0.5 : 0;
       bulb.scale.setScalar(1 + (mood === 'idle' || mood === 'sleepy' ? 0.1 : 0.32) * Math.abs(Math.sin(t * (mood === 'idle' ? 1.3 : mood === 'sleepy' ? 0.7 : 4.2))));
-      hatK = lerp(hatK, working ? 1 : 0, k);
+      hatK = lerp(hatK, 0, k);
       ears.forEach((ear, i) => {
         const side = i ? 1 : -1;
         ear.rotation.z = lerp(ear.rotation.z, -side * (0.42 + earDroop * 0.9), k);
@@ -612,8 +643,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       handR.position.set(lerp(handR.position.x, rx, k), lerp(handR.position.y, ry, k), lerp(handR.position.z, rz, k));
       handR.rotation.x = kind === 'build' && working ? rRotX : lerp(handR.rotation.x, rRotX, k);
       handR.rotation.z = lerp(handR.rotation.z, rRotZ, k);
-      propK.build = lerp(propK.build, working && kind === 'build' ? 1 : 0, k);
-      propK.edit = lerp(propK.edit, working && kind === 'edit' ? 1 : 0, k);
+      propK.build = lerp(propK.build, 0, k);
+      propK.edit = lerp(propK.edit, 0, k);
       propK.search = lerp(propK.search, working && kind === 'search' ? 1 : 0, k);
       hammer.scale.setScalar(Math.max(0.001, propK.build));
       pencil.scale.setScalar(Math.max(0.001, propK.edit));
@@ -621,10 +652,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       hammer.visible = propK.build > 0.02;
       pencil.visible = propK.edit > 0.02;
       lens.visible = propK.search > 0.02;
-      benchK = lerp(benchK, working && kind !== 'search' ? 1 : 0, k);
+      benchK = lerp(benchK, working ? 1 : 0, k);
       bench.visible = benchK > 0.02;
-      bench.scale.set(benchK, benchK * (1 + Math.min(0, jiggle) * 0.25), benchK);
-      paper.visible = kind === 'edit';
+      bench.scale.setScalar(benchK * 1.25);
       shadow.scale.x = 1 - hop * 0.5;
       shadow.scale.y = 0.5 * (1 - hop * 0.5);
 
@@ -636,6 +666,9 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         } else if (mood === 'happy' && since < 1.3) {
           emitAt = t + 0.16;
           particles.emit('spark', { x: rand(-1.2, 1.2), y: rand(0.4, 1.5), vy: 0.5, ttl: 0.7, size: rand(0.16, 0.28), color: '#fff3a8', glow: true, spin: 3 });
+        } else if (working && kind !== 'search') {
+          emitAt = t + 0.42;
+          particles.emit(kind === 'build' ? 'term' : 'code', { x: (Math.random() < 0.5 ? -1 : 1) * rand(0.95, 1.25), y: rand(-0.3, 0.1), z: 0.9, vx: rand(-0.1, 0.1), vy: rand(0.45, 0.7), ttl: 1.7, size: 0.44, grow: 1.15, color: kind === 'build' ? '#7df29a' : moodColor });
         } else if (mood === 'sleepy') {
           emitAt = t + 1.5;
           particles.emit('zed', { x: 0.62, y: 1.0, vx: 0.22, vy: 0.42, ttl: 2.4, size: 0.2, grow: 2, color: '#c9d0f2' });

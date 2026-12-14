@@ -1,7 +1,7 @@
 import { AdditiveBlending, CanvasTexture, NormalBlending, Sprite, SpriteMaterial } from 'three';
 import type { Color, Object3D, Texture } from 'three';
 
-export type ParticleKind = 'spark' | 'heart' | 'zed' | 'bit' | 'dot' | 'ask' | 'drop';
+export type ParticleKind = 'spark' | 'heart' | 'zed' | 'bit' | 'dot' | 'ask' | 'drop' | 'code' | 'term';
 
 function icon(draw: (g: CanvasRenderingContext2D, s: number) => void): CanvasTexture {
   const c = document.createElement('canvas');
@@ -9,6 +9,16 @@ function icon(draw: (g: CanvasRenderingContext2D, s: number) => void): CanvasTex
   const g = c.getContext('2d')!;
   draw(g, 64);
   return new CanvasTexture(c);
+}
+
+function glyph(text: string): CanvasTexture {
+  return icon((g, s) => {
+    g.fillStyle = '#fff';
+    g.font = `800 ${s * 0.5}px ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, s / 2, s * 0.54, s * 0.96);
+  });
 }
 
 function makeTextures(): Record<ParticleKind, Texture> {
@@ -62,6 +72,8 @@ function makeTextures(): Record<ParticleKind, Texture> {
       g.textBaseline = 'middle';
       g.fillText('?', s / 2, s * 0.54);
     }),
+    code: glyph('</>'),
+    term: glyph('>_'),
     drop: icon((g, s) => {
       g.fillStyle = '#fff';
       g.beginPath();

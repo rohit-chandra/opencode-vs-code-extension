@@ -33,7 +33,7 @@ This is what makes the extension show up when someone searches in the Extensions
 
 1. Open <https://marketplace.visualstudio.com/manage> and sign in with a Microsoft account.
 2. Choose **Create publisher**.
-3. **ID:** `rohit-chandra`. It must be exactly the `publisher` in `package.json`, and it cannot be changed later. If that ID is taken, pick another and change `publisher` in `package.json` to match (the extension's id, `publisher.opencode-hub`, changes with it).
+3. **ID:** `rohit-chandra`. It must be exactly the `publisher` in `package.json`, and it cannot be changed later. If that ID is taken, pick another and change `publisher` in `package.json` to match (the extension's id, `publisher.openhub`, changes with it).
 4. **Name:** what people see in the Marketplace, for example your name. Create.
 
 ### 2. Let the release workflow publish (Trusted Publishing)
@@ -47,7 +47,7 @@ Trusted Publishing lets GitHub Actions prove to the Marketplace which repository
    |---|---|
    | Policy name | `Release workflow` |
    | Repository owner | `rohit-chandra` |
-   | Repository | `opencode-vs-code-extension` |
+   | Repository | `openhub` |
    | Workflow | `release.yml` |
    | Environment | leave empty |
 
@@ -80,7 +80,7 @@ The extension has no telemetry, on purpose, so there is no count of active users
 |---|---|
 | Marketplace publisher page → the extension → **Reports** | Installs and downloads per day, page views, the conversion from views to installs, uninstalls, ratings and reviews. Export to Excel from there |
 | The extension's Marketplace page | The total install count, public |
-| <https://open-vsx.org/extension/rohit-chandra/opencode-hub> | Downloads on Open VSX |
+| <https://open-vsx.org/extension/rohit-chandra/openhub> | Downloads on Open VSX |
 | GitHub → **Insights → Traffic** | Visitors and clones of the repository over the last 14 days |
 | `npm run stats` | Marketplace installs, Open VSX downloads, `.vsix` downloads per GitHub release and stars, in one place |
 

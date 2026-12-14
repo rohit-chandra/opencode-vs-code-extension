@@ -59,18 +59,18 @@ The extension is one platform-independent package with no native modules, so the
 
 ### Step 1: Download the extension
 
-Download **[openhub.vsix](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix)**. That link always fetches the newest version. Every release is also on the [Releases page](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest) as `openhub-<version>.vsix`, under *Assets*. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
+Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. That link always fetches the newest version. Every release is also on the [Releases page](https://github.com/rohit-chandra/openhub/releases/latest) as `openhub-<version>.vsix`, under *Assets*. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
 
 ### Step 2: Install the `.vsix`
 
 If you would rather not use the release file, you can also get a `.vsix` these ways:
 
-- **Download a CI build.** Open the [Actions tab](https://github.com/rohit-chandra/opencode-vs-code-extension/actions), choose the latest green *CI* run and download the `openhub-vsix` artifact. Unzip it to get `openhub.vsix`.
+- **Download a CI build.** Open the [Actions tab](https://github.com/rohit-chandra/openhub/actions), choose the latest green *CI* run and download the `openhub-vsix` artifact. Unzip it to get `openhub.vsix`.
 - **Build it yourself** (Node.js 22):
 
   ```bash
-  git clone https://github.com/rohit-chandra/opencode-vs-code-extension.git
-  cd opencode-vs-code-extension
+  git clone https://github.com/rohit-chandra/openhub.git
+  cd openhub
   npm ci
   npm run package        # writes openhub.vsix in this folder
   ```
@@ -188,8 +188,8 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 ### Updating and removing
 
-- **Update:** download the newer `.vsix` from the [latest release](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest) and install it the same way. Once the extension is on the Marketplace, VS Code will update it by itself. Sessions, keys and usage statistics are kept either way.
-- **Remove:** in the Extensions view, find *OpenHub*, click the gear and choose **Uninstall**. From a terminal: `code --uninstall-extension rohit-chandra.opencode-hub`.
+- **Update:** download the newer `.vsix` from the [latest release](https://github.com/rohit-chandra/openhub/releases/latest) and install it the same way. Once the extension is on the Marketplace, VS Code will update it by itself. Sessions, keys and usage statistics are kept either way.
+- **Remove:** in the Extensions view, find *OpenHub*, click the gear and choose **Uninstall**. From a terminal: `code --uninstall-extension rohit-chandra.openhub`.
 
 ### If something does not work
 
@@ -328,7 +328,7 @@ The history button (or `/sessions`) lists your saved sessions, newest first, eac
 | Engine | Where sessions are kept |
 |---|---|
 | opencode | opencode's own storage (`~/.local/share/opencode`), managed by opencode |
-| Claude Code, Codex, Direct BYOK, Copilot | Your VS Code profile folder (`globalStorage/rohit-chandra.opencode-hub/sessions/`), one JSON file per session, readable only by your user account on macOS and Linux (Windows keeps it in your private profile folder). Claude Code and Codex also keep their own transcripts as usual |
+| Claude Code, Codex, Direct BYOK, Copilot | Your VS Code profile folder (`globalStorage/rohit-chandra.openhub/sessions/`), one JSON file per session, readable only by your user account on macOS and Linux (Windows keeps it in your private profile folder). Claude Code and Codex also keep their own transcripts as usual |
 
 - **Saved as you go.** A conversation is written when you send a message and every few seconds while the reply streams, so closing VS Code mid-reply keeps it. Claude Code and Codex conversations can be continued after a restart.
 - **Memory stays flat.** Listing reads a small index of titles and dates; a conversation's messages are read from disk when you open it, and only the last few opened stay in memory.

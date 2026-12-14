@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.20.0
+
+- **OpenHub gets its own extension ID: `rohit-chandra.openhub`** (it was `rohit-chandra.opencode-hub`), ahead of the listing on the Visual Studio Marketplace, where the ID is permanent. Install it with `code --install-extension rohit-chandra.openhub` once it is listed, or from the `.vsix` as before.
+- **Your sessions come along.** On first start the new version copies the local sessions of Claude Code, Codex, Copilot and Direct BYOK from the old ID's folder. opencode sessions live in opencode itself and are not affected. Settings (`opencodeHub.*`) and keyboard shortcuts carry over too.
+- **Two things to redo once:** VS Code keeps API keys and usage statistics per extension ID, so enter your API keys again (subscription sign-ins live in the CLIs and are kept), and the usage statistics start fresh.
+- **Uninstall the old version.** VS Code treats the new ID as a different extension, so installing it does not replace the old one, and the two clash. OpenHub notices the old one and offers **Uninstall old version**.
+- The repository moved to <https://github.com/rohit-chandra/openhub>. Links in the Marketplace page, the README and `/feedback` point there.
+
 ## v0.19.1
 
 - **One-click download.** Every release now also carries the extension as `openhub.vsix`, a name that never changes, so the **Download** button in the README always fetches the newest version directly instead of opening the release page.

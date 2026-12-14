@@ -1,13 +1,13 @@
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest">
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest">
     <img src="docs/images/readme/hero.png" alt="OpenHub: one chat for every coding agent. opencode, Claude Code, Codex, Copilot or any model with your own key, inside VS Code" width="100%">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest"><img src="https://img.shields.io/github/v/release/rohit-chandra/opencode-vs-code-extension?style=for-the-badge&label=latest&color=d97757" alt="Latest release"></a>
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases"><img src="https://img.shields.io/github/downloads/rohit-chandra/opencode-vs-code-extension/total?style=for-the-badge&color=e8c547&label=downloads" alt="Downloads"></a>
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rohit-chandra/opencode-vs-code-extension/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest"><img src="https://img.shields.io/github/v/release/rohit-chandra/openhub?style=for-the-badge&label=latest&color=d97757" alt="Latest release"></a>
+  <a href="https://github.com/rohit-chandra/openhub/releases"><img src="https://img.shields.io/github/downloads/rohit-chandra/openhub/total?style=for-the-badge&color=e8c547&label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/rohit-chandra/openhub/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rohit-chandra/openhub/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-10a37f?style=for-the-badge" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/telemetry-none-22d3ee?style=for-the-badge" alt="No telemetry">
 </p>
@@ -15,11 +15,11 @@
 <br>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix">
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">
     <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
   </a>
   <br>
-  <sub><b><a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix">⬇ Download the latest release</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
+  <sub><b><a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ Download the latest release</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
 </p>
 
 <br>
@@ -39,7 +39,7 @@ It is for developers who use more than one AI tool, or who want to try a new one
 ## ⚡ Install in under a minute
 
 > [!TIP]
-> **1.** Click **[Download](https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix)**. The link always fetches the newest version, as `openhub.vsix`.
+> **1.** Click **[Download](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. The link always fetches the newest version, as `openhub.vsix`.
 >
 > **2.** In VS Code open the Extensions view (`Ctrl+Shift+X`), click **⋯** → **Install from VSIX…** and pick the file.
 >
@@ -280,12 +280,12 @@ Details: [Security and privacy](docs/GUIDE.md#security-and-privacy).
 | 🏗️ [**Architecture**](docs/ARCHITECTURE.md) | How the webview, the controller and the five engines fit together |
 | 📝 [**Changelog**](CHANGELOG.md) | What changed in each release |
 | 🤝 [**Contributing**](CONTRIBUTING.md) | Build, test, and add an engine of your own |
-| 🐞 [**Feedback**](https://github.com/rohit-chandra/opencode-vs-code-extension/issues) | `/feedback` in the chat opens a pre-filled GitHub issue; nothing is sent until you submit it |
+| 🐞 [**Feedback**](https://github.com/rohit-chandra/openhub/issues) | `/feedback` in the chat opens a pre-filled GitHub issue; nothing is sent until you submit it |
 
 <br>
 
 <p align="center">
-  <a href="https://github.com/rohit-chandra/opencode-vs-code-extension/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
+  <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
   <br><br>
   <sub>If OpenHub saves you time, a ⭐ on GitHub helps others find it.</sub>
   <br>

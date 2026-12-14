@@ -1,21 +1,21 @@
 {
-  "name": "opencode-hub",
+  "name": "openhub",
   "displayName": "OpenHub — BYOK AI Chat",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
   "pricing": "Free",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rohit-chandra/opencode-vs-code-extension.git"
+    "url": "https://github.com/rohit-chandra/openhub.git"
   },
   "bugs": {
-    "url": "https://github.com/rohit-chandra/opencode-vs-code-extension/issues"
+    "url": "https://github.com/rohit-chandra/openhub/issues"
   },
-  "homepage": "https://github.com/rohit-chandra/opencode-vs-code-extension#readme",
-  "qna": "https://github.com/rohit-chandra/opencode-vs-code-extension/issues",
+  "homepage": "https://github.com/rohit-chandra/openhub#readme",
+  "qna": "https://github.com/rohit-chandra/openhub/issues",
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#0f1220",

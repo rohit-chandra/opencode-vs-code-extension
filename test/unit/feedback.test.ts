@@ -6,7 +6,7 @@ const env: EnvironmentInfo = { extensionVersion: '0.5.0', editor: 'Visual Studio
 
 describe('feedback', () => {
   it('finds the GitHub repository in every form package.json allows', () => {
-    expect(repoSlug('https://github.com/rohit-chandra/opencode-vs-code-extension.git')).toBe('rohit-chandra/opencode-vs-code-extension');
+    expect(repoSlug('https://github.com/rohit-chandra/openhub.git')).toBe('rohit-chandra/openhub');
     expect(repoSlug('https://github.com/a/b')).toBe('a/b');
     expect(repoSlug('https://github.com/a/b/')).toBe('a/b');
     expect(repoSlug('git+https://github.com/a/b.git')).toBe('a/b');

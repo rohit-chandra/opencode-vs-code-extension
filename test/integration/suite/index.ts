@@ -6,7 +6,7 @@ import type { OpenHubApi } from '../../../src/extension';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { Part } from '../../../src/shared/types';
 
-const EXTENSION_ID = 'rohit-chandra.opencode-hub';
+const EXTENSION_ID = 'rohit-chandra.openhub';
 const hasOpencode = !!process.env.OCHUB_TEST_HAS_OPENCODE;
 const mockPort = process.env.OCHUB_TEST_MOCK_PORT;
 

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Engine, EngineContext } from './core/engine';
 import { newId } from './core/ids';
+import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
 import { CodexEngine } from './engines/cli/codex';
@@ -43,6 +44,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     const target = inspected?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : inspected?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
     await cfg().update(key, value, target);
   };
+
+  // The extension's ID changed in v0.20.0; bring the old local sessions along once.
+  try {
+    if (await migrateLegacyStorage(context.globalStorageUri.fsPath)) log.info(`Copied local sessions from ${LEGACY_EXTENSION_ID}.`);
+  } catch (err) {
+    log.warn(`Could not copy local sessions from ${LEGACY_EXTENSION_ID}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // The old ID registers the same views and commands, so the two cannot run side by side.
+  if (vscode.extensions.getExtension(LEGACY_EXTENSION_ID)) {
+    const uninstall = 'Uninstall old version';
+    void vscode.window
+      .showWarningMessage(`An older OpenHub (${LEGACY_EXTENSION_ID}) is still installed and clashes with this one. Uninstall it, then reload the window. Your sessions have been copied over.`, uninstall)
+      .then(async (choice) => {
+        if (choice !== uninstall) return;
+        await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', LEGACY_EXTENSION_ID);
+        await vscode.commands.executeCommand('workbench.action.reloadWindow');
+      });
+  }
 
   const engineContext: EngineContext = {
     log,

@@ -1,21 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
-import { effortHint, effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
+import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { providerBrand } from '../../../src/shared/providerColors';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import type { Attachment, EngineId, SlashCommand } from '../../../src/shared/types';
-import { IconBrain, IconChart, IconCheck, IconChevron, IconClip, IconClock, IconClose, IconFile, IconImage, IconSend, IconShield, IconStop, IconWarn, IconZap, IconPlus } from '../icons';
+import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
+import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
 import { AgentsPill } from './AgentMap';
+import { CommandMenu, menuNeedsAttention } from './CommandMenu';
+import { ModelPopup } from './ModelPopup';
+import type { PanelName } from './Panels';
+import { AgentRows, moveFocus } from './Pickers';
 import { WhenMenu } from './Scheduled';
-import { billedInCredits, compact, contextAfter, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
+import { compact, contextAfter } from '../format';
 import { send, store } from '../store';
 
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
 
-// Subscription sign-ins first; API keys (Direct BYOK) last.
-const ENGINE_ORDER: EngineId[] = ['opencode', 'claude-code', 'codex', 'vscode-lm', 'direct'];
 
 function fileToAttachment(file: File): Promise<Attachment | undefined> {
   return new Promise((resolve) => {
@@ -49,7 +51,14 @@ export function droppedPaths(dt: DataTransfer): string[] {
   return uris.length ? uris : [...out];
 }
 
-export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: AgentTurn; onOpenPanel: (p: 'models' | 'agents') => void }) {
+type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | undefined;
+
+/**
+ * The message box. Everything else lives on its bottom row: context (+), commands and settings
+ * (/), the model, the agent, and on the right the context ring, approvals, Send later and Send.
+ * `openModels` is bumped by the host's `/model`.
+ */
+export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
   const brand = s.providerColors ? providerBrand(s.engine, s.model) : undefined;
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
@@ -57,9 +66,14 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
   const suggestFile = !!af && s.trusted && !s.attachments.some((a) => a.path === af.path && (af.selection ? a.range?.startLine === af.selection.startLine && a.range?.endLine === af.selection.endLine : !a.range));
   const [text, setText] = useState('');
   const [popup, setPopup] = useState<Popup>();
-  const [menu, setMenu] = useState<'engine' | 'effort' | 'agent' | 'approvals' | 'later' | undefined>();
+  const [menu, setMenu] = useState<Menu>();
+  const [modelLeft, setModelLeft] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const chip = useRef<HTMLButtonElement>(null);
   const searchSeq = useRef(0);
+  // The lists of the message box close a moment after it loses the focus; coming back to it calls that off.
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const busy = s.activity !== 'idle';
 
   useLayoutEffect(() => {
@@ -81,12 +95,58 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
     [],
   );
   useEffect(() => {
+    // The path is the one the click took: a row that its own click has since removed still counts as inside.
     const close = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.menu-anchor')) setMenu(undefined);
+      if (!e.composedPath().some((el) => el instanceof HTMLElement && (el.classList.contains('menu-anchor') || el.classList.contains('oh-pop') || el.classList.contains('slash-btn') || el.classList.contains('model-chip')))) setMenu(undefined);
+    };
+    // Esc closes whichever menu is open, wherever the focus is, and the message box has the keyboard again.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenu((open) => {
+        if (open) input.current?.focus();
+        return undefined;
+      });
     };
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', esc);
+    };
   }, []);
+
+  const openMenu = (m: NonNullable<Menu>) => {
+    // The model popup hangs over the chip that opened it, as far as the box has room for it.
+    if (m === 'model' && box.current && chip.current) {
+      const room = box.current.clientWidth - Math.min(296, box.current.clientWidth);
+      setModelLeft(Math.max(0, Math.min(chip.current.offsetLeft - 8, room)));
+    }
+    setPopup(undefined);
+    setMenu(m);
+  };
+  const toggleMenu = (m: NonNullable<Menu>) => (menu === m ? setMenu(undefined) : openMenu(m));
+  /** Close whatever is open; `refocus` hands the keyboard back to the message box. */
+  const closeMenu = (refocus?: boolean) => {
+    setMenu(undefined);
+    if (refocus) input.current?.focus();
+  };
+  const menuKeys = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      return closeMenu(true);
+    }
+    moveFocus(e.currentTarget as HTMLElement, e);
+  };
+  // `/model` and the menu's "Switch model" open the picker from outside.
+  useEffect(() => {
+    if (openModels) openMenu('model');
+  }, [openModels]);
+  // A small menu that has just opened takes the keyboard, so the arrow keys work at once.
+  // (Before the browser paints, so no key can arrive between the menu showing and it having the focus.)
+  useLayoutEffect(() => {
+    if (menu === 'plus' || menu === 'agent' || menu === 'approvals') box.current?.querySelector<HTMLElement>('.menu [aria-checked="true"], .menu [data-nav]')?.focus();
+  }, [menu]);
 
   const refreshPopup = (value: string, caret: number) => {
     const slash = /^\/([\w:.-]*)$/.exec(value.slice(0, caret));
@@ -131,6 +191,22 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
   };
   const nothingToSend = !text.trim() && s.attachments.length === 0;
 
+  /** "Mention file": an @ at the end of the message, with the file list open as if it had been typed. */
+  const mention = () => {
+    const el = input.current;
+    clearTimeout(blurTimer.current);
+    const value = `${text}${text && !/\s$/.test(text) ? ' ' : ''}@`;
+    setText(value);
+    el?.focus();
+    refreshPopup(value, value.length);
+  };
+  /** A command picked in the menu: run it, or put it in the box when it wants an argument. */
+  const runCommand = (cmd: SlashCommand) => {
+    if (!cmd.argumentHint) return submit(`/${cmd.name}`);
+    setText(`/${cmd.name} `);
+    input.current?.focus();
+  };
+
   const accept = (p: NonNullable<Popup>, index = p.index) => {
     if (p.kind === 'slash') {
       const cmd = p.items[index];
@@ -173,6 +249,10 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
         return;
       }
     }
+    if (e.key === 'Escape' && menu) {
+      e.preventDefault();
+      return setMenu(undefined);
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       // The box itself is the source of truth: a key pressed right after typing must not see an older text.
@@ -195,9 +275,8 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
   // Thinking effort: shown only for models whose engine has such a setting.
   const efforts = modelInfo?.efforts ?? [];
   const effortId = s.effort ?? modelInfo?.defaultEffort;
-  const effortName = effortId ? effortLabel(effortId) : 'Effort';
-  // In a narrow side bar the short form leaves the room to the model's name.
-  const effortShort = effortId ? effortShortLabel(effortId) : '';
+  const modelName = modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model');
+  const attention = menuNeedsAttention(s);
 
   return (
     <div class="composer">
@@ -255,12 +334,14 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
         </div>
       )}
 
-      <div class="input-box">
+      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''}`} ref={box}>
+        {menu === 'commands' && <CommandMenu s={s} model={modelInfo} onClose={closeMenu} onMention={mention} onPanel={onOpenPanel} onModels={() => openMenu('model')} onCommand={runCommand} />}
+        {menu === 'model' && <ModelPopup s={s} model={modelInfo} left={modelLeft} onClose={closeMenu} onDetails={onModelDetails} />}
         <textarea
           ref={input}
           rows={1}
           value={text}
-          placeholder={s.trusted ? 'Ask anything. / for commands, @ for files' : 'Trust this workspace to chat'}
+          placeholder={s.trusted ? 'Ask OpenHub' : 'Trust this workspace to chat'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -270,12 +351,119 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onBlur={() => setTimeout(() => setPopup(undefined), 120)}
+          onFocus={() => clearTimeout(blurTimer.current)}
+          onBlur={() => (blurTimer.current = setTimeout(() => setPopup(undefined), 120))}
         />
-        <div class="input-actions">
-          <button type="button" class="icon-btn" title="Attach files" aria-label="Attach files" onClick={() => send({ type: 'pickFiles' })}>
-            <IconClip />
+        <div class="input-row">
+          <span class="menu-anchor">
+            <button type="button" class={`icon-btn plus-btn ${menu === 'plus' ? 'on' : ''}`} title="Add context" aria-label="Add context" aria-haspopup="menu" aria-expanded={menu === 'plus'} onClick={() => toggleMenu('plus')}>
+              <IconPlus />
+            </button>
+            {menu === 'plus' && (
+              <div class="menu plus-menu" role="menu" aria-label="Add context" onKeyDown={menuKeys}>
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'pickFiles' }))}>
+                  <IconClip size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Attach file</span>
+                    <span class="menu-desc">From your computer</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), mention())}>
+                  <IconFile size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Mention file</span>
+                    <span class="menu-desc">From this project</span>
+                  </span>
+                </button>
+                {suggestFile && (
+                  <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addActiveFile' }))}>
+                    <IconPlus size={13} />
+                    <span class="menu-text">
+                      <span class="menu-label">{af!.selection ? 'Add the selected lines' : 'Add the current file'}</span>
+                      <span class="menu-desc">{activeLabel}</span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </span>
+          <button
+            type="button"
+            class={`icon-btn slash-btn ${menu === 'commands' ? 'on' : ''}`}
+            title={attention ? 'Commands and settings. An MCP server needs attention.' : 'Commands and settings'}
+            aria-label={attention ? 'Commands and settings, an MCP server needs attention' : 'Commands and settings'}
+            aria-haspopup="dialog"
+            aria-expanded={menu === 'commands'}
+            onClick={() => toggleMenu('commands')}
+          >
+            <IconSlash />
+            {attention && <span class="alert-dot" aria-hidden="true" />}
           </button>
+          <button
+            type="button"
+            ref={chip}
+            class={`model-chip ${menu === 'model' ? 'on' : ''} ${s.effort && isCostlyEffort(s.effort) ? 'costly' : ''}`}
+            aria-haspopup="dialog"
+            aria-expanded={menu === 'model'}
+            aria-label={`Model: ${modelName}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
+            title={s.model ? `${ENGINE_LABELS[s.engine]}${engineStatus?.detail ? ` (${engineStatus.detail})` : ''} · ${s.model.providerId}/${s.model.modelId}${brand ? ` · ${brand.label}` : ''}${effortId ? ` · Effort: ${effortLabel(effortId)}` : ''}` : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'}
+            onClick={() => toggleMenu('model')}
+          >
+            <span class={`dot ${engineStatus?.state ?? 'idle'}`} />
+            <span class="chip-name">{modelName}</span>
+            {efforts.length > 0 && effortId && <span class="chip-effort">{effortShortLabel(effortId)}</span>}
+          </button>
+          {s.agents.length > 0 && (
+            <span class="menu-anchor agent-anchor">
+              <button type="button" class={`pill agent-btn ${menu === 'agent' ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'agent'} title={`Agent: ${s.agent ?? 'none chosen'}`} aria-label={`Agent: ${s.agent ?? 'none chosen'}`} onClick={() => toggleMenu('agent')}>
+                <IconAgent size={13} />
+                <span class="pill-text">{s.agent ?? 'agent'}</span>
+              </button>
+              {menu === 'agent' && (
+                <div class="menu agent-menu" role="menu" aria-label="Agent" onKeyDown={menuKeys}>
+                  <AgentRows s={s} onDone={() => closeMenu(true)} />
+                </div>
+              )}
+            </span>
+          )}
+
+          <span class="spacer" />
+
+          <AgentsPill turn={agents} onOpen={() => onOpenPanel('agents')} />
+          <ContextMeter s={s} limit={modelInfo?.contextWindow} onOpen={() => send({ type: 'send', text: '/usage' })} />
+          <span class="menu-anchor approvals-anchor">
+            <button
+              type="button"
+              class={`pill approvals ${s.approvals}`}
+              aria-haspopup="menu"
+              aria-expanded={menu === 'approvals'}
+              title={s.approvals === 'auto' ? 'Auto mode: the agent proceeds without asking' : 'Ask mode: the agent asks before it acts'}
+              aria-label={s.approvals === 'auto' ? 'Approvals: Auto' : 'Approvals: Ask'}
+              onClick={() => toggleMenu('approvals')}
+            >
+              {s.approvals === 'auto' ? <IconZap size={13} /> : <IconShield size={13} />}
+              <span class="pill-text">{s.approvals === 'auto' ? 'Auto' : 'Ask'}</span>
+            </button>
+            {menu === 'approvals' && (
+              <div class="menu approvals-menu" role="menu" onKeyDown={menuKeys}>
+                <button type="button" role="menuitemradio" data-nav aria-checked={s.approvals === 'ask'} class={`menu-item two-line ${s.approvals === 'ask' ? 'active' : ''}`} onClick={() => (closeMenu(true), send({ type: 'setApprovals', mode: 'ask' }))}>
+                  <IconShield size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Ask before acting</span>
+                    <span class="menu-desc">You approve commands, file edits and tool calls</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitemradio" data-nav aria-checked={s.approvals === 'auto'} class={`menu-item two-line ${s.approvals === 'auto' ? 'active' : ''}`} onClick={() => (closeMenu(true), send({ type: 'setApprovals', mode: 'auto' }))}>
+                  <IconZap size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Auto</span>
+                    <span class="menu-desc">Proceeds without asking for permission</span>
+                  </span>
+                </button>
+                {s.engine === 'codex' && <div class="menu-note">Codex never stops to ask here; its sandbox setting limits what it can do.</div>}
+              </div>
+            )}
+          </span>
           <span class="menu-anchor later-anchor">
             <button
               type="button"
@@ -285,7 +473,7 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
               aria-haspopup="menu"
               aria-expanded={menu === 'later'}
               disabled={nothingToSend || !s.trusted}
-              onClick={() => setMenu(menu === 'later' ? undefined : 'later')}
+              onClick={() => toggleMenu('later')}
             >
               <IconClock />
             </button>
@@ -303,166 +491,7 @@ export function Composer({ s, agents, onOpenPanel }: { s: ViewState; agents: Age
           )}
         </div>
       </div>
-
-      <div class="controls">
-        <span class="menu-anchor">
-          <button type="button" class="pill" aria-haspopup="menu" aria-expanded={menu === 'engine'} title={engineStatus?.detail ?? `Engine: ${ENGINE_LABELS[s.engine]}`} onClick={() => setMenu(menu === 'engine' ? undefined : 'engine')}>
-            <span class={`dot ${engineStatus?.state ?? 'idle'}`} />
-            <span class="pill-text">{ENGINE_LABELS[s.engine]}</span>
-            <IconChevron size={11} />
-          </button>
-          {menu === 'engine' && (
-            <div class="menu" role="menu">
-              {ENGINE_ORDER.filter((id) => s.engines.some((e) => e.engine === id)).map((id) => {
-                const st = s.engines.find((e) => e.engine === id)!;
-                return (
-                  <button type="button" role="menuitemradio" aria-checked={id === s.engine} class={`menu-item ${id === s.engine ? 'active' : ''}`} key={id} onClick={() => (setMenu(undefined), send({ type: 'setEngine', engine: id }))}>
-                    <span class={`dot ${st.state}`} />
-                    <span class="menu-label">{ENGINE_LABELS[id]}</span>
-                    <span class="menu-sub">{st.state === 'ready' ? (st.version ? `v${st.version}` : 'ready') : st.state === 'unavailable' ? 'not available' : ''}</span>
-                  </button>
-                );
-              })}
-              <div class="menu-sep" />
-              <button type="button" role="menuitem" class="menu-item" onClick={() => (setMenu(undefined), send({ type: 'manageProviders' }))}>
-                <span class="menu-label">Sign in, providers and API keys…</span>
-              </button>
-            </div>
-          )}
-        </span>
-
-        <button type="button" class="pill model" title={s.model ? `${s.model.providerId}/${s.model.modelId}${brand ? ` · ${brand.label}` : ''}` : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'} onClick={() => onOpenPanel('models')}>
-          <span class="pill-text">{modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model')}</span>
-          <IconChevron size={11} />
-        </button>
-
-        {efforts.length > 0 && (
-          <span class="menu-anchor effort-anchor">
-            <button
-              type="button"
-              class={`pill effort ${s.effort && isCostlyEffort(s.effort) ? 'costly' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={menu === 'effort'}
-              title={`Effort: ${effortName}. How hard the model thinks before it answers`}
-              aria-label={`Effort: ${effortName}`}
-              onClick={() => setMenu(menu === 'effort' ? undefined : 'effort')}
-            >
-              <IconBrain size={12} />
-              <span class="pill-text effort-full">{effortName}</span>
-              <span class="pill-text effort-short">{effortShort}</span>
-            </button>
-            {menu === 'effort' && (
-              <div class="menu effort-menu" role="menu" aria-label="Effort">
-                <div class="menu-note">How hard the model thinks. Higher levels are more thorough, but slower, and use up your plan's limits (or tokens) faster.</div>
-                <button type="button" role="menuitemradio" aria-checked={!s.effort} class={`menu-item two-line ${!s.effort ? 'active' : ''}`} onClick={() => (setMenu(undefined), send({ type: 'setEffort', effort: null }))}>
-                  <span class="menu-check">{!s.effort && <IconCheck size={12} />}</span>
-                  <span class="menu-text">
-                    <span class="menu-label">Default</span>
-                    <span class="menu-desc">{modelInfo?.defaultEffort ? `${effortLabel(modelInfo.defaultEffort)}, the model's own setting` : "The model's own setting"}</span>
-                  </span>
-                </button>
-                {efforts.map((e) => (
-                  <button type="button" role="menuitemradio" aria-checked={s.effort === e.id} class={`menu-item two-line ${s.effort === e.id ? 'active' : ''}`} key={e.id} onClick={() => (setMenu(undefined), send({ type: 'setEffort', effort: e.id }))}>
-                    <span class="menu-check">{s.effort === e.id && <IconCheck size={12} />}</span>
-                    <span class="menu-text">
-                      <span class="menu-label">
-                        {effortLabel(e.id)}
-                        {e.id === modelInfo?.defaultEffort && <span class="menu-tag">default</span>}
-                      </span>
-                      {effortHint(e) && <span class="menu-desc">{effortHint(e)}</span>}
-                      {isCostlyEffort(e.id) && (
-                        <span class="menu-desc menu-warn">
-                          <IconWarn size={11} /> Uses your limits much faster
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </span>
-        )}
-
-        {s.agents.length > 0 && (
-          <span class="menu-anchor">
-            <button type="button" class="pill" aria-haspopup="menu" aria-expanded={menu === 'agent'} title="Agent" onClick={() => setMenu(menu === 'agent' ? undefined : 'agent')}>
-              <span class="pill-text">{s.agent ?? 'agent'}</span>
-              <IconChevron size={11} />
-            </button>
-            {menu === 'agent' && (
-              <div class="menu" role="menu">
-                {s.agents.map((a) => (
-                  <button type="button" role="menuitemradio" aria-checked={a.name === s.agent} class={`menu-item ${a.name === s.agent ? 'active' : ''}`} key={a.name} title={a.description} onClick={() => (setMenu(undefined), send({ type: 'setAgent', agent: a.name }))}>
-                    <span class="menu-label">{a.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </span>
-        )}
-
-        <span class="menu-anchor approvals-anchor">
-          <button
-            type="button"
-            class={`pill approvals ${s.approvals}`}
-            aria-haspopup="menu"
-            aria-expanded={menu === 'approvals'}
-            title={s.approvals === 'auto' ? 'Auto mode: the agent proceeds without asking' : 'Ask mode: the agent asks before it acts'}
-            onClick={() => setMenu(menu === 'approvals' ? undefined : 'approvals')}
-          >
-            {s.approvals === 'auto' ? <IconZap size={12} /> : <IconShield size={12} />}
-            <span class="pill-text">{s.approvals === 'auto' ? 'Auto' : 'Ask'}</span>
-          </button>
-          {menu === 'approvals' && (
-            <div class="menu approvals-menu" role="menu">
-              <button type="button" role="menuitemradio" aria-checked={s.approvals === 'ask'} class={`menu-item two-line ${s.approvals === 'ask' ? 'active' : ''}`} onClick={() => (setMenu(undefined), send({ type: 'setApprovals', mode: 'ask' }))}>
-                <IconShield size={13} />
-                <span class="menu-text">
-                  <span class="menu-label">Ask before acting</span>
-                  <span class="menu-desc">You approve commands, file edits and tool calls</span>
-                </span>
-              </button>
-              <button type="button" role="menuitemradio" aria-checked={s.approvals === 'auto'} class={`menu-item two-line ${s.approvals === 'auto' ? 'active' : ''}`} onClick={() => (setMenu(undefined), send({ type: 'setApprovals', mode: 'auto' }))}>
-                <IconZap size={13} />
-                <span class="menu-text">
-                  <span class="menu-label">Auto</span>
-                  <span class="menu-desc">Proceeds without asking for permission</span>
-                </span>
-              </button>
-              {s.engine === 'codex' && <div class="menu-note">Codex never stops to ask here; its sandbox setting limits what it can do.</div>}
-            </div>
-          )}
-        </span>
-
-        <AgentsPill turn={agents} onOpen={() => onOpenPanel('agents')} />
-        <SessionTokens s={s} />
-        <ContextMeter s={s} limit={modelInfo?.contextWindow} onOpen={() => send({ type: 'send', text: '/usage' })} />
-      </div>
     </div>
-  );
-}
-
-/** Tokens used by the open session so far, always in view; opens the usage panel. */
-function SessionTokens({ s }: { s: ViewState }) {
-  const u = s.sessionUsage?.usage;
-  if (!u || !s.sessionId) return null;
-  const total = tokensAll(u);
-  if (!total) return null;
-  const replies = s.sessionUsage!.messages;
-  // A Copilot session is shown in AI credits, as Copilot bills it; "≈" when a reply's tokens had to be estimated.
-  const answered = s.messages.filter((m) => m.role === 'assistant' && m.usage);
-  const model = s.engine === 'vscode-lm' && answered.length > 0 && answered.every((m) => billedInCredits(m.model)) ? answered[0]!.model : undefined;
-  const shown = costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model);
-  const label = `This session used ${total.toLocaleString()} tokens${u.cost ? ` (${shown}${model ? `, ${money(u.cost)}` : ''})` : ''} over ${replies} ${replies === 1 ? 'reply' : 'replies'}: ${usageDetail(u)}.${tokensCached(u) > 0 ? ' Cache reads are not part of the number shown.' : ''}${u.cost ? (model ? ' Cost is from the tokens Copilot reported; "≈" means some were estimated.' : ' Cost is what the engine reported, or an estimate from list prices.') : ''} Click for details.`;
-  return (
-    <button type="button" class={`pill session-tokens ${u.cost > 0 ? 'has-cost' : ''}`} title={label} aria-label={label} onClick={() => send({ type: 'send', text: '/usage' })}>
-      <IconChart size={12} />
-      <span class="pill-text">
-        <span class="session-count">{compact(total)}</span>
-        {u.cost > 0 && <span class="session-sep"> · </span>}
-        {u.cost > 0 && <span class="session-cost">{model ? costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model, true) : shown}</span>}
-      </span>
-    </button>
   );
 }
 

@@ -102,3 +102,23 @@ export function newestFirst<T extends Pick<ModelInfo, 'modelId' | 'resolvedId' |
     )
     .map((p) => p.model);
 }
+
+/**
+ * The few models the picker shows before "More models": the one in use, the ones picked
+ * lately, then the newest of every provider in turn (each provider's list is newest first).
+ */
+export function shortList<T extends { providerId: string; modelId: string }>(providers: readonly { models: readonly T[] }[], current: { providerId: string; modelId: string } | undefined, recent: readonly { providerId: string; modelId: string }[] = [], max = 5): T[] {
+  const all = providers.flatMap((p) => p.models);
+  const out: T[] = [];
+  const seen = new Set<string>();
+  const key = (m: { providerId: string; modelId: string }) => `${m.providerId}\n${m.modelId}`;
+  const add = (m: T | undefined) => {
+    if (!m || seen.has(key(m)) || out.length >= max) return;
+    seen.add(key(m));
+    out.push(m);
+  };
+  for (const ref of [current, ...recent]) if (ref) add(all.find((m) => key(m) === key(ref)));
+  const longest = Math.max(0, ...providers.map((p) => p.models.length));
+  for (let rank = 0; rank < longest && out.length < max; rank++) for (const p of providers) add(p.models[rank]);
+  return out;
+}

@@ -5,8 +5,8 @@ import type { ChatMessage, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
-import { previewLines, stepCommand, stepDuration, stepKind, stepLabel } from '../../../src/shared/steps';
-import type { StepKind } from '../../../src/shared/steps';
+import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
+import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
 import { still, useReveal } from '../reveal';
@@ -15,9 +15,10 @@ import { send, store } from '../store';
 import { FindBar } from './FindBar';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
-function memo<P extends object>(render: FunctionComponent<P>): FunctionComponent<P> {
+function memo<P extends object>(render: FunctionComponent<P>, same?: (prev: P, next: P) => boolean): FunctionComponent<P> {
   class Memo extends Component<P> {
     override shouldComponentUpdate(next: P): boolean {
+      if (same) return !same(this.props as P, next);
       const prev = this.props as Record<string, unknown>;
       for (const k in next) if ((next as Record<string, unknown>)[k] !== prev[k]) return true;
       return false;
@@ -75,28 +76,30 @@ const STEP_ICONS: Record<StepKind, FunctionComponent<{ size?: number }>> = {
   tool: IconTool,
 };
 
-type StepState = 'running' | 'done' | 'failed';
 const STATE_WORD: Record<StepState, string> = { running: 'Running', done: 'Done', failed: 'Failed' };
 
 /**
- * One line of the timeline: the action's icon on the rail, what it was, and how it went.
- * Clicking the line opens the step's details below it.
+ * One quiet line of the timeline: the action's icon, what it did in plain words, what it was
+ * about, and how long it took. Clicking the line opens the step's details below it.
  */
-function Step({ kind, state, part, extra, label, title, mono, meta, children }: { kind: StepKind; state: StepState; part?: string; extra?: string; label: ComponentChildren; title?: string; mono?: boolean; meta?: string; children: () => ComponentChildren }) {
+function Step({ kind, state, part, parts, extra, label, title, tip, mono, meta, children }: { kind: StepKind; state: StepState; part?: string; parts?: string; extra?: string; label?: ComponentChildren; title?: string; tip?: string; mono?: boolean; meta?: string; children: () => ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const Icon = STEP_ICONS[kind];
   return (
-    <div class={`step k-${kind} ${state} ${open ? 'open' : ''} ${extra ?? ''}`} data-part={part}>
+    <div class={`step k-${kind} ${state} ${open ? 'open' : ''} ${extra ?? ''}`} data-part={part} data-parts={parts}>
       <span class="step-icon" role="img" aria-label={STATE_WORD[state]}>
-        <Icon size={14} />
+        <Icon size={13} />
       </span>
       <div class="step-main">
         <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span class="step-label">{label}</span>
-          {title && <span class={`step-title ${mono ? 'mono' : ''}`}>{title}</span>}
+          {label && <span class="step-label">{label}</span>}
+          {title && (
+            <span class={`step-title ${mono ? 'mono' : ''}`} title={tip}>
+              {title}
+            </span>
+          )}
           {meta && <span class="step-meta">{meta}</span>}
-          {/* Only an open step carries the mark: a long reply has hundreds of closed ones. */}
-          {open && <IconChevron size={11} class="chev" />}
+          <span class="step-chev" aria-hidden="true" />
         </button>
         {open && <div class="step-body">{children()}</div>}
       </div>
@@ -107,7 +110,7 @@ function Step({ kind, state, part, extra, label, title, mono, meta, children }: 
 function Reasoning({ part, live }: { part: Extract<Part, { type: 'reasoning' }>; live: boolean }) {
   if (!part.text.trim()) return null;
   return (
-    <Step kind="think" state={live ? 'running' : 'done'} part={part.id} label={<i>{live ? 'Thinking' : 'Thought'}</i>} extra="reasoning">
+    <Step kind="think" state={live ? 'running' : 'done'} part={part.id} label={live ? 'Thinking' : 'Thought'} extra="reasoning">
       {() => <div class="reasoning-text">{part.text}</div>}
     </Step>
   );
@@ -160,19 +163,60 @@ function StepText({ text, error }: { text: string; error?: boolean }) {
   );
 }
 
-function ToolCard({ part, live }: { part: Extract<Part, { type: 'tool' }>; live: boolean }) {
-  const kind = stepKind(part.tool, !!part.sub);
+type ToolPartT = Extract<Part, { type: 'tool' }>;
+
+/** Kinds whose verb already says what the line is about, so a step inside a folded group needs no label. */
+const VERB_KINDS = new Set<StepKind>(['read', 'search', 'run', 'edit', 'web']);
+
+function toolState(part: ToolPartT, live: boolean): StepState {
   // A sub-agent can outlive the call that started it; once the reply is over nothing runs any more.
   const running = part.status === 'running' || part.status === 'pending' || (part.sub?.status === 'running' && live);
   const failed = part.status === 'error' || part.sub?.status === 'error';
-  const state: StepState = failed ? 'failed' : running ? 'running' : 'done';
-  const meta = failed ? 'failed' : running ? 'running' : stepDuration(part);
+  return failed ? 'failed' : running ? 'running' : 'done';
+}
+
+function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inGroup?: boolean }) {
+  const kind = stepKind(part.tool, !!part.sub);
+  const state = toolState(part, live);
+  const target = stepTarget(part, kind, store.state.folder);
+  const phrase = stepPhrase(kind, part.tool, state);
+  // A verb ("Reading", "Command failed") says how the step stands; a bare tool name needs the word.
+  const named = phrase === stepLabel(part.tool);
+  const meta = state === 'done' ? stepDuration(part) : named ? state : undefined;
   return (
-    <Step kind={kind} state={state} part={part.id} extra={`tool ${part.parentCallId ? 'by-agent' : ''}`} label={stepLabel(part.tool)} title={part.title} mono={kind === 'read' || kind === 'search' || kind === 'edit' || kind === 'web'} meta={meta}>
-      {() => <ToolDetails part={part} kind={kind} running={running} />}
+    <Step kind={kind} state={state} part={part.id} extra={`tool ${part.parentCallId ? 'by-agent' : ''}`} label={inGroup && VERB_KINDS.has(kind) && target.text ? undefined : phrase} title={target.text} tip={target.full !== target.text ? target.full : undefined} mono={target.mono} meta={meta}>
+      {() => <ToolDetails part={part} kind={kind} running={state === 'running'} />}
     </Step>
   );
 }
+
+/**
+ * Several finished steps of one kind, as one line: "Wrote 3 files  a.py, b.py, c.py".
+ * Opening it shows the single steps on a rail; each still opens its complete output.
+ */
+const StepGroup = memo(
+  function StepGroup({ parts, live }: { parts: ToolPartT[]; live: boolean }) {
+    const kind = stepKind(parts[0].tool);
+    const folder = store.state.folder;
+    const targets = parts.map((p) => stepTarget(p, kind, folder));
+    const named = kind === 'mcp' || kind === 'tool' || kind === 'todo';
+    const names = [...new Set(parts.map((p, i) => (named ? [stepLabel(p.tool), targets[i].name].filter(Boolean).join(' ') : targets[i].name)).filter(Boolean))];
+    let ms = 0;
+    for (const p of parts) if (p.startedAt && p.endedAt && p.endedAt > p.startedAt) ms += p.endedAt - p.startedAt;
+    return (
+      <Step kind={kind} state="done" parts={parts.map((p) => p.id).join(' ')} extra="step-group" label={groupPhrase(kind, parts.map((p) => p.tool), targets.map((t) => t.full))} title={names.join(', ')} tip={targets.map((t) => t.full).join('\n')} mono={targets[0].mono} meta={formatStepMs(ms)}>
+        {() => (
+          <div class="group-steps">
+            {parts.map((p) => (
+              <ToolCard key={p.id} part={p} live={live} inGroup />
+            ))}
+          </div>
+        )}
+      </Step>
+    );
+  },
+  (a, b) => a.live === b.live && a.parts.length === b.parts.length && a.parts.every((p, i) => p === b.parts[i]),
+);
 
 function ToolDetails({ part, kind, running }: { part: Extract<Part, { type: 'tool' }>; kind: StepKind; running: boolean }) {
   const input = pretty(part.input);
@@ -270,8 +314,8 @@ const PartView = memo(function PartView({ part, live, last }: { part: Part; live
 const isStep = (p: Part): boolean => p.type === 'tool' || (p.type === 'reasoning' && p.text.trim() !== '');
 
 /**
- * Steps that follow one another (thinking, tool calls) are drawn as one timeline, joined by
- * a rail; text, files and notices stand between timelines as they are.
+ * Steps that follow one another (thinking, tool calls) are drawn as one timeline; text, files
+ * and notices stand between timelines as they are.
  */
 function groupSteps(parts: Part[]): (Part | Part[])[] {
   const out: (Part | Part[])[] = [];
@@ -288,26 +332,53 @@ function groupSteps(parts: Part[]): (Part | Part[])[] {
   return out;
 }
 
+/** What folds with what: finished tool calls of one kind, made by the same caller. Everything else stands alone. */
+function foldKey(p: Part): string | undefined {
+  if (p.type !== 'tool' || p.sub || p.status === 'error' || p.status === 'running' || p.status === 'pending') return undefined;
+  const kind = stepKind(p.tool);
+  return foldsTogether(kind) ? `${kind}|${p.parentCallId ?? ''}` : undefined;
+}
+
 /**
- * Parts drawn as they are in a reply, outside the conversation: a sub-agent's transcript.
- * Nothing here is paced: the text is already written.
+ * Within one timeline, two or more finished steps of the same kind in a row become one
+ * line. A failed step and a running one always keep a line of their own.
  */
-export function PartList({ parts, live }: { parts: Part[]; live: boolean }) {
+function foldSteps(run: Part[]): (Part | ToolPartT[])[] {
+  const out: (Part | ToolPartT[])[] = [];
+  for (let i = 0; i < run.length; ) {
+    const key = foldKey(run[i]);
+    let j = i + 1;
+    while (key !== undefined && j < run.length && foldKey(run[j]) === key) j++;
+    if (j - i >= 2) out.push(run.slice(i, j) as ToolPartT[]);
+    else out.push(run[i]);
+    i = j > i + 1 ? j : i + 1;
+  }
+  return out;
+}
+
+/** The parts of a reply in order: prose, and between it the timelines of steps. `lastId`: the part being written. */
+function Parts({ parts, live, lastId }: { parts: Part[]; live: boolean; lastId?: string }) {
   return (
     <>
       {groupSteps(parts).map((g) =>
         Array.isArray(g) ? (
           <div class="steps" key={g[0].id}>
-            {g.map((p) => (
-              <PartView key={p.id} part={p} live={live} last={false} />
-            ))}
+            {foldSteps(g).map((p) => (Array.isArray(p) ? <StepGroup key={p[0].id} parts={p} live={live} /> : <PartView key={p.id} part={p} live={live} last={p.id === lastId} />))}
           </div>
         ) : (
-          <PartView key={g.id} part={g} live={live} last={false} />
+          <PartView key={g.id} part={g} live={live} last={g.id === lastId} />
         ),
       )}
     </>
   );
+}
+
+/**
+ * Parts drawn as they are in a reply, outside the conversation: a sub-agent's transcript.
+ * Nothing here is paced: the text is already written.
+ */
+export function PartList({ parts, live }: { parts: Part[]; live: boolean }) {
+  return <Parts parts={parts} live={live} />;
 }
 
 /** The reply as Markdown: its text parts, without thinking or tool calls. */
@@ -553,17 +624,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
           <IconClose size={12} />
         </button>
       )}
-      {groupSteps(message.parts).map((g) =>
-        Array.isArray(g) ? (
-          <div class="steps" key={g[0].id}>
-            {g.map((p) => (
-              <PartView key={p.id} part={p} live={live} last={p.id === lastId} />
-            ))}
-          </div>
-        ) : (
-          <PartView key={g.id} part={g} live={live} last={g.id === lastId} />
-        ),
-      )}
+      <Parts parts={message.parts} live={live} lastId={lastId} />
       {empty && live && (
         <div class="typing" aria-label="Working">
           <span />

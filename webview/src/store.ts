@@ -39,7 +39,8 @@ const EMPTY: ViewState = {
   scheduled: [],
   sessionUsage: undefined,
   usage: undefined,
-  avatar: { enabled: true, style: 'buddy' },
+  // Off until the host says otherwise: a user who turned the companion off must not have its bundle loaded at start-up.
+  avatar: { enabled: false, style: 'buddy' },
   zoom: 1,
   htmlPreview: true,
   providerColors: true,

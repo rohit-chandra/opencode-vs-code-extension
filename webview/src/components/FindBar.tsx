@@ -49,6 +49,12 @@ function collect(root: HTMLElement, query: string): Hit[] {
       // Placed after the step's own line, which is on the page and may hold matches of its own.
       if (count) placed.push({ anchor: lastNode(step), hit: { step, count } });
     }
+    // A folded group of steps is one stop too: opening it puts its steps on the page, and the search goes on into them.
+    for (const group of root.querySelectorAll<HTMLElement>('.step-group[data-parts]:not(.open)')) {
+      let count = 0;
+      for (const id of (group.dataset.parts ?? '').split(' ')) count += folded.get(id) ?? 0;
+      if (count) placed.push({ anchor: lastNode(group), hit: { step: group, count } });
+    }
   }
   placed.sort((a, b) => (a.anchor === b.anchor ? 0 : a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   return placed.map((p) => p.hit);

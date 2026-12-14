@@ -165,74 +165,11 @@ p {
   flex-direction: column;
 }
 
-/* The stage is Agent Smith's home: large and centred on an empty chat, a slim status strip once a conversation exists. */
-.stage {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--oh-border);
-}
-.stage {
-  position: relative;
-}
-.stage-oki {
-  flex: none;
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  transition: width 0.3s ease, height 0.3s ease;
-}
-.stage-swap {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  opacity: 0;
-  color: var(--oh-muted);
-}
-.stage:hover .stage-swap,
-.stage-swap:focus-visible {
-  opacity: 1;
-}
+
 .oki {
   width: 100%;
   height: 100%;
   display: block;
-}
-.stage-text {
-  min-width: 0;
-}
-.stage-caption {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stage-sub {
-  color: var(--oh-muted);
-  font-size: 0.9em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.is-empty .stage {
-  flex-direction: column;
-  gap: 0;
-  padding: 18px 12px 0;
-  border-bottom: 0;
-}
-.is-empty .stage-oki {
-  width: min(210px, 58vw);
-  height: min(210px, 58vw);
-}
-.is-empty .stage-caption {
-  font-size: 1.35em;
-  font-weight: 600;
-  white-space: normal;
-  text-align: center;
 }
 
 .welcome {
@@ -262,22 +199,7 @@ kbd {
   border: 1px solid var(--oh-border);
   border-radius: 3px;
 }
-.welcome > .suggestions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: min(100%, 300px);
-}
-.suggestion {
-  padding: 7px 12px;
-  border: 1px solid var(--oh-border);
-  border-radius: var(--oh-radius);
-  text-align: left;
-}
-.suggestion:hover {
-  background: var(--oh-hover);
-  border-color: var(--oh-accent);
-}
+
 .welcome > .callout {
   display: flex;
   gap: 10px;
@@ -1307,18 +1229,9 @@ kbd {
 .send.stop.beside:hover {
   background: var(--oh-hover);
 }
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 6px;
-  min-width: 0;
-}
+
 /* Engine and agent names are short and stay whole; the model name gives way first. */
-.controls > .menu-anchor {
-  flex: none;
-  max-width: 45%;
-}
+
 .menu-anchor {
   position: relative;
   min-width: 0;
@@ -1339,26 +1252,13 @@ kbd {
   background: var(--oh-hover);
   color: var(--vscode-foreground);
 }
-.pill.model {
-  flex: 0 1 auto;
-  min-width: 44px;
-}
+
 .pill-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.usage-btn {
-  width: auto;
-  min-width: 26px;
-  gap: 4px;
-  padding: 0 5px;
-}
-.usage-count {
-  font-size: 0.85em;
-  font-variant-numeric: tabular-nums;
-  color: var(--oh-muted);
-}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -1442,14 +1342,9 @@ kbd {
   color: var(--oh-muted);
   white-space: normal;
 }
-.controls {
-  position: relative;
-}
+
 /* The approvals menu is placed against the control row's right edge, so it stays on screen. */
-.controls > .approvals-anchor {
-  flex: none;
-  position: static;
-}
+
 .approvals-menu {
   left: auto;
   right: 0;
@@ -1458,65 +1353,15 @@ kbd {
 .pill.approvals.auto {
   color: var(--oh-warn);
 }
-.pill.effort {
-  flex: none;
-}
-.pill.effort.costly {
-  color: var(--oh-warn);
-}
-.effort-short {
-  display: none;
-}
-@media (max-width: 460px) {
-  .effort-full {
-    display: none;
-  }
-  .effort-short {
-    display: inline;
-  }
-}
+
 /* Like the approvals menu: placed against the control row, so it stays on screen in a narrow side bar. */
-.controls > .effort-anchor {
-  position: static;
-}
-.effort-menu {
-  left: 0;
-  right: auto;
-  width: min(290px, calc(100vw - 24px));
-  max-height: min(420px, 70vh);
-  overflow-y: auto;
-}
+
 .menu-check {
   flex: none;
   width: 14px;
   margin-top: 2px;
 }
-.menu-tag {
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid var(--oh-border);
-  border-radius: 8px;
-  font-size: 0.8em;
-  opacity: 0.8;
-}
-.menu-warn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--oh-warn);
-  opacity: 1;
-}
-.pill.session-tokens {
-  margin-left: auto;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.pill.session-tokens + .context-meter {
-  margin-left: 0;
-}
-.session-cost {
-  opacity: 0.85;
-}
+
 .menu-sep {
   height: 1px;
   margin: 4px 0;
@@ -2033,10 +1878,9 @@ kbd {
 }
 
 /* A usual side bar: the model name keeps its room. "Ask" becomes a tooltip, and a session with a known cost shows the dollars (tokens move to the tooltip). Auto stays labelled. */
-@media (max-width: 520px) {
-  .pill.approvals.ask .pill-text,
-  .session-tokens.has-cost .session-count,
-  .session-tokens.has-cost .session-sep {
+@media (max-width: 440px) {
+  .pill.approvals .pill-text,
+  .input-row .context-pct {
     display: none;
   }
 }
@@ -2045,16 +1889,10 @@ kbd {
   .pill.approvals .pill-text {
     display: none;
   }
-  .controls {
-    gap: 0;
-  }
-  .controls .pill {
-    padding-inline: 4px;
-  }
+  
+  
   /* The agent name may give way too, after the model name. */
-  .controls > .menu-anchor:not(.approvals-anchor) {
-    flex: 0 1 auto;
-  }
+  
 }
 
 /* Sessions panel: all engines / this engine */
@@ -2245,16 +2083,7 @@ body.vscode-high-contrast-light .app.branded {
   border-color: var(--oh-provider);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oh-provider) 35%, transparent);
 }
-.brand-dot {
-  display: inline-block;
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--oh-provider);
-  vertical-align: 1px;
-}
+
 @media (prefers-reduced-motion: reduce) {
   .app.branded,
   .app.branded .input-box {
@@ -2523,7 +2352,6 @@ body.vscode-light .when-custom input {
   color: var(--vscode-foreground);
 }
 /* The pills after it follow it instead of pushing off to the right themselves. */
-.pill.agents-pill ~ .pill.session-tokens,
 .pill.agents-pill ~ .context-meter {
   margin-left: 0;
 }
@@ -2905,9 +2733,7 @@ button.agent-node.selected {
 }
 /* A side bar whose control row is already full: the dot and the number say it, and the model name keeps its room. */
 @media (max-width: 460px) {
-  .controls:has(.session-tokens) .agents-word {
-    display: none;
-  }
+  
   .agent-detail-head {
     flex-wrap: wrap;
   }
@@ -3267,10 +3093,6 @@ button.agent-node.selected {
     background: transparent;
   }
 }
-.icon-btn.bookmarks-btn .count {
-  font-size: 0.8em;
-  margin-left: 2px;
-}
 
 /* ------------------------------------------------- history: projects */
 .search.with-filter {
@@ -3412,4 +3234,810 @@ button.agent-node.selected {
   border: 1px solid var(--oh-border);
   border-radius: 8px;
   color: var(--oh-muted);
+}
+
+/* ====================================================================== minimal UI
+ * One box to type in, with everything else on its bottom row or behind the "/" button.
+ * Toolbar and composer icons are never tinted with the accent; what is chosen is.
+ */
+.topbar {
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+}
+.topbar .icon-btn {
+  color: var(--oh-muted);
+}
+.topbar .icon-btn:hover,
+.topbar .icon-btn.on {
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+.session-btn > .icon {
+  color: var(--oh-muted);
+  opacity: 0;
+}
+.session-btn:hover > .icon,
+.session-btn:focus-visible > .icon {
+  opacity: 1;
+}
+
+.composer {
+  padding: 6px 10px 10px;
+}
+.input-box {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 6px 5px 10px;
+  border-radius: 10px;
+}
+.input-box textarea {
+  flex: none;
+  width: 100%;
+  padding: 1px 2px;
+}
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin-left: -5px;
+}
+.input-row > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.input-row > .menu-anchor {
+  flex: none;
+  position: static;
+}
+.input-row .icon-btn,
+.input-row .send {
+  border-radius: 6px;
+}
+.input-row .icon-btn {
+  color: var(--vscode-foreground);
+  opacity: 0.8;
+}
+.input-row .icon-btn:hover:not(:disabled),
+.input-row .icon-btn.on {
+  opacity: 1;
+}
+.input-row .icon-btn:disabled {
+  opacity: 0.4;
+}
+.input-row .send {
+  flex: none;
+  margin-left: 2px;
+}
+/* The small menus of the row open above it, against the box's edge they are nearest to. */
+.input-row .menu {
+  bottom: calc(100% + 6px);
+  left: -1px;
+  width: max-content;
+  max-width: min(300px, 100%);
+}
+.input-row .approvals-menu,
+.input-row .later-anchor .menu {
+  left: auto;
+  right: -1px;
+}
+.input-row .approvals-menu {
+  width: min(270px, 100%);
+}
+.input-row .agent-menu {
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+}
+.menu-item:focus-visible {
+  outline-offset: -1px;
+}
+
+/* The model chip: the engine's state, the model and its effort. The name gives way first. */
+.model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 38px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.92em;
+}
+.model-chip:hover,
+.model-chip.on,
+.pill.on {
+  background: var(--vscode-toolbar-hoverBackground, var(--oh-hover));
+}
+.chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-effort {
+  flex: none;
+  color: var(--oh-muted);
+}
+.model-chip.costly .chip-effort {
+  color: var(--oh-warn);
+}
+.input-row .pill {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.input-row .pill.agent-btn {
+  flex: 0 1 auto;
+  min-width: 26px;
+}
+.input-row .pill.agents-pill,
+.input-row .context-meter {
+  margin-left: 0;
+}
+.input-row .context-meter {
+  padding: 5px 4px;
+}
+.slash-btn .alert-dot {
+  bottom: 3px;
+  right: 2px;
+  box-shadow: 0 0 0 1.5px var(--vscode-input-background, #181818);
+}
+@media (max-width: 460px) {
+  .chip-effort,
+  .input-row .agents-word {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .input-row {
+    gap: 1px;
+  }
+  .input-row .agents-word {
+    display: none;
+  }
+}
+/* The narrowest side bar: names go, then the controls close ranks; every icon stays. */
+@media (max-width: 340px) {
+  .agent-btn .pill-text,
+  .input-row .context-pct {
+    display: none;
+  }
+  .model-chip {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .input-row {
+    gap: 0;
+  }
+  .input-row .icon-btn,
+  .input-row .send {
+    width: 23px;
+  }
+  .input-row .pill {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .input-row .context-meter {
+    padding-inline: 2px;
+  }
+  .input-row .send.stop.beside {
+    margin-right: 0;
+  }
+}
+
+/* One line above the box, only while there is something to say. */
+.status-line {
+  min-width: 0;
+  padding: 2px 14px 0;
+  font-size: 0.92em;
+}
+.status-line > .status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-line.bad {
+  color: var(--oh-bad);
+}
+
+/* ---- popups of the message box: the "/" menu and the model picker ---- */
+.oh-pop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: -1px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% + 2px);
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: var(--vscode-menu-background, var(--oh-surface));
+  color: var(--vscode-menu-foreground, inherit);
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
+  text-align: left;
+}
+.cmd-menu {
+  width: 320px;
+  max-height: 60vh;
+  padding-bottom: 5px;
+}
+.cmd-filter {
+  flex: none;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--oh-accent);
+  border-radius: 8px 8px 0 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.cmd-filter::placeholder {
+  color: var(--oh-muted);
+}
+.cmd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cmd-section + .cmd-section {
+  margin-top: 5px;
+  border-top: 1px solid var(--oh-border);
+}
+.cmd-section > h3,
+.pop-title,
+.model-group > h3 {
+  padding: 8px 12px 3px;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--oh-muted);
+}
+.cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - 8px);
+  min-width: 0;
+  margin: 0 4px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  text-align: left;
+}
+.cmd-row:hover,
+.cmd-row.cursor,
+.cmd-list .menu-item.cursor,
+.cmd-effort.cursor {
+  background: var(--oh-hover);
+}
+.cmd-row:focus-visible {
+  outline-offset: -1px;
+}
+.cmd-label {
+  flex: none;
+  min-width: 96px;
+  white-space: nowrap;
+}
+.cmd-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.cmd-value-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chev-right {
+  transform: rotate(-90deg);
+}
+.chev-left {
+  transform: rotate(90deg);
+}
+.chev-up {
+  transform: rotate(180deg);
+}
+.alert-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oh-bad);
+}
+/* A switch drawn inside a row (the row is the control). */
+.switch-mark {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--oh-border);
+  background: var(--vscode-input-background, rgba(128, 128, 128, 0.3));
+}
+.switch-mark::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--oh-muted);
+  transition: transform 0.15s;
+}
+.switch-mark.on {
+  background: var(--oh-accent);
+  border-color: var(--oh-accent);
+}
+.switch-mark.on::after {
+  transform: translateX(12px);
+  background: var(--oh-accent-ink);
+}
+.cmd-back {
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--oh-muted);
+  font-weight: 600;
+  font-size: 0.92em;
+}
+.cmd-sub .menu-item {
+  width: calc(100% - 8px);
+  margin: 0 4px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.cmd-sub .menu-sep {
+  margin: 4px 0;
+}
+.cmd-slash {
+  gap: 8px;
+}
+.cmd-name {
+  flex: none;
+  max-width: 60%;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.93em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-empty {
+  padding: 10px 12px;
+  color: var(--oh-muted);
+}
+.cmd-effort {
+  margin: 0 4px;
+  border-radius: 5px;
+}
+
+/* Effort: a slider with the level names under it. */
+.effort-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 5px;
+  margin: 0 4px;
+}
+.cmd-effort > .effort-row {
+  margin: 0;
+}
+.effort-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.effort-now {
+  margin-left: auto;
+  color: var(--oh-accent);
+  font-size: 0.92em;
+}
+.effort-row.costly .effort-now {
+  color: var(--oh-warn);
+}
+.effort-range {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--oh-accent);
+  cursor: pointer;
+}
+.effort-stops {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  font-size: 0.8em;
+}
+.effort-stop {
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.effort-stop:hover,
+.effort-stop.on {
+  color: var(--vscode-foreground);
+}
+.effort-stop.on {
+  font-weight: 600;
+}
+.effort-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 1.4em;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
+.effort-hint.warn {
+  color: var(--oh-warn);
+}
+
+/* The model picker. */
+.model-pop {
+  width: 296px;
+  max-height: min(70vh, 540px);
+  padding: 2px 0 5px;
+}
+.model-pop-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+.engine-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-left: auto;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 0.92em;
+}
+.engine-switch:hover,
+.engine-switch[aria-expanded='true'] {
+  background: var(--oh-hover);
+}
+.engine-switch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pop-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pop-scroll > .menu-item {
+  width: calc(100% - 8px);
+  margin: 0 4px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.model-pop .search {
+  margin: 4px 8px 4px;
+}
+.model-pop .empty-note {
+  padding: 6px 12px;
+}
+.model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 4px;
+  padding-right: 2px;
+  border-radius: 5px;
+}
+.model-row:hover,
+.model-row.active {
+  background: var(--oh-hover);
+}
+.app.branded .model-row.active {
+  background: color-mix(in srgb, var(--oh-accent) 16%, transparent);
+}
+.model-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  border-radius: 5px;
+  text-align: left;
+}
+.model-pick:focus-visible {
+  outline-offset: -1px;
+}
+.model-name,
+.model-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-sub {
+  color: var(--oh-muted);
+  font-size: 0.88em;
+}
+.model-row .row-check {
+  flex: none;
+  margin: 0 2px;
+}
+.model-row .row-more {
+  width: 24px;
+  height: 24px;
+}
+.model-row .row-more svg {
+  transform: none;
+}
+.model-row:hover .row-more,
+.model-row.active .row-more {
+  opacity: 1;
+}
+.more-models {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px 0;
+  padding: 5px 12px;
+  border-radius: 5px;
+  text-align: left;
+}
+.more-models:hover {
+  background: var(--oh-hover);
+}
+.pop-foot {
+  padding: 6px 12px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.pop-foot.add-model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.model-pop > .menu-sep {
+  flex: none;
+  margin: 5px 0 2px;
+}
+.model-pop > .cmd-row {
+  flex: none;
+}
+
+/* ---- welcome: the mark, and the way back into recent work ---- */
+.welcome {
+  justify-content: center;
+  gap: 18px;
+  padding: 18px 18px 60px;
+}
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.brand-mark h1,
+.welcome .brand-mark h1 {
+  margin: 0;
+  font-size: 1.7em;
+  font-weight: 600;
+}
+.recent {
+  width: 100%;
+  max-width: 300px;
+  text-align: left;
+}
+.recent h2 {
+  padding-bottom: 4px;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--oh-muted);
+}
+.recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.recent-row {
+  display: flex;
+  gap: 12px;
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  text-align: left;
+}
+.recent-row:hover {
+  background: var(--oh-hover);
+}
+.recent-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-time {
+  flex: none;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- quiet steps: small, dim, one line each; the reply's own words are what the eye lands on ---- */
+.steps {
+  font-size: 0.96em;
+  gap: 0;
+}
+.step {
+  gap: 7px;
+  padding-bottom: 0;
+}
+/* No rail between lines; only the steps of an opened group hang on one. */
+.step::before {
+  display: none;
+}
+.step-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+}
+.step-head {
+  min-height: 24px;
+  padding: 2px 5px;
+  color: var(--oh-muted);
+}
+.step-label {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--vscode-foreground) 78%, transparent);
+}
+.step.reasoning .step-label {
+  font-style: italic;
+  color: var(--oh-muted);
+}
+.step-title {
+  flex: 0 1 auto;
+}
+.step-meta {
+  font-size: 0.94em;
+}
+.step.running .step-label {
+  color: var(--vscode-foreground);
+}
+.step.failed > .step-main > .step-head,
+.step.failed > .step-main > .step-head > .step-label {
+  color: var(--oh-bad);
+}
+.step.failed > .step-main > .step-head > .step-title {
+  color: var(--oh-muted);
+}
+/* The mark that a line opens: a small chevron at its end, turned down while it is open. */
+.step-chev {
+  flex: none;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 1.2px 1.2px 0 0;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+.step-label + .step-chev,
+.step-title + .step-chev {
+  margin-left: auto;
+}
+.step.open > .step-main > .step-head > .step-chev {
+  transform: rotate(135deg);
+  margin-top: -3px;
+}
+.step-group.open > .step-main > .step-head > .step-title {
+  display: none;
+}
+.step-group > .step-main > .step-body {
+  padding: 0 0 4px;
+}
+.group-steps {
+  display: flex;
+  flex-direction: column;
+  margin-left: -15px;
+  padding-left: 9px;
+  border-left: 1px solid var(--oh-border);
+  font-size: 1em;
+}
+.step-body {
+  color: var(--vscode-foreground);
+}
+/* Prose keeps its full brightness and a little more air than the steps around it. */
+.msg.assistant > .md {
+  padding-block: 2px;
+}
+
+/* ---- Agent Smith on the edge of the message box ----
+ * A layer over the chat that takes no clicks; only the character himself can be pressed.
+ * He is moved with a transform, so nothing around him is laid out again.
+ */
+.app {
+  position: relative;
+}
+.roamer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+.roamer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 60px;
+  will-change: transform;
+}
+.roamer-hit {
+  position: absolute;
+  left: 22%;
+  top: 20%;
+  width: 56%;
+  height: 64%;
+  border-radius: 40%;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.roamer[data-state='carried'] > .roamer-hit {
+  cursor: grabbing;
+}
+.roamer[data-state='carried'],
+.roamer[data-state='fall'] {
+  z-index: 1;
+}
+/* Room under the last line of a reply, so he never stands in front of it. */
+.with-avatar .messages-list {
+  padding-bottom: 46px;
+}
+/* A long agent name gives way after the model's name has. */
+.input-row > .agent-anchor {
+  flex: 0 1 auto;
+  min-width: 26px;
+}
+.input-row > .model-chip {
+  flex-shrink: 8;
+  min-width: 58px;
+}
+@media (max-width: 440px) {
+  .input-row {
+    gap: 1px;
+  }
+}
+@media (max-width: 340px) {
+  .input-row > .model-chip {
+    min-width: 38px;
+  }
+}
+.input-row .pill.agent-btn {
+  max-width: min(100%, 11em);
 }

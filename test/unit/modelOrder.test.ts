@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modelVersion, newestFirst } from '../../src/shared/modelOrder';
+import { modelVersion, newestFirst, shortList } from '../../src/shared/modelOrder';
 
 const models = (...ids: string[]) => ids.map((modelId) => ({ modelId, name: modelId }));
 const order = (...ids: string[]) => newestFirst(models(...ids)).map((m) => m.modelId);
@@ -105,5 +105,22 @@ describe('newestFirst', () => {
     expect(new Set(out)).toEqual(new Set(input));
     expect(newestFirst(out)).toEqual(out);
     expect(newestFirst([])).toEqual([]);
+  });
+});
+
+describe('shortList', () => {
+  const m = (providerId: string, modelId: string) => ({ providerId, modelId });
+  const providers = [{ models: [m('a', 'a3'), m('a', 'a2'), m('a', 'a1')] }, { models: [m('b', 'b2'), m('b', 'b1')] }, { models: [m('c', 'c1')] }];
+  const ids = (list: { modelId: string }[]) => list.map((x) => x.modelId);
+
+  it('takes the newest of every provider in turn', () => {
+    expect(ids(shortList(providers, undefined))).toEqual(['a3', 'b2', 'c1', 'a2', 'b1']);
+  });
+  it('puts the model in use first, then the ones picked lately', () => {
+    expect(ids(shortList(providers, m('a', 'a1'), [m('b', 'b1'), m('a', 'a1'), m('x', 'gone')]))).toEqual(['a1', 'b1', 'a3', 'b2', 'c1']);
+  });
+  it('never repeats a model and never exceeds the limit', () => {
+    expect(ids(shortList(providers, m('a', 'a3'), [], 3))).toEqual(['a3', 'b2', 'c1']);
+    expect(shortList([], m('a', 'a3'))).toEqual([]);
   });
 });

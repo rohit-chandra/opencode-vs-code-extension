@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { agentsState, base, conversation, nestedAgentsState, stepsState, usageSummary } from './fixtures.mjs';
+import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, usageSummary } from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -42,13 +42,13 @@ const results = [];
 let failed = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(theme = 'dark', width = 400, height = 760) {
+async function open(theme = 'dark', width = 400, height = 760, query = '') {
   const page = await browser.newPage();
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
   const consoleErrors = [];
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
-  await page.goto(`${origin}/?theme=${theme}`);
+  await page.goto(`${origin}/?theme=${theme}${query}`);
   await page.waitForFunction(() => window.__posted.some((m) => m.type === 'ready'));
   // The webview renders at most once per animation frame, and effects run after paint. Give
   // both a chance before the test looks, so slow CI runners see the same thing as fast laptops.
@@ -80,18 +80,48 @@ async function test(name, fn) {
     results.push(`  ok    ${name} (${Date.now() - started} ms)`);
   } catch (err) {
     failed++;
-    results.push(`  FAIL  ${name}\n        ${String(err?.stack ?? err).split('\n').slice(0, 6).join('\n        ')}`);
+    results.push(`  FAIL  ${name}\n        ${String(err?.stack ?? err).split('\n').slice(0, 16).join('\n        ')}`);
   }
 }
 
-await test('empty state: welcome copy, suggestions and a live 3D companion', async () => {
+/** Open the "/" menu, if it is not open yet. */
+async function slashMenu(t) {
+  if (!(await t.page.$('.cmd-menu'))) await t.page.click('.slash-btn');
+  await t.page.waitForSelector('.cmd-menu [data-row]');
+}
+/** Run one row of the "/" menu, named by its `data-row`. */
+async function menuRow(t, id) {
+  await slashMenu(t);
+  await t.page.click(`.cmd-menu [data-row="${id}"]`);
+}
+/** What the host does after `/usage`, `/bookmarks` and the like: it opens a panel. */
+let panelNonce = 100;
+const showPanel = (t, name) => t.host({ type: 'patch', patch: { panel: { name, nonce: ++panelNonce } } });
+/** Open the model popup; with `more`, its whole list with the search box. */
+async function modelPopup(t, more = false) {
+  if (!(await t.page.$('.model-pop'))) await t.page.click('.model-chip');
+  await t.page.waitForSelector('.model-pop');
+  if (more && !(await t.page.$('.model-pop.more'))) {
+    await t.page.click('.more-models');
+    await t.page.waitForSelector('.model-pop.more');
+  }
+}
+/** The one line above the message box, or '' when there is none. */
+const statusText = (t) => t.page.evaluate(() => document.querySelector('.status-line .status-text')?.textContent ?? '');
+
+await test('empty state: the mark, recent sessions and a live 3D companion on the message box', async () => {
   const t = await open();
   await t.host({ type: 'state', state: base });
-  await t.page.waitForSelector('.welcome-line');
-  // The first paint can still show the start-up state; wait for the real one.
-  await t.page.waitForFunction(() => /What are we building\?/.test(document.querySelector('.stage-caption')?.textContent ?? ''));
-  assert.match(await t.text('.welcome-line'), /Chatting through opencode with claude-sonnet-5-5/);
+  await t.page.waitForSelector('.welcome .recent');
+  assert.equal(await t.text('.brand-mark h1'), 'OpenHub');
   assert.equal(await t.text('.session-title'), 'New session');
+  // The header is the title, History and New session; nothing else.
+  assert.deepEqual(await t.page.$$eval('.topbar button', (els) => els.map((b) => b.getAttribute('aria-label') ?? b.className)), ['session-btn', 'History', 'New session']);
+  // No avatar strip, no big avatar, no suggestion buttons, and nothing to say while nothing happens.
+  assert.equal(await t.page.$('.stage, .suggestion, .status-line'), null);
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.placeholder), 'Ask OpenHub');
+  // The latest sessions of this project, newest first, each one click away.
+  assert.deepEqual(await t.page.$$eval('.recent-row', (els) => els.map((e) => [e.querySelector('.recent-title').textContent, e.querySelector('.recent-time').textContent])), [['Refactor the auth middleware', '2m'], ['Why is the CI job flaky?', '5h'], ['Write tests for the usage ledger', '2d']]);
   // The companion bundle loads lazily and must render real WebGL frames.
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer === 'webgl', { timeout: 15000 });
   const f1 = await t.page.$eval('canvas.oki', (c) => Number(c.dataset.frames || 0));
@@ -119,8 +149,19 @@ await test('empty state: welcome copy, suggestions and a live 3D companion', asy
   assert.ok(painted > 0.15, `avatar draws something (${(painted * 100).toFixed(0)}% of pixels)`);
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'idle');
   await t.shot('01-empty-dark');
-  await t.page.click('.suggestion');
-  assert.deepEqual((await t.posted('send'))[0], { type: 'send', text: 'Give me a short tour of this workspace: what it does and where the important code lives.' });
+  await t.page.click('.recent-row');
+  assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'ses_1' }]);
+  // Sessions of the other engines are in the list too, and open in their engine. At most five are shown.
+  const older = Array.from({ length: 6 }, (_, i) => ({ id: `old_${i}`, engine: 'opencode', title: `Older ${i}`, createdAt: 1, updatedAt: Date.now() - (10 + i) * 86400_000 }));
+  await t.host({ type: 'patch', patch: { sessions: [...base.sessions, ...older], otherSessions: [{ id: 'cx_1', engine: 'codex', title: 'Fix flaky checkout test', createdAt: 1, updatedAt: Date.now() - 60 * 60_000 }] } });
+  assert.deepEqual(await t.page.$$eval('.recent-title', (els) => els.map((e) => e.textContent)), ['Refactor the auth middleware', 'Fix flaky checkout test', 'Why is the CI job flaky?', 'Write tests for the usage ledger', 'Older 0']);
+  await t.clearPosted();
+  await t.page.click('.recent li:nth-child(2) .recent-row');
+  assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'cx_1', engine: 'codex' }]);
+  // Nothing to go back to yet: one line on how to start.
+  await t.host({ type: 'patch', patch: { sessions: [], otherSessions: [] } });
+  assert.equal(await t.page.$('.recent'), null);
+  assert.match(await t.text('.welcome-line'), /Type \/ for commands or @ to attach a file\./);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });
@@ -131,10 +172,12 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   await t.page.waitForSelector('.msg.assistant .md');
   assert.equal(await t.text('.session-title'), 'Refactor the auth middleware');
   assert.equal(await t.text('.msg.user .bubble'), 'Why is every request so slow after the auth change?');
-  assert.equal(await t.text('.stage-caption'), 'Ready');
-  assert.match(await t.text('.stage-sub'), /opencode, claude-sonnet-5-5/);
+  // Ready needs no words: the model chip says who answers, and there is no avatar strip.
+  assert.equal(await t.page.$('.stage, .status-line'), null);
+  assert.match(await t.page.$eval('.model-chip', (el) => el.title), /^opencode · anthropic\/claude-sonnet-5-5/);
+  assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 2);
-  assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Bash');
+  assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Command failed');
   assert.ok(await t.page.$('.code .hljs-keyword'), 'code is syntax highlighted');
   assert.equal(await t.text('.code-lang'), 'ts');
   // Under the reply: three icons and no text. The model that answered and what it used are in the
@@ -158,8 +201,11 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.notEqual(await t.page.$eval('.msg.assistant .reply-info-card', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the card covers the reply under it');
   await t.shot('61-reply-details');
   await t.page.mouse.move(2, 2);
-  assert.match(await t.text('.pill.session-tokens'), /^9\.1k · \$0\.04$/);
-  assert.match(await t.page.$eval('.usage-btn', (el) => el.title), /8,240 new input tokens, 15,200 read back from the prompt cache.*612 output tokens, 240 thinking tokens, \$0\.04/);
+  // What the session has cost is in the "/" menu, on the row that opens the usage panel.
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="usage"] .cmd-value-text'), '$0.04');
+  assert.match(await t.page.$eval('.cmd-menu [data-row="usage"]', (el) => el.title), /This session used 9,092 tokens \(\$0\.04\) over 1 reply: 8,240 new input tokens, 15,200 read back from the prompt cache.*612 output tokens, 240 thinking tokens/);
+  await t.page.keyboard.press('Escape');
   assert.ok(await t.page.$('.md table'), 'tables render');
 
   // A step opens to show its input and output.
@@ -193,7 +239,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm3', sessionId: sid, role: 'user', createdAt: Date.now(), parts: [{ id: 'u', type: 'text', text: 'And the tests?' }] } } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm4', sessionId: sid, role: 'assistant', createdAt: Date.now() + 1, parts: [] } } });
   await t.page.waitForSelector('[data-message-id="m4"] .typing');
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Thinking…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'thinking');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'pt', type: 'text', text: 'Run ' } } });
   for (const delta of ['`npm', ' test`', ' to', ' check', ' them.']) {
@@ -201,12 +247,12 @@ await test('streaming: deltas append text and the companion follows along', asyn
     await sleep(40);
   }
   await t.page.waitForFunction(() => document.querySelector('[data-message-id="m4"] .md')?.textContent.trim() === 'Run npm test to check them.');
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Writing…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Writing…');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'speaking');
   await t.shot('03-streaming-dark');
   // A running tool switches the companion to its working mood.
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'bash', callId: 'c9', status: 'running', title: 'npm test' } } });
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Running bash…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash…');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.work), 'build');
   // Stop button and Esc both abort.
@@ -217,24 +263,24 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'bash', callId: 'c9', status: 'completed', title: 'npm test', output: '12 passed' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'success');
   await t.host({ type: 'patch', patch: { activity: 'idle' } });
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'It worked!');
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'excited');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'excited');
   await sleep(450);
   await t.shot('03b-excited-dark');
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Ready', { timeout: 6000 });
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'idle' && !document.querySelector('.status-line'), { timeout: 6000 });
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'idle');
 
   // Next turn: a lookup, then an edit that fails. Agent Smith picks the matching prop, winces, and ends up sad.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm5', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'tl', type: 'tool', tool: 'grep', callId: 'c10', status: 'running' }] } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'search');
-  assert.equal(await t.text('.stage-caption'), 'Looking with grep…');
+  assert.equal(await statusText(t), 'Looking with grep…');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'running' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'edit');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'error', error: 'old_string not found' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'fail');
   await t.host({ type: 'patch', patch: { activity: 'idle' } });
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'That did not work');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'That did not work');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'sad');
   await sleep(500);
   await t.shot('03c-sad-dark');
@@ -243,13 +289,13 @@ await test('streaming: deltas append text and the companion follows along', asyn
   // when it first shows up, then the answer in a second message. Still counts as a success.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm6', sessionId: sid, role: 'user', createdAt: Date.now() + 6, parts: [{ id: 'u6', type: 'text', text: 'Try again' }] } } });
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Thinking…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
   await t.host({ type: 'events', events: [
     { type: 'message.updated', message: { id: 'm7', sessionId: sid, role: 'assistant', createdAt: Date.now() + 7, completedAt: Date.now() + 8, parts: [{ id: 't7', type: 'tool', tool: 'mockmcp_add', callId: 'c12', status: 'completed', output: '42' }] } },
     { type: 'message.updated', message: { id: 'm8', sessionId: sid, role: 'assistant', createdAt: Date.now() + 9, completedAt: Date.now() + 10, parts: [{ id: 't8', type: 'text', text: 'The answer is 42.' }] } },
   ] });
   await t.host({ type: 'patch', patch: { activity: 'idle' } });
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'It worked!');
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'excited');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'excited');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
@@ -325,8 +371,42 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   await t.shot('05-attachments-dark');
   await t.page.click('.attachments .chip:nth-child(2) .chip-x');
   assert.deepEqual(await t.posted('removeAttachment'), [{ type: 'removeAttachment', id: 'a2' }]);
-  await t.page.click('button[aria-label="Attach files"]');
+  // The + button: a file from the computer, a file of the project, or the file open in the editor.
+  assert.equal(await t.page.$eval('.plus-btn', (el) => el.getAttribute('aria-expanded')), 'false');
+  await t.page.click('.plus-btn');
+  await t.page.waitForSelector('.plus-menu');
+  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file']);
+  await t.page.click('.plus-menu .menu-item');
   assert.equal((await t.posted('pickFiles')).length, 1);
+  await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
+  // "Mention file" types the @ and opens the file list, as if it had been typed.
+  await t.page.$eval('textarea', (el) => el.focus());
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('a');
+  await t.page.keyboard.up('Control');
+  await t.page.keyboard.type('see');
+  await t.clearPosted();
+  await t.page.click('.plus-btn');
+  await t.page.click('.plus-menu .menu-item:nth-child(2)');
+  assert.equal(await t.page.$eval('textarea', (el) => el.value), 'see @');
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  const mention = (await t.posted('searchFiles')).pop();
+  assert.equal(mention.query, '');
+  await t.host({ type: 'fileResults', requestId: mention.requestId, files: [{ path: '/work/app/README.md', relative: 'README.md' }] });
+  await t.page.waitForSelector('.popup .popup-item');
+  await t.page.keyboard.press('Escape');
+  // With a file open in the editor, the menu offers it too; Esc closes the menu and returns to the message.
+  await t.host({ type: 'patch', patch: { activeFile: { path: '/work/app/src/app.ts', name: 'src/app.ts' } } });
+  await t.page.click('.plus-btn');
+  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Add the current file']);
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  await t.page.click('.plus-btn');
+  await t.page.click('.plus-menu .menu-item:nth-child(3)');
+  assert.equal((await t.posted('addActiveFile')).length, 1);
+  await t.host({ type: 'patch', patch: { activeFile: null } });
 
   // Pasting an image from the clipboard turns into an attachment with its bytes.
   await t.clearPosted();
@@ -549,21 +629,18 @@ await test('model picker: Claude Code and Codex can add a model by name', async 
     { providerId: 'claude-code', modelId: 'opusplan', name: 'Opus Plan Mode', description: 'Opus while planning, Sonnet for the rest' },
   ];
   await t.host({ type: 'state', state: { ...conversation, engine: 'claude-code', model: { providerId: 'claude-code', modelId: 'default' }, providers: [{ id: 'claude-code', name: 'Claude Code', connected: true, models }], recentModels: [] } });
-  await t.page.waitForSelector('.pill.model');
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .list .row');
-  assert.deepEqual(await t.page.$$eval('.sheet .group:not(.recent) .row-title', (els) => els.map((e) => e.textContent)), models.map((m) => m.name));
+  await t.page.waitForSelector('.model-chip');
+  await modelPopup(t, true);
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-group .model-name', (els) => els.map((e) => e.textContent)), models.map((m) => m.name));
   assert.match(await t.text('.add-model'), /First the models Claude Code reports for your account, then every other Claude version, by name\. Missing one\?/);
-  await new Promise((r) => setTimeout(r, 400)); // let the sheet finish sliding in
   await t.shot('18-claude-models');
   await t.clearPosted();
   await t.page.click('.add-model .btn');
   assert.deepEqual(await t.posted('addModel'), [{ type: 'addModel' }]);
-  assert.equal(await t.page.$('.sheet'), null);
+  assert.equal(await t.page.$('.model-pop'), null);
   // Engines whose list is already complete (opencode, Direct BYOK, Copilot) have no such button.
   await t.host({ type: 'state', state: conversation });
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .list .row');
+  await modelPopup(t, true);
   assert.equal(await t.page.$('.add-model'), null);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
@@ -575,7 +652,7 @@ await test('permission and question prompts', async () => {
   await t.page.waitForSelector('.request');
   assert.equal(await t.text('.request-title'), 'Allow bash?');
   assert.equal(await t.text('.request-detail'), 'rm -rf dist && npm run build');
-  assert.equal(await t.text('.stage-caption'), 'Needs your OK');
+  assert.equal(await statusText(t), 'Waiting for your approval');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'waiting');
   await sleep(500);
   await t.shot('06-permission-dark');
@@ -595,10 +672,18 @@ await test('permission and question prompts', async () => {
 await test('MCP panel: status of every server and a working toggle switch', async () => {
   const t = await open();
   await t.host({ type: 'state', state: conversation });
-  await t.page.waitForSelector('.mcp-btn');
-  assert.equal(await t.text('.mcp-btn .badge'), '1');
-  assert.ok(await t.page.$('.mcp-btn .alert-dot'), 'a dot flags servers that need attention');
-  await t.page.click('.mcp-btn');
+  // A server that failed or wants a sign-in needs the user now: the "/" button carries the dot, and the row says how many are connected.
+  await t.page.waitForSelector('.slash-btn');
+  assert.ok(await t.page.$('.slash-btn .alert-dot'), 'a dot flags servers that need attention');
+  assert.match(await t.page.$eval('.slash-btn', (el) => el.getAttribute('aria-label')), /an MCP server needs attention/);
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="mcp"] .cmd-value-text'), '1 of 4');
+  assert.equal(await t.text('.cmd-menu [data-row="mcp"] .cmd-hint'), 'Some need attention');
+  assert.ok(await t.page.$('.cmd-menu [data-row="mcp"] .alert-mark'));
+  await t.clearPosted();
+  await menuRow(t, 'mcp');
+  assert.equal((await t.posted('mcpRefresh')).length, 1);
+  assert.equal(await t.page.$('.cmd-menu'), null);
   await t.page.waitForSelector('.sheet .row.mcp');
   assert.match(await t.text('.sheet-lede'), /1 of 4 connected for opencode/);
   const rows = await t.page.$$eval('.row.mcp', (els) => els.map((e) => ({ name: e.querySelector('.row-title').textContent, sub: e.querySelector('.row-sub').textContent, on: e.querySelector('.switch').getAttribute('aria-checked') })));
@@ -614,7 +699,9 @@ await test('MCP panel: status of every server and a working toggle switch', asyn
   // The host confirms; the switch and the badge follow.
   await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => (m.name === 'postgres' ? { ...m, status: 'connected', enabled: true } : m)) } });
   await t.page.waitForFunction(() => document.querySelector('.row.mcp:nth-child(2) .switch').getAttribute('aria-checked') === 'true');
-  assert.equal(await t.text('.mcp-btn .badge'), '2');
+  await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => ({ ...m, status: m.status === 'disabled' ? 'disabled' : 'connected', enabled: m.status !== 'disabled' })) } });
+  await t.page.waitForFunction(() => !document.querySelector('.slash-btn .alert-dot'));
+  await t.host({ type: 'patch', patch: { mcp: conversation.mcp.map((m) => (m.name === 'postgres' ? { ...m, status: 'connected', enabled: true } : m)) } });
   // Switches work from the keyboard and Escape closes the sheet.
   await t.page.focus('.row.mcp:nth-child(3) .switch');
   await t.page.keyboard.press('Space');
@@ -696,7 +783,7 @@ await test('/help and /doctor output can be closed; a session can be used as con
 
   // Sessions panel: every session except the open one can be attached as condensed context.
   await t.clearPosted();
-  await t.page.click('.icon-btn[title="Sessions"]');
+  await t.page.click('.icon-btn[title="History"]');
   await t.page.waitForSelector('.sheet .list .row');
   const rows = await t.page.$$eval('.sheet .list > li', (els) => els.map((e) => !!e.querySelector('[aria-label^="Use "]')));
   assert.equal(rows.filter((x) => !x).length, 1, 'the open session cannot be attached to itself');
@@ -717,8 +804,7 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
   let f = await frame();
   assert.equal(f.provider, 'anthropic');
   assert.equal(f.top, 'rgb(217, 119, 87)');
-  assert.ok(await t.page.$('.stage-sub .brand-dot'));
-  assert.match(await t.page.$eval('.pill.model', (el) => el.title), /Anthropic \(Claude\)/);
+  assert.match(await t.page.$eval('.model-chip', (el) => el.title), /Anthropic \(Claude\)/);
   await t.shot('15-provider-claude');
   await t.host({ type: 'patch', patch: { engine: 'codex', model: { providerId: 'codex', modelId: 'default' } } });
   // The colour fades over a quarter second.
@@ -739,7 +825,7 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
   const now = Date.now();
   const sessions = ['claude-code', 'opencode', 'vscode-lm', 'codex', 'direct'].map((engine, i) => ({ id: `e${i}`, engine, title: `Session ${i}`, createdAt: now - i * 60000, updatedAt: now - i * 60000 }));
   await t.host({ type: 'patch', patch: { sessions, sessionId: 'e1' } });
-  await t.page.click('.icon-btn[title="Sessions"]');
+  await t.page.click('.icon-btn[title="History"]');
   await t.page.waitForSelector('.segmented > button.on');
   const mixed = await t.page.$eval('.segmented > button.on', (el) => getComputedStyle(el).backgroundColor);
   // 20% of opencode's yellow (232, 197, 71) over nothing.
@@ -762,8 +848,11 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
 await test('usage panel: this session, totals, per provider and model, per day', async () => {
   const t = await open('dark', 400, 980);
   await t.host({ type: 'state', state: { ...conversation, usage: usageSummary } });
-  await t.page.waitForSelector('.usage-btn');
-  await t.page.click('.usage-btn');
+  // "Usage and cost" in the "/" menu runs /usage; the host answers by opening the panel.
+  await t.page.waitForSelector('.slash-btn');
+  await menuRow(t, 'usage');
+  assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/usage' }]);
+  await showPanel(t, 'usage');
   await t.page.waitForSelector('.sheet .stats');
   assert.equal((await t.posted('usageRefresh')).length, 1);
   const stats = await t.page.$$eval('.usage-section:first-of-type .stat', (els) => els.map((e) => `${e.querySelector('.stat-label').textContent}=${e.querySelector('.stat-value').textContent}`));
@@ -805,7 +894,7 @@ await test('sessions panel: search, switch, rename, delete, new', async () => {
   assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'ses_2' }]);
   assert.equal(await t.page.$('.sheet'), null);
 
-  await t.page.click('button[aria-label="Sessions"]');
+  await t.page.click('button[aria-label="History"]');
   await t.page.waitForSelector('.row.session');
   await t.page.hover('.row.session:nth-child(3)');
   await t.page.click('.row.session:nth-child(3) button[title="Rename"]');
@@ -977,36 +1066,365 @@ await test('sessions panel: all projects, a session of another project to read, 
   await t.page.close();
 });
 
-await test('engine, model and agent pickers', async () => {
-  const t = await open();
-  await t.host({ type: 'state', state: conversation });
-  await t.page.waitForSelector('.controls .pill');
-  await t.page.click('.controls .pill');
-  await t.page.waitForSelector('.menu .menu-item');
-  const engines = await t.page.$$eval('.menu .menu-item', (els) => els.map((e) => e.textContent.trim()));
-  // Engines that sign in with a plan first; Direct BYOK (API keys only) last.
-  assert.deepEqual(engines.slice(0, 5), ['opencodev1.19.6', 'Claude Codev2.1.328', 'Codex (ChatGPT)not available', 'Copilot / VS Code models', 'Direct BYOKready']);
-  await t.shot('10-engine-menu-dark');
+await test('the / menu: everything in one small menu, with a filter, the keyboard, and the right message behind every row', async () => {
+  const t = await open('dark', 400, 760);
+  await t.host({ type: 'state', state: { ...conversation, bookmarks: ['m2'] } });
+  await t.page.waitForSelector('.slash-btn');
+  assert.equal(await t.page.$eval('.slash-btn', (el) => `${el.getAttribute('aria-haspopup')} ${el.getAttribute('aria-expanded')}`), 'dialog false');
+  await t.page.click('.slash-btn');
+  await t.page.waitForSelector('.cmd-menu [data-row]');
+  assert.equal(await t.page.$eval('.slash-btn', (el) => el.getAttribute('aria-expanded')), 'true');
+  // The filter has the focus as soon as the menu is open.
+  assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Filter commands');
+  // Small: about 320 px wide, at most 60% of the view high (it scrolls inside), above the message box on its left.
+  const box = await t.page.$eval('.cmd-menu', (el) => { const r = el.getBoundingClientRect(); const b = document.querySelector('.input-box').getBoundingClientRect(); const l = el.querySelector('.cmd-list'); return { width: r.width, height: r.height, left: r.left, top: r.top, bottom: r.bottom, boxLeft: b.left, boxTop: b.top, scrolls: l.scrollHeight > l.clientHeight, view: window.innerHeight }; });
+  assert.ok(Math.abs(box.width - 320) <= 2 && box.height <= box.view * 0.6 + 1 && box.top >= 0 && box.bottom <= box.boxTop && Math.abs(box.left - box.boxLeft) <= 2 && box.scrolls, JSON.stringify(box));
+  // Six sections, each with its rows: a label, a dim hint, and what is set now.
+  const sections = await t.page.$$eval('.cmd-section', (els) => els.map((e) => [e.querySelector('h3').textContent, [...e.querySelectorAll('[data-row]')].map((r) => r.dataset.row).join(' ')]));
+  assert.deepEqual(sections, [
+    ['Context', 'attach mention'],
+    ['Session', 'history bookmarks export new'],
+    ['Model', 'engine model agent'],
+    ['Customize', 'mcp providers commands'],
+    ['View', 'usage avatar avatar-style'],
+    ['Support', 'doctor feedback'],
+  ]);
+  const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
+  assert.deepEqual(await rowText('attach'), ['Attach file', 'From your computer', '']);
+  assert.deepEqual(await rowText('bookmarks'), ['Bookmarks', 'Saved replies', '1']);
+  assert.deepEqual(await rowText('engine'), ['Engine', '', 'opencode']);
+  assert.deepEqual(await rowText('model'), ['Switch model', '', 'Claude Sonnet 5.5']);
+  assert.deepEqual(await rowText('agent'), ['Agent', '', 'build']);
+  assert.deepEqual(await rowText('mcp'), ['MCP servers', 'Some need attention', '1 of 4']);
+  assert.deepEqual(await rowText('usage'), ['Usage and cost', 'This session', '$0.04']);
+  assert.ok(await t.page.$$eval('.cmd-menu .cmd-row', (els) => els.every((e) => e.tagName === 'BUTTON' && /^menuitem/.test(e.getAttribute('role')))));
+  await t.shot('60-slash-menu-dark');
+  await t.page.$eval('.cmd-list', (el) => (el.scrollTop = el.scrollHeight));
+  await t.shot('60b-slash-menu-end');
+  await t.page.$eval('.cmd-list', (el) => (el.scrollTop = 0));
+
+  // Keyboard: the arrows move, Enter runs, Esc closes and gives the keyboard back to the message box.
+  const cursor = () => t.page.$eval('.cmd-menu .cursor', (el) => el.dataset.row);
+  assert.equal(await cursor(), 'attach');
+  assert.equal(await t.page.$eval('.cmd-filter', (el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.dataset.row), 'attach');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
+  assert.equal(await cursor(), 'history');
+  await t.page.keyboard.press('ArrowUp');
+  await t.page.keyboard.press('ArrowUp');
+  await t.page.keyboard.press('ArrowUp');
+  assert.equal(await cursor(), 'feedback', 'the cursor wraps around');
+  assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
+  await t.page.keyboard.press('ArrowDown');
   await t.clearPosted();
-  await t.page.click('.menu .menu-item:nth-child(5)');
-  assert.deepEqual(await t.posted('setEngine'), [{ type: 'setEngine', engine: 'direct' }]);
-  assert.equal(await t.page.$('.menu'), null);
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('pickFiles'), [{ type: 'pickFiles' }]);
+  await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
+  await slashMenu(t);
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  // A click outside closes it too.
+  await slashMenu(t);
+  await t.page.mouse.click(200, 120);
+  await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
 
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .group');
-  assert.deepEqual(await t.page.$$eval('.sheet .group h3', (els) => els.map((e) => e.textContent)), ['Anthropic', 'OpenRouter', 'Ollama (local)']);
-  await t.shot('11-models-panel-dark');
-  await t.page.type('.sheet .search input', 'qwen');
-  await t.page.waitForFunction(() => document.querySelectorAll('.sheet .row').length === 1);
-  await t.page.click('.sheet .row .row-main');
-  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'openrouter', modelId: 'qwen/qwen3-coder' } }]);
-
-  await t.page.click('.controls .menu-anchor:nth-of-type(2) .pill, .controls .menu-anchor:last-of-type .pill');
-  await t.page.waitForSelector('.menu .menu-item');
-  await t.page.click('.menu .menu-item:nth-child(2)');
+  // Every row does what its header button, pill or command did before.
+  const run = async (id) => {
+    await t.clearPosted();
+    await menuRow(t, id);
+  };
+  await run('mention');
+  assert.equal(await t.page.$eval('textarea', (el) => el.value), '@');
+  assert.equal((await t.posted('searchFiles')).pop().query, '');
+  await t.page.$eval('textarea', (el) => el.focus());
+  await t.page.keyboard.press('Backspace');
+  await run('history');
+  await t.page.waitForSelector('.sheet .list .row');
+  assert.equal(await t.text('.sheet-head h2'), 'Sessions');
+  assert.equal(await t.page.$('.cmd-menu'), null);
+  await t.page.keyboard.press('Escape');
+  for (const [id, text] of [['bookmarks', '/bookmarks'], ['export', '/export'], ['usage', '/usage'], ['doctor', '/doctor']]) {
+    await run(id);
+    assert.deepEqual(await t.posted('send'), [{ type: 'send', text }], id);
+  }
+  await run('new');
+  assert.deepEqual(await t.posted('newSession'), [{ type: 'newSession' }]);
+  await run('providers');
+  assert.deepEqual(await t.posted('manageProviders'), [{ type: 'manageProviders' }]);
+  await run('feedback');
+  assert.deepEqual(await t.posted('openFeedback'), [{ type: 'openFeedback' }]);
+  await run('mcp');
+  assert.deepEqual(await t.posted('mcpRefresh'), [{ type: 'mcpRefresh' }]);
+  await t.page.waitForSelector('.sheet .row.mcp');
+  await t.page.keyboard.press('Escape');
+  // Engine and Agent open their list inside the menu; Back (or the left arrow) returns.
+  await run('engine');
+  await t.page.waitForSelector('.cmd-menu .engine-item');
+  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['back', 'engine:opencode', 'engine:claude-code', 'engine:codex', 'engine:vscode-lm', 'engine:direct', 'engine:providers']);
+  assert.equal(await t.page.$eval('.cmd-menu [data-row="engine:opencode"]', (el) => el.getAttribute('aria-checked')), 'true');
+  await t.shot('60c-slash-menu-engines');
+  await t.page.keyboard.press('ArrowLeft');
+  await t.page.waitForSelector('.cmd-menu [data-row="engine"]');
+  await t.page.click('.cmd-menu [data-row="engine"]');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('setEngine'), [{ type: 'setEngine', engine: 'claude-code' }]);
+  await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
+  await run('agent');
+  await t.page.click('.cmd-menu [data-row="agent:plan"]');
   assert.deepEqual(await t.posted('setAgent'), [{ type: 'setAgent', agent: 'plan' }]);
+  // "Switch model" opens the model popup.
+  await run('model');
+  await t.page.waitForSelector('.model-pop .model-row');
+  assert.equal(await t.page.$('.cmd-menu'), null);
+  await t.page.keyboard.press('Escape');
+  // The Agent Smith switch: the menu stays open, and the row follows the setting.
+  await run('avatar');
+  assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', enabled: false }]);
+  assert.ok(await t.page.$('.cmd-menu'));
+  await t.page.keyboard.press('Escape');
+
+  // "Slash commands": the full list, filtered by typing. One without an argument runs; one with an argument waits in the box.
+  await run('commands');
+  await t.page.waitForSelector('.cmd-menu .cmd-slash');
+  assert.equal(await t.page.$$eval('.cmd-menu .cmd-slash', (els) => els.length), conversation.commands.length);
+  assert.equal(await t.page.$eval('.cmd-filter', (el) => el.placeholder), 'Filter slash commands…');
+  await t.page.keyboard.type('comp');
+  await t.page.waitForFunction(() => document.querySelectorAll('.cmd-menu .cmd-slash').length === 1);
+  assert.equal(await t.text('.cmd-menu .cmd-slash .cmd-name'), '/compact');
+  await t.page.keyboard.press('ArrowDown');
+  await t.clearPosted();
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/compact' }]);
+
+  // The filter of the menu itself: rows by their words, and slash commands under them.
+  await slashMenu(t);
+  await t.page.keyboard.type('mcp');
+  await t.page.waitForFunction(() => document.querySelectorAll('.cmd-menu [data-row]').length === 2);
+  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['mcp', '/mcp']);
+  assert.deepEqual(await t.page.$$eval('.cmd-section h3', (els) => els.map((e) => e.textContent)), ['Customize', 'Slash commands']);
+  await t.shot('60d-slash-menu-filter');
+  for (let i = 0; i < 3; i++) await t.page.keyboard.press('Backspace');
+  await t.page.keyboard.type('review');
+  await t.page.waitForFunction(() => document.querySelector('.cmd-menu [data-row]')?.dataset.row === '/review');
+  assert.equal(await t.text('.cmd-menu .cmd-slash .tag'), 'opencode');
+  await t.clearPosted();
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
+  assert.equal(await t.page.$eval('textarea', (el) => el.value), '/review ');
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  assert.deepEqual(await t.posted('send'), []);
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('a');
+  await t.page.keyboard.up('Control');
+  await t.page.keyboard.press('Backspace');
+  await slashMenu(t);
+  await t.page.keyboard.type('zzzz');
+  await t.page.waitForFunction(() => document.querySelector('.cmd-empty')?.textContent === 'Nothing matches.');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.press('Escape');
+
+  // Typing / in the message box still opens the inline command list, not the menu.
+  await t.page.keyboard.type('/');
+  await t.page.waitForSelector('.composer > .popup .popup-item');
+  assert.equal(await t.page.$('.cmd-menu'), null);
+  await t.page.keyboard.press('Escape');
+  await t.page.keyboard.press('Backspace');
+  // An engine without agents, a model without effort, nothing bookmarked: those rows are simply not there.
+  await t.host({ type: 'patch', patch: { agents: [], agent: null, bookmarks: [], mcp: [] } });
+  await slashMenu(t);
+  assert.equal(await t.page.$('.cmd-menu [data-row="agent"], .cmd-menu .cmd-effort'), null);
+  assert.equal(await t.page.$('.slash-btn .alert-dot'), null);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
+
+  // Never wider than the view: 300 px, light theme.
+  const narrow = await open('light', 300, 600);
+  await narrow.host({ type: 'state', state: conversation });
+  await slashMenu(narrow);
+  const nb = await narrow.page.$eval('.cmd-menu', (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, height: r.height, fits: el.querySelector('.cmd-list').scrollWidth <= el.querySelector('.cmd-list').clientWidth }; });
+  assert.ok(nb.left >= 0 && nb.right <= 300 && nb.top >= 0 && nb.height <= 361 && nb.fits, JSON.stringify(nb));
+  await narrow.shot('60e-slash-menu-light-narrow');
+  assert.deepEqual(narrow.consoleErrors, []);
+  await narrow.page.close();
+});
+
+await test('composer: one box with everything on its bottom row, and nothing overflows at 300, 400 and 700 px', async () => {
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id }));
+  const providers = [{ ...conversation.providers[0], models: [{ ...conversation.providers[0].models[0], name: 'Claude Sonnet 5.5 (1M context, preview)', efforts: levels, defaultEffort: 'medium' }] }];
+  // The fullest row there is: effort, an agent with a long name, running sub-agents, a context ring with its percentage, Auto.
+  const agents = agentsState();
+  const reply = { id: 'm9', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now() - 500, completedAt: Date.now() - 400, model: conversation.model, usage: { input: 900_000, output: 500, reasoning: 0, cacheRead: 0, cacheWrite: 0, cost: 1 }, parts: [{ id: 'm9p', type: 'text', text: 'Done.' }] };
+  const full = { ...conversation, providers, effort: 'xhigh', approvals: 'auto', agents: [{ name: 'documentation-writer' }, { name: 'plan' }], agent: 'documentation-writer', activity: 'busy', messages: [...agents.messages.slice(0, 2), reply, agents.messages[2]] };
+  for (const [width, theme] of [[300, 'dark'], [400, 'light'], [700, 'dark']]) {
+    const t = await open(theme, width, 700);
+    await t.host({ type: 'state', state: full });
+    await t.page.waitForSelector('.input-row .agents-pill');
+    await t.page.waitForSelector('.input-row .context-meter');
+    await t.page.focus('textarea');
+    await t.page.keyboard.type('a message, so that Send and Stop are both there');
+    await t.page.waitForSelector('.send.stop.beside');
+    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
+    assert.equal(row.fits, true, `the row fits at ${width} px`);
+    assert.deepEqual(row.out, [], `every control is whole at ${width} px`);
+    // Left to right: +, /, the model, the agent; then sub-agents, the context ring, approvals, Send later, Stop and Send.
+    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send', 'send'], `order at ${width} px`);
+    assert.equal(await t.page.$eval('.input-box', (el) => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    // Nothing sits under the box any more.
+    assert.equal(await t.page.$('.controls, .session-tokens'), null);
+    assert.ok(await t.page.$eval('.composer', (el) => el.lastElementChild.classList.contains('input-box')));
+    // Labels give way before icons do: the effort first, then the model's name is cut short; the icons all stay.
+    const shown = await t.page.evaluate(() => { const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0; }; const name = document.querySelector('.chip-name'); return { effort: vis('.chip-effort'), agentName: vis('.agent-btn .pill-text'), agentIcon: vis('.agent-btn svg'), autoLabel: vis('.pill.approvals .pill-text'), autoIcon: vis('.pill.approvals svg'), nameCut: name.scrollWidth > name.clientWidth, nameWidth: name.clientWidth, dot: vis('.model-chip .dot') }; });
+    assert.ok(shown.agentIcon && shown.autoIcon && shown.dot && shown.nameWidth >= 16, `icons stay at ${width} px: ${JSON.stringify(shown)}`);
+    if (width === 300) assert.deepEqual([shown.effort, shown.agentName, shown.nameCut], [false, false, true], JSON.stringify(shown));
+    if (width === 700) assert.deepEqual([shown.effort, shown.agentName, shown.autoLabel], [true, true, true], JSON.stringify(shown));
+    // The ring keeps its click, and the icons of the row are not tinted with the accent.
+    await t.clearPosted();
+    await t.page.click('.input-row .context-meter');
+    assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/usage' }]);
+    const tint = await t.page.evaluate(() => ({ accent: getComputedStyle(document.querySelector('.app')).getPropertyValue('--oh-accent').trim(), plus: getComputedStyle(document.querySelector('.plus-btn')).color, slash: getComputedStyle(document.querySelector('.slash-btn')).color, fg: getComputedStyle(document.body).color }));
+    assert.deepEqual([tint.plus, tint.slash], [tint.fg, tint.fg]);
+    await t.shot(`62-composer-${width}`);
+    // Every menu of the row opens inside the view.
+    for (const [button, menu] of [['.plus-btn', '.plus-menu'], ['.agent-btn', '.agent-menu'], ['.pill.approvals', '.approvals-menu'], ['.later-btn', '.later-anchor .menu'], ['.slash-btn', '.cmd-menu'], ['.model-chip', '.model-pop']]) {
+      await t.page.click(button);
+      await t.page.waitForSelector(menu);
+      const r = await t.page.$eval(menu, (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top }; });
+      assert.ok(r.left >= 0 && r.right <= width && r.top >= 0, `${menu} is inside a ${width} px view: ${JSON.stringify(r)}`);
+      assert.equal(await t.page.$eval(button, (el) => el.getAttribute('aria-expanded')), 'true');
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForFunction((m) => !document.querySelector(m), {}, menu);
+    }
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  }
+});
+
+await test('model popup: the five newest, More models with search, the engine switcher, effort and agent', async () => {
+  const t = await open('dark', 400, 760);
+  const openai = { id: 'openai', name: 'OpenAI', connected: true, models: [{ providerId: 'openai', modelId: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', contextWindow: 400000 }, { providerId: 'openai', modelId: 'gpt-6.3-mini', name: 'GPT-6.3 mini', contextWindow: 400000 }] };
+  const providers = [conversation.providers[0], openai, ...conversation.providers.slice(1)];
+  await t.host({ type: 'state', state: { ...conversation, providers } });
+  await t.page.waitForSelector('.model-chip');
+  // The chip: the engine's state as a dot, the model, and nothing else while the model has no effort setting.
+  assert.ok(await t.page.$('.model-chip .dot.ready'));
+  assert.equal(await t.text('.model-chip'), 'Claude Sonnet 5.5');
+  assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'false');
+  await t.clearPosted();
+  await modelPopup(t);
+  assert.equal((await t.posted('modelsShown')).length, 1);
+  assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'true');
+  // Five models: the one in use first (with a check), then the newest of every provider in turn. Each says its maker and context size.
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-row', (els) => els.map((e) => [e.querySelector('.model-name').textContent, e.querySelector('.model-sub').textContent, e.classList.contains('active')])), [
+    ['Claude Sonnet 5.5', 'Anthropic · 1.0M context', true],
+    ['GPT-6.3 Astra', 'OpenAI · 400k context', false],
+    ['Qwen3 Coder', 'OpenRouter · 262k context', false],
+    ['llama3.3:70b', 'Ollama (local)', false],
+    ['Claude Haiku 5.5', 'Anthropic · 200k context', false],
+  ]);
+  assert.ok(await t.page.$('.model-row.active .row-check'));
+  assert.equal(await t.page.$('.model-pop .search'), null);
+  // Small, over the chip, inside the view; the keyboard starts on the model in use and walks the rows.
+  const pop = await t.page.$eval('.model-pop', (el) => { const r = el.getBoundingClientRect(); const c = document.querySelector('.model-chip').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, chipTop: c.top, chipLeft: c.left }; });
+  assert.ok(pop.width >= 270 && pop.width <= 300 && pop.left >= 0 && pop.right <= 400 && pop.top > 60 && pop.bottom <= pop.chipTop, `the popup is small and above the chip: ${JSON.stringify(pop)}`);
+  assert.ok(Math.abs(pop.left - pop.chipLeft) < 30, 'it hangs over the chip');
+  assert.equal(await t.page.evaluate(() => document.activeElement?.closest('.model-row')?.querySelector('.model-name').textContent), 'Claude Sonnet 5.5');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
+  assert.equal(await t.page.evaluate(() => document.activeElement?.closest('.model-row')?.querySelector('.model-name').textContent), 'GPT-6.3 Astra');
+  await t.shot('11-model-popup-dark');
+  await t.clearPosted();
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'openai', modelId: 'gpt-6.3-astra' } }]);
+  assert.equal(await t.page.$('.model-pop'), null);
+  assert.equal(await t.page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', 'the keyboard is back in the message box');
+
+  // More models: the whole list in place, one group per provider, with a search box that has the focus.
+  await modelPopup(t, true);
+  assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Search models');
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-group h3', (els) => els.map((e) => e.textContent)), ['Anthropic', 'OpenAI', 'OpenRouter', 'Ollama (local)']);
+  assert.equal(await t.page.$$eval('.model-pop .model-row', (els) => els.length), 6);
+  const grown = await t.page.$eval('.model-pop', (el) => { const r = el.getBoundingClientRect(); return { top: r.top, right: r.right, height: r.height, view: window.innerHeight }; });
+  assert.ok(grown.top >= 0 && grown.right <= 400 && grown.height <= grown.view * 0.7 + 1, `the grown popup stays inside the view: ${JSON.stringify(grown)}`);
+  await t.shot('11b-model-popup-more');
+  await t.page.keyboard.type('qwen');
+  await t.page.waitForFunction(() => document.querySelectorAll('.model-pop .model-row').length === 1);
+  await t.clearPosted();
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'openrouter', modelId: 'qwen/qwen3-coder' } }]);
+  await modelPopup(t, true);
+  await t.page.keyboard.type('nothing like this');
+  await t.page.waitForFunction(() => /No model matches/.test(document.querySelector('.model-pop')?.textContent ?? ''));
+  // Connecting another provider is at the end of the whole list.
+  await t.clearPosted();
+  await t.page.$eval('.model-pop .pop-foot .btn', (el) => el.click());
+  assert.deepEqual(await t.posted('manageProviders'), [{ type: 'manageProviders' }]);
+
+  // The engine switcher: every engine with its state, plans first and Direct BYOK (API keys only) last.
+  await modelPopup(t);
+  assert.equal(await t.text('.engine-switch'), 'opencode');
+  await t.page.click('.engine-switch');
+  await t.page.waitForSelector('.model-pop .engine-item');
+  assert.deepEqual(await t.page.$$eval('.model-pop .menu-item', (els) => els.map((e) => e.textContent.trim())), ['opencodev1.19.6', 'Claude Codev2.1.328', 'Codex (ChatGPT)not available', 'Copilot / VS Code models', 'Direct BYOKready', 'Sign in, providers and API keys…']);
+  assert.deepEqual(await t.page.$$eval('.model-pop .engine-item .dot', (els) => els.map((e) => e.className.replace('dot ', ''))), ['ready', 'ready', 'unavailable', 'idle', 'ready']);
+  await t.shot('10-engine-menu-dark');
+  await t.clearPosted();
+  await t.page.click('.model-pop .engine-item:nth-of-type(5)');
+  assert.deepEqual(await t.posted('setEngine'), [{ type: 'setEngine', engine: 'direct' }]);
+  // Back on the models, so the new engine's list can be picked from at once.
+  await t.page.waitForSelector('.model-pop .model-row');
+  await t.page.click('.engine-switch');
+  await t.page.click('.model-pop .menu-item:last-of-type');
+  assert.deepEqual(await t.posted('manageProviders'), [{ type: 'manageProviders' }]);
+
+  // The agent: a row at the bottom of the popup, and its own button on the message box, one click from the list.
+  await t.page.keyboard.press('Escape');
+  await modelPopup(t);
+  assert.equal(await t.text('.model-pop > .cmd-row .cmd-value-text'), 'build');
+  await t.page.click('.model-pop > .cmd-row');
+  await t.page.waitForSelector('.model-pop .agent-item');
+  await t.clearPosted();
+  await t.page.click('.model-pop .agent-item:nth-of-type(3)');
+  assert.deepEqual(await t.posted('setAgent'), [{ type: 'setAgent', agent: 'plan' }]);
+  await t.page.keyboard.press('Escape');
+  assert.equal(await t.page.$('.model-pop'), null);
+  assert.equal(await t.text('.agent-btn'), 'build');
+  await t.page.click('.agent-btn');
+  await t.page.waitForSelector('.agent-menu .agent-item');
+  assert.deepEqual(await t.page.$$eval('.agent-menu .agent-item', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['build', 'true'], ['plan', 'false']]);
+  await t.shot('10b-agent-menu-dark');
+  await t.clearPosted();
+  await t.page.click('.agent-menu .agent-item:nth-child(2)');
+  assert.deepEqual(await t.posted('setAgent'), [{ type: 'setAgent', agent: 'plan' }]);
+  assert.equal(await t.page.$('.agent-menu'), null);
+  // An engine without agents has neither the button nor the row.
+  await t.host({ type: 'patch', patch: { agents: [], agent: null } });
+  assert.equal(await t.page.$('.agent-btn'), null);
+  await modelPopup(t);
+  assert.equal(await t.page.$('.model-pop > .cmd-row'), null);
+  // A click outside closes the popup.
+  await t.page.mouse.click(200, 150);
+  await t.page.waitForFunction(() => !document.querySelector('.model-pop'));
+  // /model (the host asks for the picker) opens the same popup.
+  await showPanel(t, 'models');
+  await t.page.waitForSelector('.model-pop .model-row');
+  assert.equal(await t.page.$('.sheet'), null);
+  await t.page.close();
+
+  // Never wider than the view: a 300 px side bar.
+  const narrow = await open('dark', 300, 640);
+  await narrow.host({ type: 'state', state: { ...conversation, providers } });
+  await modelPopup(narrow, true);
+  const box = await narrow.page.$eval('.model-pop', (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; });
+  assert.ok(box.left >= 0 && box.right <= 300 && box.top >= 0, `the popup fits a 300 px view: ${JSON.stringify(box)}`);
+  assert.equal(await narrow.page.$eval('.model-pop', (el) => el.scrollWidth <= el.clientWidth), true);
+  await narrow.shot('11c-model-popup-narrow');
+  assert.deepEqual([...t.consoleErrors, ...narrow.consoleErrors], []);
+  await narrow.page.close();
 });
 
 await test('context meter, retry after a failed reply, and recent models', async () => {
@@ -1048,42 +1466,44 @@ await test('context meter, retry after a failed reply, and recent models', async
   await t.page.waitForFunction(() => !document.querySelector('.retry'));
   await t.host({ type: 'patch', patch: { activity: 'idle', canRetry: false } });
 
-  // Recent models sit above the provider groups, and disappear while searching.
-  await t.host({ type: 'patch', patch: { recentModels: [{ providerId: 'openrouter', modelId: 'qwen/qwen3-coder' }, { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' }, { providerId: 'gone', modelId: 'removed-model' }] } });
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .group.recent');
-  assert.deepEqual(await t.page.$$eval('.sheet .group.recent .row-title', (els) => els.map((e) => e.textContent)), ['Qwen3 Coder', 'Claude Sonnet 5.5']);
-  assert.equal(await t.page.$$eval('.sheet .group h3', (els) => els[0].textContent), 'Recent');
+  // The model in use comes first in the popup, then the models picked lately (one that is gone is skipped), then the newest.
+  await t.host({ type: 'patch', patch: { recentModels: [{ providerId: 'ollama', modelId: 'llama3.3:70b' }, { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' }, { providerId: 'gone', modelId: 'removed-model' }] } });
+  await modelPopup(t);
+  assert.deepEqual(await t.page.$$eval('.model-pop .model-name', (els) => els.map((e) => e.textContent)), ['Claude Sonnet 5.5', 'llama3.3:70b', 'Qwen3 Coder', 'Claude Haiku 5.5']);
   await t.shot('23-recent-models-dark');
   await t.clearPosted();
-  await t.page.click('.sheet .group.recent .row .row-main');
-  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'openrouter', modelId: 'qwen/qwen3-coder' } }]);
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .search input');
-  await t.page.type('.sheet .search input', 'haiku');
-  await t.page.waitForFunction(() => !document.querySelector('.sheet .group.recent'));
+  await t.page.click('.model-pop .model-row:nth-child(2) .model-pick');
+  assert.deepEqual(await t.posted('setModel'), [{ type: 'setModel', model: { providerId: 'ollama', modelId: 'llama3.3:70b' } }]);
+  await modelPopup(t, true);
+  await t.page.type('.model-pop .search input', 'haiku');
+  await t.page.waitForFunction(() => document.querySelectorAll('.model-pop .model-row').length === 1);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });
 
-await test('companion: dots style, poke, listening, hide and show', async () => {
+await test('companion: dots style, poke, listening, and the Agent Smith switch in the / menu', async () => {
   const t = await open();
   await t.host({ type: 'state', state: { ...base, avatar: { enabled: true, style: 'dots' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.style === 'dots', { timeout: 15000 });
   await sleep(600);
   await t.shot('12-dots-dark');
   await t.clearPosted();
-  // The swap button changes the style; the host confirms it.
-  await t.page.hover('.stage');
-  await t.page.click('.stage-swap');
+  // "Companion style" in the menu changes the style; the host confirms it. The menu stays open.
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="avatar-style"] .cmd-value-text'), 'Dots');
+  await menuRow(t, 'avatar-style');
   assert.deepEqual(await t.posted('setAvatar'), [{ type: 'setAvatar', style: 'buddy' }]);
   await t.host({ type: 'patch', patch: { avatar: { enabled: true, style: 'buddy' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.style === 'buddy');
-  // Clicking Agent Smith is just for fun: it reacts, nothing is sent anywhere.
+  assert.equal(await t.text('.cmd-menu [data-row="avatar-style"] .cmd-value-text'), 'Agent Smith');
+  await t.page.keyboard.press('Escape');
+  // Clicking Agent Smith is just for fun: it reacts, nothing is sent anywhere. It works from the keyboard too.
   await t.clearPosted();
-  await t.page.click('.stage-oki');
+  await t.page.click('.roamer-hit');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.reaction === 'poke');
   assert.deepEqual(await t.posted(), []);
+  assert.equal(await t.page.$eval('canvas.oki', (c) => c.getAttribute('role')), 'img');
+  assert.match(await t.page.$eval('canvas.oki', (c) => c.getAttribute('aria-label')), /^Companion: /);
   // Typing makes it pay attention, and it relaxes again afterwards.
   await t.page.focus('textarea');
   await t.page.keyboard.type('hel');
@@ -1094,17 +1514,194 @@ await test('companion: dots style, poke, listening, hide and show', async () => 
   await sleep(500);
   assert.ok((await t.page.$eval('canvas.oki', (c) => Number(c.dataset.frames))) > f1);
 
-  await t.page.click('button[aria-label="Hide companion"]');
+  // The switch in the menu turns him off: no canvas, no layer, and the status line still says what goes on.
+  await slashMenu(t);
+  assert.equal(await t.page.$eval('.cmd-menu [data-row="avatar"]', (el) => `${el.getAttribute('role')} ${el.getAttribute('aria-checked')}`), 'menuitemcheckbox true');
+  await menuRow(t, 'avatar');
   assert.deepEqual((await t.posted('setAvatar')).pop(), { type: 'setAvatar', enabled: false });
   await t.host({ type: 'patch', patch: { avatar: { enabled: false, style: 'buddy' } } });
-  await t.page.waitForFunction(() => !document.querySelector('canvas.oki'));
-  assert.equal(await t.text('.welcome h1'), 'What are we building?');
+  await t.page.waitForFunction(() => !document.querySelector('canvas.oki') && !document.querySelector('.roamer-layer'));
+  assert.equal(await t.page.$eval('.cmd-menu [data-row="avatar"]', (el) => el.getAttribute('aria-checked')), 'false');
+  assert.equal(await t.page.$('.cmd-menu [data-row="avatar-style"]'), null);
+  await menuRow(t, 'avatar');
+  assert.deepEqual((await t.posted('setAvatar')).pop(), { type: 'setAvatar', enabled: true });
+  await t.page.keyboard.press('Escape');
+  assert.equal(await t.text('.welcome h1'), 'OpenHub');
   await t.host({ type: 'patch', patch: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy' } });
   await t.page.waitForSelector('.status-line');
   assert.match(await t.text('.status-line'), /Thinking…/);
+  assert.equal(await t.page.$eval('.messages-list', (el) => getComputedStyle(el).paddingBottom), '16px');
   await t.shot('13-no-avatar-dark');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
+
+  // A view that never shows him never loads his bundle.
+  const off = await open();
+  await off.host({ type: 'state', state: { ...conversation, avatar: { enabled: false, style: 'buddy' } } });
+  await sleep(600);
+  assert.equal(await off.page.evaluate(() => !!window.OkiAvatar || !!document.querySelector('script[src*="avatar"]')), false);
+  await off.page.close();
+});
+
+await test('roamer: stands on the edge of the message box, can be carried and dropped, remembers his place, strolls and dozes off', async () => {
+  const t = await open('dark', 460, 760);
+  const where = () =>
+    t.page.evaluate(() => {
+      const r = document.querySelector('.roamer').getBoundingClientRect();
+      const b = document.querySelector('.input-box').getBoundingClientRect();
+      const feet = window.OkiAvatar?.layout?.footline ?? 0.827;
+      return { left: r.left, right: r.right, width: r.width, height: r.height, feet: r.top + feet * r.height, boxTop: b.top, boxLeft: b.left, boxRight: b.right, state: document.querySelector('.roamer').dataset.state };
+    });
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer, { timeout: 15000 });
+  await sleep(300);
+  // A square canvas of about 60 px, at the right end of the box (clear of the Send button), feet on its top border.
+  let w = await where();
+  assert.ok(Math.abs(w.width - 60) < 1 && Math.abs(w.height - 60) < 1, `60 px square: ${JSON.stringify(w)}`);
+  assert.ok(Math.abs(w.feet - w.boxTop) <= 1.5, `feet on the edge: ${JSON.stringify(w)}`);
+  assert.ok(Math.abs(w.boxRight - 30 - w.right) <= 1, `at the right, clear of Send: ${JSON.stringify(w)}`);
+  assert.equal(w.state, 'stand');
+  // The layer over the chat takes no clicks: text under it can be selected and links clicked. Only he can be pressed.
+  assert.equal(await t.page.$eval('.roamer-layer', (el) => getComputedStyle(el).pointerEvents), 'none');
+  assert.equal(await t.page.$eval('.roamer-hit', (el) => getComputedStyle(el).pointerEvents), 'auto');
+  assert.equal(await t.page.evaluate(() => document.elementFromPoint(120, 300)?.closest('.roamer-layer')), null);
+  // The last line of a reply stays clear of him.
+  assert.equal(await t.page.$eval('.messages-list', (el) => getComputedStyle(el).paddingBottom), '46px');
+  await t.shot('70-roamer-standing');
+
+  // The box grows with the text: he rides up with its edge.
+  await t.page.focus('textarea');
+  await t.page.keyboard.type('one');
+  for (let i = 0; i < 3; i++) {
+    await t.page.keyboard.down('Shift');
+    await t.page.keyboard.press('Enter');
+    await t.page.keyboard.up('Shift');
+    await t.page.keyboard.type('more');
+  }
+  await sleep(150);
+  const tall = await where();
+  assert.ok(tall.boxTop < w.boxTop - 30 && Math.abs(tall.feet - tall.boxTop) <= 1.5, `he follows the edge: ${JSON.stringify(tall)}`);
+  await t.page.$eval('textarea', (el) => el.focus());
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('a');
+  await t.page.keyboard.up('Control');
+  await t.page.keyboard.press('Backspace');
+  await sleep(150);
+
+  // Pick him up: a press that moves a few pixels. He follows the pointer anywhere in the chat.
+  const hit = await (await t.page.$('.roamer-hit')).boundingBox();
+  await t.page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
+  await t.page.mouse.down();
+  await t.page.mouse.move(hit.x + hit.width / 2 + 2, hit.y + hit.height / 2);
+  assert.equal((await where()).state, 'stand', 'two pixels are not a pick-up yet');
+  await t.page.mouse.move(180, 260, { steps: 6 });
+  let c = await where();
+  assert.equal(c.state, 'carried');
+  assert.ok(Math.abs(c.left + 30 - 180) < 20 && c.feet < 320, `he is where the pointer is: ${JSON.stringify(c)}`);
+  await t.shot('71-roamer-carried');
+  // Let go: he floats straight down at a gentle pace, and lands on the edge at that x.
+  await t.page.mouse.up();
+  await sleep(250);
+  const falling = await where();
+  assert.equal(falling.state, 'fall');
+  assert.ok(falling.feet > c.feet + 10 && falling.feet < c.feet + 120, `floating down gently: ${JSON.stringify([c.feet, falling.feet])}`);
+  assert.ok(Math.abs(falling.left - c.left) <= 6, 'straight down, with a small sway');
+  await t.shot('72-roamer-falling');
+  await t.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand', { timeout: 8000 });
+  const landed = await where();
+  assert.ok(Math.abs(landed.feet - landed.boxTop) <= 1.5 && Math.abs(landed.left - c.left) <= 1, `landed where he was let go: ${JSON.stringify(landed)}`);
+  // The drag was not a poke, and the place is remembered through the view's own state.
+  assert.notEqual(await t.page.$eval('canvas.oki', (el) => el.dataset.reaction), 'poke');
+  const spot = await t.page.evaluate(() => window.__saved()?.roamerX);
+  assert.ok(spot > 0.2 && spot < 0.7, `saved as a place along the edge: ${spot}`);
+  await t.shot('73-roamer-landed');
+  // Dropped beyond the box: he lands at its end, never outside it.
+  const hit2 = await (await t.page.$('.roamer-hit')).boundingBox();
+  await t.page.mouse.move(hit2.x + hit2.width / 2, hit2.y + hit2.height / 2);
+  await t.page.mouse.down();
+  await t.page.mouse.move(-40, 500, { steps: 4 });
+  await t.page.mouse.up();
+  await t.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand', { timeout: 8000 });
+  const edge = await where();
+  assert.ok(Math.abs(edge.left - edge.boxLeft) <= 1, `clamped to the box: ${JSON.stringify(edge)}`);
+  assert.equal(await t.page.evaluate(() => window.__saved()?.roamerX), 0);
+
+  // Reopened, he stands where he was left.
+  await t.page.reload();
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'ready'));
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.roamer');
+  await sleep(200);
+  const again = await where();
+  assert.ok(Math.abs(again.left - again.boxLeft) <= 1, `remembered: ${JSON.stringify(again)}`);
+
+  // Two minutes with nothing typed, sent or answered: he dozes off. Typing wakes him.
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'idle', { timeout: 15000 });
+  await t.page.evaluate(() => {
+    const real = Date.now.bind(Date);
+    window.__realNow = real;
+    Date.now = () => real() + 121_000;
+  });
+  await t.host({ type: 'patch', patch: { zoom: 1 } });
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sleepy');
+  assert.equal(await t.page.$('.status-line'), null);
+  await sleep(400);
+  await t.shot('74-roamer-sleepy');
+  await t.page.focus('textarea');
+  await t.page.keyboard.type('x');
+  await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'listening');
+  await t.page.keyboard.press('Backspace');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+
+  // Idle for a while (45 s; 300 ms here), he strolls along the edge, inside the box, and stops again.
+  const s = await open('dark', 460, 760, '&roam=300');
+  await s.host({ type: 'state', state: conversation });
+  await s.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer, { timeout: 15000 });
+  const start = await s.page.$eval('.roamer', (el) => el.getBoundingClientRect().left);
+  await s.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'walk', { timeout: 8000 });
+  await s.page.waitForFunction((x) => Math.abs(document.querySelector('.roamer').getBoundingClientRect().left - x) > 3, { timeout: 8000 }, start);
+  const mid = await s.page.evaluate(() => { const r = document.querySelector('.roamer').getBoundingClientRect(); const b = document.querySelector('.input-box').getBoundingClientRect(); return { left: r.left, right: r.right, boxLeft: b.left, boxRight: b.right, bottom: r.bottom }; });
+  assert.ok(mid.left >= mid.boxLeft - 0.5 && mid.right <= mid.boxRight - 29.5, `inside the box, clear of Send: ${JSON.stringify(mid)}`);
+  await s.shot('75-roamer-strolling');
+  // The user starts typing: no stroll. He stops where he is.
+  await s.page.focus('textarea');
+  await s.page.keyboard.type('hello');
+  await s.page.waitForFunction(() => document.querySelector('.roamer').dataset.state === 'stand');
+  const stopped = await s.page.$eval('.roamer', (el) => el.getBoundingClientRect().left);
+  await sleep(250);
+  assert.equal(await s.page.$eval('.roamer', (el) => el.getBoundingClientRect().left), stopped);
+  // Nor while a reply runs.
+  await s.host({ type: 'patch', patch: { activity: 'busy' } });
+  await sleep(900);
+  assert.equal(await s.page.$eval('.roamer', (el) => el.dataset.state), 'stand');
+  assert.equal(await s.page.$eval('.roamer', (el) => el.getBoundingClientRect().left), stopped);
+  assert.deepEqual(s.consoleErrors, []);
+  await s.page.close();
+
+  // prefers-reduced-motion: no stroll and no float; he is simply put down. Moods still change.
+  const q = await open('dark', 460, 760, '&roam=200');
+  await q.page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await q.host({ type: 'state', state: conversation });
+  await q.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.renderer, { timeout: 15000 });
+  const still = await q.page.$eval('.roamer', (el) => el.getBoundingClientRect().left);
+  await sleep(1200);
+  assert.equal(await q.page.$eval('.roamer', (el) => el.dataset.state), 'stand');
+  assert.equal(await q.page.$eval('.roamer', (el) => el.getBoundingClientRect().left), still);
+  const hit3 = await (await q.page.$('.roamer-hit')).boundingBox();
+  await q.page.mouse.move(hit3.x + hit3.width / 2, hit3.y + hit3.height / 2);
+  await q.page.mouse.down();
+  await q.page.mouse.move(200, 200, { steps: 4 });
+  await q.page.mouse.up();
+  // (With reduced motion the stylesheet turns every transition into a 1 ms one; let that pass.)
+  await sleep(60);
+  const put = await q.page.evaluate(() => { const r = document.querySelector('.roamer').getBoundingClientRect(); const b = document.querySelector('.input-box').getBoundingClientRect(); return { state: document.querySelector('.roamer').dataset.state, feet: r.top + (window.OkiAvatar?.layout?.footline ?? 0.827) * r.height, boxTop: b.top }; });
+  assert.equal(put.state, 'stand');
+  assert.ok(Math.abs(put.feet - put.boxTop) <= 1.5, `put down at once: ${JSON.stringify(put)}`);
+  await q.host({ type: 'patch', patch: { activity: 'busy' } });
+  await q.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'thinking');
+  assert.deepEqual(q.consoleErrors, []);
+  await q.page.close();
 });
 
 await test('companion gallery: every mood renders and animates in both styles', async () => {
@@ -1323,7 +1920,7 @@ await test('Claude Code and Codex ask to sign in with the account first, API key
   assert.equal(await t.text('.callout.account .callout-title'), 'Sign in to Claude Code with your Claude account');
   assert.match(await t.text('.callout.account'), /Claude Pro or Max plan: no API key and no per-token charges/);
   assert.equal(await t.text('.callout.account .btn.primary'), 'Sign in with Claude');
-  assert.equal(await t.page.$('.suggestion'), null);
+  assert.equal(await t.page.$('.recent'), null);
   await t.shot('20-sign-in-claude-dark');
   await t.clearPosted();
   await t.page.click('.callout.account .btn.primary');
@@ -1341,7 +1938,8 @@ await test('Claude Code and Codex ask to sign in with the account first, API key
   await t.host({ type: 'patch', patch: { auth: { engine: 'claude-code', mode: 'subscription', signedIn: true, billing: 'subscription', label: 'Claude account · Max · me@example.com' } } });
   await t.page.waitForSelector('.account-chip');
   assert.match(await t.text('.account-chip'), /Claude account · Max · me@example\.com.*Change/);
-  assert.ok(await t.page.$('.suggestion'));
+  assert.ok(await t.page.$('.welcome .brand-mark'));
+  assert.equal(await t.page.$('.callout'), null);
   await t.clearPosted();
   await t.page.click('.account-chip');
   assert.deepEqual(await t.posted('accountMenu'), [{ type: 'accountMenu' }]);
@@ -1379,11 +1977,13 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   await t.host({ type: 'state', state });
   await t.page.waitForSelector('.pill.approvals');
   assert.equal(await t.text('.pill.approvals'), 'Ask');
-  // The open session's tokens sit in the composer, always in view.
-  assert.match(await t.text('.pill.session-tokens'), /^9\.1k · \$0\.04$/);
-  assert.match(await t.page.$eval('.pill.session-tokens', (el) => el.title), /This session used 9,092 tokens \(\$0\.04\) over 1 reply: 8,240 new input tokens.*Cache reads are not part of the number shown/);
+  // What the open session has cost is the "Usage and cost" row of the "/" menu; it opens the usage panel.
+  assert.equal(await t.page.$('.session-tokens'), null);
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="usage"] .cmd-value-text'), '$0.04');
+  assert.match(await t.page.$eval('.cmd-menu [data-row="usage"]', (el) => el.title), /This session used 9,092 tokens \(\$0\.04\) over 1 reply: 8,240 new input tokens.*Cache reads are not part of the token count/);
   await t.clearPosted();
-  await t.page.click('.pill.session-tokens');
+  await menuRow(t, 'usage');
   assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/usage' }]);
 
   // Ask / Auto menu.
@@ -1408,7 +2008,7 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
 
   // The usage panel lists every reply of the session.
   await t.host({ type: 'patch', patch: { sessionUsage: { ...conversation.sessionUsage, messages: 2 } } });
-  await t.page.click('.usage-btn');
+  await showPanel(t, 'usage');
   await t.page.waitForSelector('.reply-rows');
   assert.match(await t.text('.usage-section h3'), /This session: Refactor the auth middleware/);
   const rows = await t.page.$$eval('.usage-table.replies tbody tr', (els) => els.map((e) => [...e.children].map((c) => c.textContent.trim()).join('|')));
@@ -1419,7 +2019,7 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   await t.page.close();
 });
 
-await test('effort: a picker for models that have the setting', async () => {
+await test('effort: a slider for models that have the setting', async () => {
   const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id }));
   const providers = [
     {
@@ -1435,57 +2035,89 @@ await test('effort: a picker for models that have the setting', async () => {
   const state = { ...conversation, engine: 'claude-code', providers, agents: [], agent: undefined, model: { providerId: 'claude-code', modelId: 'opus' }, effort: undefined };
   const t = await open();
   await t.host({ type: 'state', state });
-  await t.page.waitForSelector('.pill.effort');
-  // Nothing chosen: the pill shows the model's own level.
-  assert.equal(await t.text('.pill.effort .effort-full'), 'Medium');
-  // At this width the pill shows the short form and keeps the full one for wider views and screen readers.
-  assert.equal(await t.page.$eval('.pill.effort', (el) => [...el.querySelectorAll('.pill-text')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent).join()), 'Med');
-  assert.equal(await t.page.$eval('.pill.effort', (el) => el.getAttribute('aria-label')), 'Effort: Medium');
-  assert.equal(await t.page.$('.effort-menu'), null);
-  await t.page.click('.pill.effort');
-  await t.page.waitForSelector('.effort-menu');
-  assert.match(await t.text('.effort-menu .menu-note'), /more thorough, but slower/);
-  const items = await t.page.$$eval('.effort-menu .menu-item', (els) => els.map((e) => [e.querySelector('.menu-label').firstChild.textContent.trim(), e.getAttribute('aria-checked')]));
-  assert.deepEqual(items, [['Default', 'true'], ['Low', 'false'], ['Medium', 'false'], ['High', 'false'], ['Extra high', 'false'], ['Max', 'false']]);
-  assert.equal(await t.text('.effort-menu .menu-item:nth-of-type(1) .menu-desc'), "Medium, the model's own setting");
-  assert.equal(await t.text('.effort-menu .menu-tag'), 'default');
-  // Only the top level carries the warning about limits.
-  assert.deepEqual(await t.page.$$eval('.effort-menu .menu-warn', (els) => els.map((e) => e.closest('.menu-item').querySelector('.menu-label').textContent.trim())), ['Max']);
+  await t.page.waitForSelector('.model-chip .chip-effort');
+  // Nothing chosen: the chip shows the model's own level, short; the full word is for screen readers and the tooltip.
+  assert.equal(await t.text('.model-chip .chip-effort'), 'Med');
+  assert.match(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-label')), /^Model: Opus 5\.5, effort Medium\./);
+  assert.equal(await t.page.$eval('.model-chip .chip-effort', (el) => getComputedStyle(el).display), 'none', 'in a 400 px side bar the effort gives way to the model name');
+  /** Drag the slider to a stop, the way a pointer does: the value changes and `input` fires. */
+  const slide = (page, to) =>
+    page.$eval('.model-pop .effort-range', (el, v) => {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, to);
+  const slider = (page = t.page) => page.$eval('.model-pop .effort-row', (el) => ({ value: el.querySelector('.effort-range').value, max: el.querySelector('.effort-range').max, text: el.querySelector('.effort-range').getAttribute('aria-valuetext'), now: el.querySelector('.effort-now').textContent, stops: [...el.querySelectorAll('.effort-stop')].map((x) => x.textContent), on: el.querySelector('.effort-stop.on').textContent, hint: el.querySelector('.effort-hint')?.textContent.trim() }));
+  await modelPopup(t);
+  // A slider: "Default" (the model's own level) first, then the model's levels, lightest first. The current one is highlighted.
+  assert.match(await t.page.$eval('.model-pop .effort-row', (el) => el.title), /more thorough, but slower/);
+  assert.deepEqual(await slider(), { value: '0', max: '5', text: 'Default (Medium)', now: 'Default (Medium)', stops: ['Default', 'Low', 'Med', 'High', 'XHigh', 'Max'], on: 'Default', hint: "The model's own setting" });
   await sleep(200);
-  await t.shot('25-effort-menu-dark');
-  await t.page.click('.effort-menu .menu-item:nth-of-type(4)');
+  await t.shot('25-effort-slider-dark');
+  await t.clearPosted();
+  await slide(t.page, 3);
   assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: 'high' }]);
-  assert.equal(await t.page.$('.effort-menu'), null);
+  assert.ok(await t.page.$('.model-pop'), 'the popup stays open while the level is set');
+  await t.host({ type: 'patch', patch: { effort: 'high' } });
+  assert.deepEqual(await slider(), { value: '3', max: '5', text: 'High', now: 'High', stops: ['Default', 'Low', 'Med', 'High', 'XHigh', 'Max'], on: 'High', hint: 'More thorough, slower' });
+  // The keyboard moves it a stop at a time, and a level's name under it can be clicked.
+  await t.clearPosted();
+  await t.page.focus('.model-pop .effort-range');
+  await t.page.keyboard.press('ArrowRight');
+  assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: 'xhigh' }]);
+  await t.clearPosted();
+  await t.page.click('.model-pop .effort-stop:nth-child(2)');
+  assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: 'low' }]);
 
-  // The host confirms the choice; the top level is tinted as a reminder.
+  // The host confirms the choice. Only the top level carries the warning about limits, and tints the chip.
   await t.host({ type: 'patch', patch: { effort: 'max' } });
-  await t.page.waitForFunction(() => document.querySelector('.pill.effort .effort-full')?.textContent === 'Max');
-  assert.equal(await t.page.$eval('.pill.effort', (el) => el.classList.contains('costly')), true);
-  await t.page.click('.pill.effort');
-  assert.equal(await t.page.$eval('.effort-menu .menu-item.active .menu-label', (el) => el.firstChild.textContent.trim()), 'Max');
+  await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-effort')?.textContent === 'Max');
+  assert.equal(await t.page.$eval('.model-chip', (el) => el.classList.contains('costly')), true);
+  assert.equal((await slider()).hint, 'Uses your limits much faster');
+  assert.ok(await t.page.$('.model-pop .effort-row.costly .effort-hint.warn'));
   // Back to the model's own level.
   await t.clearPosted();
-  await t.page.click('.effort-menu .menu-item:nth-of-type(1)');
+  await slide(t.page, 0);
   assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: null }]);
   await t.host({ type: 'patch', patch: { effort: null } });
-  await t.page.waitForFunction(() => document.querySelector('.pill.effort .effort-full')?.textContent === 'Medium');
+  await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-effort')?.textContent === 'Med');
+  assert.equal(await t.page.$eval('.model-chip', (el) => el.classList.contains('costly')), false);
+  await t.page.keyboard.press('Escape');
 
-  // A model without the setting has no pill.
+  // The same slider is in the "/" menu; there the arrow keys reach it, and left and right move it.
+  await t.host({ type: 'patch', patch: { effort: 'high' } });
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu .effort-now'), 'High');
+  for (let i = 0; i < 30 && !(await t.page.$('.cmd-menu .cmd-effort.cursor')); i++) await t.page.keyboard.press('ArrowDown');
+  assert.ok(await t.page.$('.cmd-menu .cmd-effort.cursor'));
+  await t.clearPosted();
+  await t.page.keyboard.press('ArrowRight');
+  await t.page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await t.posted('setEffort'), [{ type: 'setEffort', effort: 'xhigh' }, { type: 'setEffort', effort: 'medium' }]);
+  await sleep(150);
+  await t.shot('25b-effort-in-menu');
+  await t.page.keyboard.press('Escape');
+
+  // A model without the setting has no slider, in neither place, and no effort on the chip.
   await t.host({ type: 'patch', patch: { model: { providerId: 'claude-code', modelId: 'legacy' } } });
-  await t.page.waitForFunction(() => !document.querySelector('.pill.effort'));
+  await t.page.waitForFunction(() => !document.querySelector('.model-chip .chip-effort'));
+  await modelPopup(t);
+  assert.equal(await t.page.$('.model-pop .effort-row'), null);
+  await t.page.keyboard.press('Escape');
+  await slashMenu(t);
+  assert.equal(await t.page.$('.cmd-menu .effort-row'), null);
 
-  // In a narrow side bar the row still fits and the menu stays on screen.
+  // In a narrow side bar the row still fits and the slider stays on screen.
   const narrow = await open('dark', 300, 700);
   await narrow.host({ type: 'state', state: { ...state, agents: conversation.agents, agent: 'build', effort: 'xhigh', sessionUsage: conversation.sessionUsage } });
-  await narrow.page.waitForSelector('.pill.effort');
+  await narrow.page.waitForSelector('.model-chip');
   const overflow = await narrow.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `no horizontal overflow (${overflow}px)`);
-  assert.deepEqual(await narrow.page.$$eval('.controls > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className)), []);
-  await narrow.page.click('.pill.effort');
-  await narrow.page.waitForSelector('.effort-menu');
-  const box = await narrow.page.$eval('.effort-menu', (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; });
-  assert.ok(box.left >= 0 && box.right <= 300 && box.top >= 0, `menu on screen: ${JSON.stringify(box)}`);
-  await narrow.shot('26-effort-menu-narrow');
+  assert.deepEqual(await narrow.page.$$eval('.input-row > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className)), []);
+  await modelPopup(narrow);
+  const box = await narrow.page.$eval('.model-pop .effort-row', (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, fits: el.scrollWidth <= el.clientWidth }; });
+  assert.ok(box.left >= 0 && box.right <= 300 && box.top >= 0 && box.fits, `slider on screen: ${JSON.stringify(box)}`);
+  assert.equal((await slider(narrow.page)).on, 'XHigh');
+  await narrow.shot('26-effort-slider-narrow');
   assert.deepEqual([...t.consoleErrors, ...narrow.consoleErrors], []);
   await narrow.page.close();
   await t.page.close();
@@ -1506,11 +2138,10 @@ await test('model details: effort, context size and pricing, only what the engin
   const state = { ...conversation, engine: 'vscode-lm', providers: [copilot], recentModels: [], agents: [], agent: undefined, model: { providerId: 'copilot', modelId: 'claude-sonnet-5.5' }, effort: undefined };
   const t = await open();
   await t.host({ type: 'state', state });
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .row');
+  await modelPopup(t, true);
   // Every model has a way in; the picker itself is unchanged.
-  assert.equal((await t.page.$$('.sheet .row-more')).length, 3);
-  await t.page.click('.sheet .row.active .row-more');
+  assert.equal((await t.page.$$('.model-pop .row-more')).length, 3);
+  await t.page.click('.model-pop .model-row.active .row-more');
   await t.page.waitForSelector('.model-details');
   assert.equal(await t.text('.sheet-head h2'), 'Claude Sonnet 5.5');
   assert.match(await t.text('.md-sub'), /^GitHub Copilot · claude-sonnet-5\.5/);
@@ -1530,8 +2161,11 @@ await test('model details: effort, context size and pricing, only what the engin
 
   // Back to the list, then a model with a long-context tier.
   await t.page.click('.sheet-back');
-  await t.page.waitForSelector('.sheet .search');
-  await t.page.click('.sheet .row:nth-of-type(2) .row-more');
+  // Back returns to the model popup.
+  await t.page.waitForSelector('.model-pop');
+  assert.equal(await t.page.$('.sheet'), null);
+  await modelPopup(t, true);
+  await t.page.click('.model-pop .model-row:nth-of-type(2) .row-more');
   await t.page.waitForSelector('.model-details');
   assert.deepEqual(await t.page.$$eval('.md-unit-line', (els) => els.map((e) => e.textContent)), ['Credits per 1M tokens', 'Prompts over 100K tokens']);
   assert.deepEqual(await prices(), [['Input', '10'], ['Output', '50'], ['Cache read', '1'], ['Cache write', '12.5'], ['Input', '50'], ['Output', '250'], ['Cache read', '5'], ['Cache write', '62.5']]);
@@ -1542,9 +2176,8 @@ await test('model details: effort, context size and pricing, only what the engin
   assert.equal(await t.page.$('.sheet'), null);
 
   // No price known: it says so instead of showing one.
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .row');
-  await t.page.click('.sheet .row:nth-of-type(3) .row-more');
+  await modelPopup(t, true);
+  await t.page.click('.model-pop .model-row:nth-of-type(3) .row-more');
   await t.page.waitForSelector('.model-details');
   assert.equal(await t.page.$('.md-card'), null);
   assert.match(await t.text('.md-section:last-of-type .md-note'), /No price is known/);
@@ -1556,9 +2189,8 @@ await test('model details: effort, context size and pricing, only what the engin
   const claude = { id: 'claude-code', name: 'Claude Code', connected: true, models: [{ providerId: 'claude-code', modelId: 'opus', resolvedId: 'claude-opus-5-5', name: 'Opus 5.5', efforts: levels, defaultEffort: 'medium', contextWindow: 200000, pricing: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }, pricingSource: "Anthropic's API list price of 2026-11-19", pricingNote: 'With a Claude plan you are not billed per token: this is what the same tokens cost through the API.' }, { providerId: 'claude-code', modelId: 'sonnet', name: 'Sonnet 5.5', efforts: levels }] };
   await t.clearPosted();
   await t.host({ type: 'state', state: { ...state, engine: 'claude-code', providers: [claude], model: { providerId: 'claude-code', modelId: 'opus' }, effort: 'high' } });
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .row');
-  await t.page.click('.sheet .row.active .row-more');
+  await modelPopup(t, true);
+  await t.page.click('.model-pop .model-row.active .row-more');
   await t.page.waitForSelector('.segmented');
   assert.deepEqual(await t.page.$$eval('.seg', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['Default', 'false'], ['Low', 'false'], ['Medium', 'false'], ['High', 'true']]);
   assert.equal(await t.text('.md-unit-line'), 'USD per 1M tokens');
@@ -1573,7 +2205,9 @@ await test('model details: effort, context size and pricing, only what the engin
   await t.shot('42-model-details-effort');
   // Choosing a level on another model's page selects that model too.
   await t.page.click('.sheet-back');
-  await t.page.click('.sheet .row:nth-of-type(2) .row-more');
+  await t.page.waitForSelector('.model-pop');
+  await modelPopup(t, true);
+  await t.page.click('.model-pop .model-row:nth-of-type(2) .row-more');
   await t.page.waitForSelector('.segmented');
   assert.equal(await t.page.$('.seg.on'), null);
   await t.clearPosted();
@@ -1583,9 +2217,8 @@ await test('model details: effort, context size and pricing, only what the engin
   // In a narrow side bar and on a light theme nothing overflows.
   const narrow = await open('light', 300, 700);
   await narrow.host({ type: 'state', state });
-  await narrow.page.click('.pill.model');
-  await narrow.page.waitForSelector('.sheet .row');
-  await narrow.page.click('.sheet .row:nth-of-type(2) .row-more');
+  await modelPopup(narrow, true);
+  await narrow.page.click('.model-pop .model-row:nth-of-type(2) .row-more');
   await narrow.page.waitForSelector('.model-details');
   assert.ok((await narrow.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, 'no horizontal overflow');
   await sleep(300);
@@ -1609,9 +2242,11 @@ await test('Copilot replies are shown in AI credits, with ≈ when the tokens we
   assert.match(metas[0].title, /from the tokens Copilot reported for this reply \(\$0\.14\)|from the tokens Copilot reported for this reply \(\$0\.15\)/);
   assert.equal(metas[1].last, '≈ 1.2 credits');
   assert.match(metas[1].title, /Token counts are estimates\..*approximate: VS Code reported no token counts/);
-  assert.equal(await t.text('.session-cost'), '≈15.7 cr');
-  assert.match(await t.page.$eval('.session-tokens', (el) => el.getAttribute('title')), /≈ 15\.7 credits, \$0\.16/);
-  assert.deepEqual(await t.page.$$eval('.controls > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className)), []);
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="usage"] .cmd-value-text'), '≈15.7 cr');
+  assert.match(await t.page.$eval('.cmd-menu [data-row="usage"]', (el) => el.getAttribute('title')), /≈ 15\.7 credits, \$0\.16/);
+  await t.page.keyboard.press('Escape');
+  assert.deepEqual(await t.page.$$eval('.input-row > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className)), []);
   await t.shot('44-copilot-credits');
   // Any other provider stays in dollars.
   await t.host({ type: 'patch', patch: { engine: 'direct', messages: [ask('u1'), { ...reply('a1', exact), model: { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' } }] } });
@@ -1709,41 +2344,46 @@ await test('model picker says what it is waiting for, and offers to try again wh
   const engines = (status) => base.engines.map((e) => (e.engine === 'opencode' ? { engine: 'opencode', ...status } : e));
   // The engine is still starting: the model button and the picker both say so.
   await t.host({ type: 'state', state: { ...base, engines: engines({ state: 'starting', detail: 'Starting opencode…' }), providers: [], model: undefined, loading: true, modelList: { state: 'loading' } } });
-  await t.page.waitForFunction(() => document.querySelector('.pill.model .pill-text')?.textContent === 'Loading models…');
-  await t.page.click('.pill.model');
-  await t.page.waitForSelector('.sheet .empty-note');
-  assert.equal(await t.text('.sheet .empty-note'), 'Starting opencode… Its models show up here as soon as it is running.');
-  assert.ok(await t.page.$('.sheet .empty-note .spinner'));
+  await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Loading models…');
+  await modelPopup(t);
+  await t.page.waitForSelector('.model-pop .empty-note');
+  assert.equal(await t.text('.model-pop .empty-note'), 'Starting opencode… Its models show up here as soon as it is running.');
+  assert.ok(await t.page.$('.model-pop .empty-note .spinner'));
   // Opening the picker tells the host, which checks with the engine that the list is current.
   assert.deepEqual(await t.posted('modelsShown'), [{ type: 'modelsShown' }]);
   // A slow start says so in the engine's own words.
   await t.host({ type: 'patch', patch: { engines: engines({ state: 'starting', detail: 'opencode is taking longer than usual to start. Still waiting for it…' }) } });
-  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent.startsWith('opencode is taking longer than usual to start.'));
+  await t.page.waitForFunction(() => document.querySelector('.model-pop .empty-note')?.textContent.startsWith('opencode is taking longer than usual to start.'));
   // Running, and asked for its models.
   await t.host({ type: 'patch', patch: { engines: engines({ state: 'ready', version: '1.19.6' }) } });
-  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent === 'Loading the models of opencode… They show up here by themselves.');
+  await t.page.waitForFunction(() => document.querySelector('.model-pop .empty-note')?.textContent === 'Loading the models of opencode… They show up here by themselves.');
   // It answered with nothing so far, and is asked again.
   await t.host({ type: 'patch', patch: { loading: false, modelList: { state: 'checking' } } });
-  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent.startsWith('opencode has listed no models yet. Checking again…'));
-  assert.equal(await t.text('.pill.model .pill-text'), 'Loading models…');
+  await t.page.waitForFunction(() => document.querySelector('.model-pop .empty-note')?.textContent.startsWith('opencode has listed no models yet. Checking again…'));
+  assert.equal(await t.text('.model-chip .chip-name'), 'Loading models…');
   await t.shot('41-models-loading');
   // It could not be asked: the reason, and a way to try again without reloading the window.
   await t.host({ type: 'patch', patch: { modelList: { state: 'failed', detail: 'opencode server unreachable (GET config/providers): The operation was aborted due to timeout' } } });
-  await t.page.waitForSelector('.sheet .models-note .btn');
-  assert.equal(await t.text('.sheet .models-note p'), 'Could not load the models of opencode. opencode server unreachable (GET config/providers): The operation was aborted due to timeout');
-  assert.equal(await t.page.$('.sheet .empty-note .spinner'), null);
-  assert.equal(await t.text('.pill.model .pill-text'), 'Choose model');
+  await t.page.waitForSelector('.model-pop .models-note .btn');
+  assert.equal(await t.text('.model-pop .models-note p'), 'Could not load the models of opencode. opencode server unreachable (GET config/providers): The operation was aborted due to timeout');
+  assert.equal(await t.page.$('.model-pop .empty-note .spinner'), null);
+  assert.equal(await t.text('.model-chip .chip-name'), 'Choose model');
   await t.shot('42-models-failed');
-  await t.page.click('.sheet .models-note .btn');
+  await t.page.click('.model-pop .models-note .btn');
   assert.deepEqual(await t.posted('retryModels'), [{ type: 'retryModels' }]);
   await t.host({ type: 'patch', patch: { modelList: { state: 'loading' } } });
-  await t.page.waitForFunction(() => !document.querySelector('.sheet .models-note .btn'));
+  await t.page.waitForFunction(() => !document.querySelector('.model-pop .models-note .btn'));
   // The list arrives: the note gives way to it without reopening the picker.
   await t.host({ type: 'patch', patch: { providers: base.providers, model: base.model, loading: false, modelList: { state: 'ready' } } });
-  await t.page.waitForFunction(() => !document.querySelector('.sheet .empty-note') && document.querySelectorAll('.sheet .row').length > 0);
+  await t.page.waitForFunction(() => !document.querySelector('.model-pop .empty-note') && document.querySelectorAll('.model-pop .model-row').length > 0);
   // Nothing connected is a different message.
   await t.host({ type: 'patch', patch: { providers: [], model: null } });
-  await t.page.waitForFunction(() => document.querySelector('.sheet .empty-note')?.textContent.startsWith('No models yet'));
+  await t.page.waitForFunction(() => document.querySelector('.model-pop .empty-note')?.textContent.startsWith('No models yet'));
+  // With no list there is nothing to expand, and connecting a provider is offered right there.
+  assert.equal(await t.page.$('.model-pop .more-models'), null);
+  await t.clearPosted();
+  await t.page.click('.model-pop .pop-foot .btn');
+  assert.deepEqual(await t.posted('manageProviders'), [{ type: 'manageProviders' }]);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });
@@ -1754,8 +2394,13 @@ await test('engine not available, untrusted workspace and toasts', async () => {
   await t.host({ type: 'state', state: down });
   await t.page.waitForSelector('.callout');
   assert.match(await t.text('.callout'), /Codex \(ChatGPT\) is not available.*Codex CLI not found\./s);
-  await t.page.waitForFunction(() => document.querySelector('.stage-caption')?.textContent === 'Engine not available');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'sad');
+  // The notice says it; the line above the message box would only repeat it. In a conversation, where there is no notice, the line says it.
+  assert.equal(await t.page.$('.status-line'), null);
+  await t.host({ type: 'patch', patch: { sessionId: 'ses_1', messages: conversation.messages } });
+  await t.page.waitForFunction(() => document.querySelector('.status-line.bad .status-text')?.textContent === 'Engine not available');
+  await t.host({ type: 'patch', patch: { sessionId: null, messages: [] } });
+  await t.page.waitForSelector('.callout');
   await sleep(500);
   await t.shot('14-engine-unavailable-dark');
   await t.page.click('.callout .btn.primary');
@@ -1802,10 +2447,10 @@ await test('light theme and a narrow sidebar', async () => {
   // Nothing overflows horizontally at 300px.
   const overflow = await t.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 0, `no horizontal overflow (${overflow}px)`);
-  const clipped = await t.page.$$eval('.topbar > *, .controls > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className));
+  const clipped = await t.page.$$eval('.topbar > *, .input-row > *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.className));
   assert.deepEqual(clipped, []);
   await t.shot('15-conversation-light-narrow');
-  await t.page.click('.usage-btn');
+  await showPanel(t, 'usage');
   await t.page.waitForSelector('.sheet .stats');
   await t.shot('16-usage-light-narrow');
   const t2 = await open('light');
@@ -2154,7 +2799,10 @@ await test('tokens: model calls, context after a reply, and why a first request 
   assert.equal(await t.text('.msg.assistant .meta'), '53k in310k cached900 out6 calls$0.41');
   assert.match(await t.text('.msg.assistant .meta-note'), /This reply took 6 model calls, and each one reads the conversation again\. Context after this reply: 64,000 tokens\./);
   // The session total does not count the 310k that were only read back.
-  assert.equal(await t.text('.pill.session-tokens'), '54k · $0.41');
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="usage"] .cmd-value-text'), '$0.41');
+  assert.match(await t.page.$eval('.cmd-menu [data-row="usage"]', (el) => el.title), /^This session used 54,100 tokens \(\$0\.41\)/);
+  await t.page.keyboard.press('Escape');
   // The context meter shows the size of the context (64k of 200k), not six times that.
   assert.match(await t.page.$eval('.context-meter', (e) => e.title), /^Context: about 64k of 200k tokens \(32%\)\.$/);
   // Without a context figure, a multi-call engine's reply says nothing about the context: no meter rather than a wrong one.
@@ -2174,7 +2822,7 @@ await test('tokens: model calls, context after a reply, and why a first request 
   assert.equal(await t.text('[data-message-id="b1"] .meta'), '361k in1.2k out$1.83');
   // A tool step has no reply text, so it does not repeat the model's name.
   assert.equal(await t.text('[data-message-id="b2"] .meta'), '300 in362k cached63 out$0.08');
-  await t.page.click('.usage-btn');
+  await showPanel(t, 'usage');
   await t.page.waitForSelector('.sheet .first-request');
   assert.match(await t.text('.sheet .first-request'), /The first request of this session already carried 362k tokens\. That is what opencode sends before your message: its instructions, your project's instruction files \(such as AGENTS\.md or CLAUDE\.md\), the definition of every tool, the tools of 1 connected MCP server included, and anything you attached\..*Turning off MCP servers you do not need here/);
   await t.shot('28-usage-first-request-dark');
@@ -2340,8 +2988,8 @@ await test('sub-agents: a pill while they work, and a map of who is doing what',
   assert.equal(await narrow.page.$eval('.agents-word', (el) => getComputedStyle(el).display), 'none');
   assert.equal(await narrow.page.$eval('.step.by-agent', (el) => getComputedStyle(el).marginLeft), '18px');
   const row = await narrow.page.evaluate(() => {
-    const controls = document.querySelector('.controls').getBoundingClientRect();
-    return [...document.querySelectorAll('.controls > *')].every((el) => el.getBoundingClientRect().right <= controls.right + 0.5);
+    const controls = document.querySelector('.input-row').getBoundingClientRect();
+    return document.querySelector('.input-row').scrollWidth <= document.querySelector('.input-row').clientWidth && [...document.querySelectorAll('.input-row > *')].every((el) => el.getBoundingClientRect().right <= controls.right + 0.5);
   });
   assert.ok(row, 'the control row fits');
   await narrow.page.click('.agents-pill');
@@ -2388,9 +3036,9 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   // What it wrote and what it called, in the order it happened; then what it is doing now.
   assert.deepEqual(await steps(), [
     'I will start with lecture 11, then the extras.',
-    'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-11',
+    'Fetched walkinglabs.github.io/learn-harness-engineering/en/lecture-11',
     'Lecture 11 is about evaluation harnesses. On to lecture 12.',
-    'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-12',
+    'Fetching walkinglabs.github.io/learn-harness-engineering/en/lecture-12',
     'Fetching lecture 12',
   ]);
   assert.equal(await t.text('.agent-read-steps strong'), 'lecture 11');
@@ -2405,7 +3053,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   // It is live: the agent's next call appears while the transcript is open.
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'a2', part: { id: 'ag2t3', type: 'tool', tool: 'Write', callId: 'call_x3', parentCallId: 'call_ag2', status: 'running', title: 'notes/lectures-8-14.md' } } });
   await t.page.waitForFunction(() => document.querySelectorAll('.agent-read-steps .step').length === 3);
-  assert.equal((await steps())[4], 'Write notes/lectures-8-14.md');
+  assert.equal((await steps())[4], 'Writing notes/lectures-8-14.md');
   // Back goes to the map, with that agent still chosen.
   await t.page.click('.sheet-back');
   await t.page.waitForSelector('.agent-map');
@@ -2417,7 +3065,7 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   const [asked] = await t.posted('agentTranscript');
   assert.equal(asked.childSessionId, 'ses_child1');
   // Until the answer is there, what is already known is shown.
-  assert.deepEqual((await steps()).slice(0, 3), ['WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-6', 'WebFetch https://walkinglabs.github.io/learn-harness-engineering/en/lecture-7', 'Write notes/lectures-1-7.md']);
+  assert.deepEqual((await steps()).slice(0, 2), ['Fetched 2 pages walkinglabs.github.io/learn-harness-engineering/en/lecture-6, walkinglabs.github.io/learn-harness-engineering/en/lecture-7', 'Wrote notes/lectures-1-7.md']);
   const child = [
     { id: 'c1', sessionId: 'ses_child1', role: 'user', createdAt: 1, parts: [{ id: 'c1p', type: 'text', text: 'Read lectures 1 to 7 of the course and take notes on every concept, with one example each.' }] },
     { id: 'c2', sessionId: 'ses_child1', role: 'assistant', createdAt: 2, completedAt: 3, parts: [
@@ -2459,7 +3107,8 @@ await test('sub-agents: the transcript of one agent, from the reply or from its 
   await t.host({ type: 'agentTranscript', requestId: third.requestId, error: 'opencode answered 404.' });
   await t.page.waitForSelector('.agent-read-problem');
   assert.equal(await t.text('.agent-read-problem'), "Could not read this agent's session: opencode answered 404.");
-  assert.equal((await steps()).length, 4);
+  // (The two pages it fetched are one folded line, then the file it wrote, then its report.)
+  assert.equal((await steps()).length, 3);
 
   // A long prompt is shown in part until it is asked for.
   await t.page.click('.sheet-back');
@@ -2530,7 +3179,7 @@ await test('sub-agents started by sub-agents hang under the agent that started t
   }
 });
 
-await test('steps: a timeline of one-line steps with an icon each, complete output on click, a box only for commands', async () => {
+await test('steps: quiet one-line steps with an icon each, complete output on click, a box only for commands', async () => {
   const t = await open('dark', 440, 900);
   const state = stepsState();
   await t.host({ type: 'state', state });
@@ -2538,39 +3187,48 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   const YELLOW = 'rgb(232, 197, 71)';
   const RED = 'rgb(255, 107, 107)';
   // One line per step: what it was, on what, and how it went.
-  const rows = () => t.page.$$eval('.step', (els) => els.map((e) => [[...e.classList].find((c) => c.startsWith('k-')).slice(2), e.querySelector('.step-label').textContent, e.querySelector('.step-title')?.textContent ?? '', e.querySelector('.step-meta')?.textContent ?? '']));
+  const rows = () => t.page.$$eval('.steps > .step', (els) => els.map((e) => [[...e.classList].find((c) => c.startsWith('k-')).slice(2), e.querySelector('.step-label').textContent, e.querySelector('.step-title')?.textContent ?? '', e.querySelector('.step-meta')?.textContent ?? '']));
   assert.deepEqual(await rows(), [
     ['think', 'Thought', '', ''],
     ['read', 'Read', 'src/middleware/auth.ts', '0.4s'],
-    ['run', 'Bash', 'Measure request latency', '4.1s'],
-    ['run', 'Bash', 'Print the build log', '38s'],
-    ['edit', 'Edit', 'src/middleware/auth.ts', ''],
+    // Two commands in a row, both finished: one line.
+    ['run', 'Ran 2 commands', 'npm run bench -- --route /health, cat build.log', '42s'],
+    ['edit', 'Edited', 'src/middleware/auth.ts', ''],
     ['mcp', 'docs › search', 'token caching', ''],
-    ['run', 'Bash', 'Run the linter', 'failed'],
-    ['web', 'Webfetch', 'https://expressjs.com/en/guide/using-middleware.html', 'running'],
+    ['run', 'Command failed', 'npm run lint', ''],
+    ['web', 'Fetching', 'expressjs.com/en/guide/using-middleware.html', ''],
   ]);
   // Steps that follow one another share a timeline; the text between them stands on its own.
-  assert.deepEqual(await t.page.$$eval('.steps', (els) => els.map((e) => e.children.length)), [7, 1]);
-  // Nothing is boxed: a step is a line on a rail, and the rail joins it to the next.
-  const look = await t.page.$$eval('.step', (els) => els.map((e) => ({ border: getComputedStyle(e).borderTopWidth, rail: getComputedStyle(e, '::before').display !== 'none' && getComputedStyle(e, '::before').width === '1px', icon: !!e.querySelector('.step-icon svg') })));
-  assert.ok(look.every((l) => l.border === '0px' && l.icon));
-  assert.deepEqual(look.map((l) => l.rail), [true, true, true, true, true, true, false, false]);
+  assert.deepEqual(await t.page.$$eval('.steps', (els) => els.map((e) => e.children.length)), [6, 1]);
+  // Nothing is boxed and nothing is bold: a step is one small, dim line with its icon, and no rail joins the lines.
+  const look = await t.page.$$eval('.steps > .step', (els) => els.map((e) => ({ border: getComputedStyle(e).borderTopWidth, rail: getComputedStyle(e, '::before').display !== 'none', icon: !!e.querySelector('.step-icon svg'), weight: getComputedStyle(e.querySelector('.step-label')).fontWeight, size: parseFloat(getComputedStyle(e.querySelector('.step-label')).fontSize), opacityTransition: getComputedStyle(e).transitionProperty })));
+  assert.ok(look.every((l) => l.border === '0px' && l.icon && !l.rail && l.weight === '400' && l.size > 12 && l.size < 13), JSON.stringify(look));
+  // The reply's own words are larger and at full brightness; a step's are dim.
+  const tone = await t.page.evaluate(() => ({ prose: getComputedStyle(document.querySelector('.msg.assistant .md')).color, proseSize: parseFloat(getComputedStyle(document.querySelector('.msg.assistant .md')).fontSize), title: getComputedStyle(document.querySelector('.step-title')).color, fg: getComputedStyle(document.body).color }));
+  assert.equal(tone.prose, tone.fg);
+  assert.notEqual(tone.title, tone.fg);
+  assert.equal(tone.proseSize, 13);
+  // The line ends in a small mark that it opens, and durations sit at the right, dim.
+  assert.ok(await t.page.$$eval('.steps > .step > .step-main > .step-head', (els) => els.every((e) => e.lastElementChild.classList.contains('step-chev'))));
+  assert.ok(await t.page.$eval('.steps > .step.k-read', (el) => { const m = el.querySelector('.step-meta').getBoundingClientRect(); const h = el.querySelector('.step-head').getBoundingClientRect(); return h.right - m.right < 24 && m.left > h.left + h.width / 2; }));
   // Icons take the accent of the model's maker (opencode: yellow); a failed step is red, a running one sits in a ring.
-  const colours = await t.page.$$eval('.step', (els) => els.map((e) => getComputedStyle(e.querySelector('.step-icon')).color));
-  assert.deepEqual([...new Set(colours.filter((_, i) => i !== 6))], [YELLOW]);
-  assert.equal(colours[6], RED);
-  assert.equal(await t.page.$eval('.step.failed .step-meta', (el) => getComputedStyle(el).color), RED);
+  const colours = await t.page.$$eval('.steps > .step', (els) => els.map((e) => getComputedStyle(e.querySelector('.step-icon')).color));
+  assert.deepEqual([...new Set(colours.filter((_, i) => i !== 5))], [YELLOW]);
+  assert.equal(colours[5], RED);
+  assert.equal(await t.page.$eval('.step.failed .step-label', (el) => getComputedStyle(el).color), RED);
   assert.equal(await t.page.$eval('.step.running .step-icon', (el) => getComputedStyle(el, '::after').borderTopColor), YELLOW);
-  assert.equal(await t.page.$eval('.step.running .step-meta', (el) => getComputedStyle(el).color), YELLOW);
-  assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
+  assert.deepEqual(await t.page.$$eval('.step-icon', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Done', 'Done', 'Done', 'Done', 'Done', 'Failed', 'Running']);
   // The rest of the chat takes the same accent: top line, message box, send button, links.
   // (The top line fades to its colour over a quarter second.)
   await t.page.waitForFunction((c) => getComputedStyle(document.querySelector('.app')).borderTopColor === c, {}, YELLOW);
   assert.equal(await t.page.$eval('.md [data-href]', (el) => getComputedStyle(el).color), YELLOW);
   await t.shot('34-steps-timeline-dark');
 
-  const step = (n) => `.step:nth-child(${n})`;
-  const head = (n) => `.steps:first-of-type ${step(n)} .step-head`;
+  const step = (n) => `.steps:first-of-type > .step:nth-child(${n})`;
+  const head = (n) => `${step(n)} > .step-main > .step-head`;
+  /** A step inside the folded group of commands (the third line), once the group is open. */
+  const inGroup = (n) => `${step(3)} .group-steps > .step:nth-child(${n})`;
+  const groupHead = (n) => `${inGroup(n)} > .step-main > .step-head`;
   // Thinking opens to the thought.
   await t.page.click(head(1));
   assert.equal(await t.page.$eval(head(1), (el) => el.getAttribute('aria-expanded')), 'true');
@@ -2583,39 +3241,43 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   assert.match(await t.text(`${step(2)} .step-text:last-of-type .tool-io`), /req\.auth = verify/);
   assert.equal(await t.page.$(`${step(2)} .io-box`), null);
   // A command keeps a box: IN is the command alone, OUT what it printed.
+  // The folded line opens to its two commands, each on its own line under it; each opens to its box.
   await t.page.click(head(3));
-  assert.deepEqual(await t.page.$$eval(`${step(3)} .io-box .io-label`, (els) => els.map((e) => e.textContent)), ['IN', 'OUT']);
-  assert.deepEqual(await t.page.$$eval(`${step(3)} .io-box .tool-io`, (els) => els.map((e) => e.textContent)), ['npm run bench -- --route /health', 'GET /health  1000 requests\np50 212 ms   p95 388 ms']);
-  assert.notEqual(await t.page.$eval(`${step(3)} .io-box`, (el) => getComputedStyle(el).borderTopWidth), '0px');
+  assert.deepEqual(await t.page.$$eval(`${step(3)} .group-steps > .step`, (els) => els.map((e) => [e.querySelector('.step-label')?.textContent ?? '', e.querySelector('.step-title').textContent, e.querySelector('.step-meta').textContent])), [['', 'npm run bench -- --route /health', '4.1s'], ['', 'cat build.log', '38s']]);
+  assert.equal(await t.page.$eval(`${step(3)} .group-steps`, (el) => getComputedStyle(el).borderLeftWidth), '1px');
+  await t.page.click(groupHead(1));
+  assert.deepEqual(await t.page.$$eval(`${inGroup(1)} .io-box .io-label`, (els) => els.map((e) => e.textContent)), ['IN', 'OUT']);
+  assert.deepEqual(await t.page.$$eval(`${inGroup(1)} .io-box .tool-io`, (els) => els.map((e) => e.textContent)), ['npm run bench -- --route /health', 'GET /health  1000 requests\np50 212 ms   p95 388 ms']);
+  assert.notEqual(await t.page.$eval(`${inGroup(1)} .io-box`, (el) => getComputedStyle(el).borderTopWidth), '0px');
   await t.shot('35-steps-command-open-dark');
-  await t.page.click(head(3));
+  await t.page.click(groupHead(1));
 
   // A very long output: the first 200 lines at once, all 5,000 on request. Nothing is left out.
   const before = Date.now();
-  await t.page.click(head(4));
-  await t.page.waitForSelector(`${step(4)} .step-more`);
+  await t.page.click(groupHead(2));
+  await t.page.waitForSelector(`${inGroup(2)} .step-more`);
   assert.ok(Date.now() - before < 1500, 'opening a step with a long output is quick');
-  const lines = () => t.page.$eval(`${step(4)} .io-row:last-child .tool-io`, (el) => el.textContent.split('\n'));
+  const lines = () => t.page.$eval(`${inGroup(2)} .io-row:last-child .tool-io`, (el) => el.textContent.split('\n'));
   assert.equal((await lines()).length, 200);
-  assert.equal(await t.text(`${step(4)} .step-more`), 'Show all 5,000 lines');
+  assert.equal(await t.text(`${inGroup(2)} .step-more`), 'Show all 5,000 lines');
   // The block scrolls inside itself instead of making the chat endless.
-  assert.ok(await t.page.$eval(`${step(4)} .io-row:last-child .tool-io`, (el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 360));
+  assert.ok(await t.page.$eval(`${inGroup(2)} .io-row:last-child .tool-io`, (el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 360));
   // Copy takes the whole output, shown or not.
   await t.clearPosted();
-  await t.page.hover(`${step(4)} .io-row:last-child .step-text`);
-  await t.page.click(`${step(4)} .io-row:last-child .step-copy`);
+  await t.page.hover(`${inGroup(2)} .io-row:last-child .step-text`);
+  await t.page.click(`${inGroup(2)} .io-row:last-child .step-copy`);
   assert.equal((await t.posted('copy'))[0].text, state.messages[1].parts[3].output);
-  await t.page.click(`${step(4)} .step-more`);
-  await t.page.waitForFunction((sel) => !document.querySelector(sel), {}, `${step(4)} .step-more`);
+  await t.page.click(`${inGroup(2)} .step-more`);
+  await t.page.waitForFunction((sel) => !document.querySelector(sel), {}, `${inGroup(2)} .step-more`);
   const all = await lines();
   assert.equal(all.length, 5000);
   assert.equal(all.at(-1), 'build line 5000');
-  await t.page.click(head(4));
+  await t.page.click(groupHead(2));
 
   // A failed command shows what it printed and why it failed, in red.
-  await t.page.click(head(7));
-  assert.deepEqual(await t.page.$$eval(`${step(7)} .io-row:last-child .tool-io`, (els) => els.map((e) => [e.textContent.includes('14:3  error') || e.textContent, e.classList.contains('error')])), [[true, false], ['Command exited with 1', true]]);
-  assert.equal(await t.page.$eval(`${step(7)} .tool-io.error`, (el) => getComputedStyle(el).color), RED);
+  await t.page.click(head(6));
+  assert.deepEqual(await t.page.$$eval(`${step(6)} .io-row:last-child .tool-io`, (els) => els.map((e) => [e.textContent.includes('14:3  error') || e.textContent, e.classList.contains('error')])), [[true, false], ['Command exited with 1', true]]);
+  assert.equal(await t.page.$eval(`${step(6)} .tool-io.error`, (el) => getComputedStyle(el).color), RED);
   // A step that is still running says so.
   await t.page.click('.steps:last-of-type .step-head');
   assert.match(await t.text('.steps:last-of-type .step-body'), /Still running/);
@@ -2659,8 +3321,110 @@ await test('steps: a timeline of one-line steps with an icon each, complete outp
   const fit = await light.page.$$eval('.step', (els) => els.every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth && (!e.querySelector('.step-meta') || e.querySelector('.step-meta').getBoundingClientRect().right <= document.documentElement.clientWidth)));
   assert.ok(fit);
   assert.equal(await light.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
-  await light.page.click('.steps:first-of-type .step:nth-child(3) .step-head');
+  await light.page.click('.steps:first-of-type > .step:nth-child(3) .step-head');
   await light.shot('36-steps-light-narrow');
+  assert.deepEqual(light.consoleErrors, []);
+  await light.page.close();
+});
+
+await test('step folding: finished steps of one kind become one line, failed and running ones never do, paths are short', async () => {
+  const t = await open('dark', 460, 820);
+  const state = foldState();
+  await t.host({ type: 'state', state });
+  await t.page.waitForSelector('.step-group');
+  const lines = () => t.page.$$eval('.steps > .step', (els) => els.map((e) => [e.classList.contains('step-group') ? 'group' : [...e.classList].find((c) => ['done', 'failed', 'running'].includes(c)), e.querySelector('.step-label').textContent, e.querySelector('.step-title')?.textContent ?? '']));
+  assert.deepEqual(await lines(), [
+    // Three files written in a row: one line, with the files' names.
+    ['group', 'Wrote 3 files', 'classify.py, schema.py, sources.py'],
+    ['group', 'Wrote 2 files', 'ingest.py, setup.py'],
+    // A single step is one line of the same kind.
+    ['done', 'Ran a command', 'set -e; SRC=/tmp/orderly_zip.7UM4/orderly-reimagine-develop/pipelines/ingestion/ingestion_uc_bronze_oms_ordertech_orders; cp -r "$SRC" .'],
+    ['group', 'Ran 2 commands', 'mkdir -p /tmp/xoe_port_scripts, cd pipelines/transform'],
+    // A failed step is never folded: it stands between the commands before and after it, in red.
+    ['failed', 'Command failed', 'npm run bench'],
+    ['done', 'Ran a command', 'ls pipelines'],
+    // Another kind starts another line; the read that is still running stays out of the group until it is done.
+    ['group', 'Read 2 files', 'README.md, package.json'],
+    ['running', 'Reading', 'src/index.ts'],
+  ]);
+  assert.equal(await t.page.$eval('.step.failed .step-label', (el) => getComputedStyle(el).color), 'rgb(255, 107, 107)');
+  assert.equal(await t.page.$('.step-group .step.failed, .step-group.failed, .step-group.running'), null);
+  // A long line is cut with an ellipsis, never wrapped, and never pushes the chat wide.
+  const long = await t.page.$eval('.steps > .step.k-run .step-title', (el) => ({ cut: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).textOverflow, lines: el.getClientRects().length }));
+  assert.deepEqual(long, { cut: true, overflow: 'ellipsis', lines: 1 });
+  assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  // The tooltip has the whole paths; the line never does.
+  assert.equal(await t.page.$eval('.step-group .step-title', (el) => el.title), '/work/app/pipelines/ingestion/classify.py\n/work/app/pipelines/ingestion/schema.py\n/work/app/pipelines/ingestion/sources.py');
+  assert.equal(await t.page.evaluate(() => /\/home\/skandh487|\/work\/app\//.test(document.querySelector('.messages-list').textContent)), false, 'no absolute path is on the page');
+  // The group's time is the sum of its steps'.
+  assert.equal(await t.text('.step-group .step-meta'), '0.9s');
+  await t.shot('76-steps-folded');
+
+  // Opening a group shows its steps under it on a rail: paths relative to the project folder…
+  await t.page.$$eval('.steps > .step-group', (els) => els.forEach((e, i) => (e.dataset.g = String(i + 1))));
+  const group = (n) => `.step-group[data-g="${n}"]`;
+  assert.equal(await t.page.$eval(`${group(1)} > .step-main > .step-head`, (el) => el.getAttribute('aria-expanded')), 'false');
+  await t.page.click(`${group(1)} > .step-main > .step-head`);
+  assert.equal(await t.page.$eval(`${group(1)} > .step-main > .step-head`, (el) => el.getAttribute('aria-expanded')), 'true');
+  assert.deepEqual(await t.page.$$eval(`${group(1)} .group-steps > .step .step-title`, (els) => els.map((e) => [e.textContent, e.title])), [
+    ['pipelines/ingestion/classify.py', '/work/app/pipelines/ingestion/classify.py'],
+    ['pipelines/ingestion/schema.py', '/work/app/pipelines/ingestion/schema.py'],
+    ['pipelines/ingestion/sources.py', '/work/app/pipelines/ingestion/sources.py'],
+  ]);
+  // …and, for a file outside it, the file with the folder it is in.
+  await t.page.click(`${group(2)} > .step-main > .step-head`);
+  assert.deepEqual(await t.page.$$eval(`${group(2)} .group-steps > .step .step-title`, (els) => els.map((e) => e.textContent)), ['ingestion_uc_bronze_xoe_logs/ingest.py', 'ingestion_uc_bronze_xoe_logs/setup.py']);
+  assert.match(await t.page.$eval(`${group(2)} .group-steps > .step .step-title`, (el) => el.title), /^\/home\/skandh487\/Projects\/pode-ops-tools\/pipelines\/ingestion\/ingestion_uc_bronze_xoe_logs\/ingestion_uc_bronze_xoe_logs\/ingest\.py$/);
+  // The names give way to the steps themselves while the group is open.
+  assert.equal(await t.page.$eval(`${group(2)} > .step-main > .step-head > .step-title`, (el) => getComputedStyle(el).display), 'none');
+  // Each single step still opens to its complete input and output.
+  await t.page.click(`${group(1)} .group-steps > .step:nth-child(2) .step-head`);
+  assert.deepEqual(await t.page.$$eval(`${group(1)} .group-steps > .step:nth-child(2) .fold-label`, (els) => els.map((e) => e.textContent)), ['Input', 'Output']);
+  assert.match(await t.text(`${group(1)} .group-steps > .step:nth-child(2) .step-body`), /"file_path": "\/work\/app\/pipelines\/ingestion\/schema\.py".*Wrote \/work\/app\/pipelines\/ingestion\/schema\.py/s);
+  await sleep(100);
+  await t.shot('77-steps-group-open');
+  // A command inside a group keeps its IN / OUT box.
+  await t.page.click(`${group(3)} > .step-main > .step-head`);
+  await t.page.click(`${group(3)} .group-steps > .step:nth-child(1) .step-head`);
+  assert.deepEqual(await t.page.$$eval(`${group(3)} .group-steps .io-box .io-label`, (els) => els.map((e) => e.textContent)), ['IN', 'OUT']);
+
+  // The read that was running finishes: it joins the two before it, and the group that was open stays open.
+  const part = state.messages[1].parts.at(-1);
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'f2', part: { ...part, status: 'completed', output: 'export {}', endedAt: part.startedAt + 500 } } });
+  await t.page.waitForFunction(() => [...document.querySelectorAll('.step-group .step-label')].some((e) => e.textContent === 'Read 3 files'));
+  assert.equal(await t.page.$('.steps > .step.running'), null);
+  assert.ok(await t.page.$(`${group(1)}.open`), 'an open group stays open');
+  // One that fails after running stays on its own.
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'f2', part: { id: 'r4', type: 'tool', tool: 'Read', callId: 'c_r4', status: 'running', title: '/work/app/missing.ts', input: { file_path: '/work/app/missing.ts' } } } });
+  await t.page.waitForSelector('.steps > .step.running');
+  await t.host({ type: 'event', event: { type: 'part.updated', sessionId: 'ses_1', messageId: 'f2', part: { id: 'r4', type: 'tool', tool: 'Read', callId: 'c_r4', status: 'error', title: '/work/app/missing.ts', input: { file_path: '/work/app/missing.ts' }, error: 'File not found' } } });
+  await t.page.waitForFunction(() => document.querySelector('.steps > .step.failed.k-read .step-label')?.textContent === 'Read failed');
+  assert.equal(await t.text('.steps > .step.failed.k-read .step-title'), 'missing.ts');
+  assert.ok(await t.page.$$eval('.step-group .step-label', (els) => els.some((e) => e.textContent === 'Read 3 files')));
+
+  // Search finds what is inside a folded group: it stops on the group, opens it, and goes on into its steps.
+  await t.page.click(`${group(1)} > .step-main > .step-head`);
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('f');
+  await t.page.keyboard.up('Control');
+  await t.page.waitForSelector('.find-bar .find-input');
+  await t.page.type('.find-input', '# w2');
+  await t.page.waitForFunction(() => document.querySelector('.step-group.find-inside'));
+  assert.ok(await t.page.$(`${group(1)}.find-inside`));
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForFunction(() => document.querySelector('.step-group[data-g="1"].open .group-steps'));
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+
+  // Light theme, 300 px: the folded lines fit, and the names are cut short.
+  const light = await open('light', 300, 760);
+  await light.host({ type: 'state', state: foldState() });
+  await light.page.waitForSelector('.step-group');
+  assert.equal(await light.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+  assert.ok(await light.page.$$eval('.steps > .step', (els) => els.every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth)));
+  await light.page.click('.step-group .step-head');
+  await sleep(100);
+  await light.shot('78-steps-folded-light-narrow');
   assert.deepEqual(light.consoleErrors, []);
   await light.page.close();
 });
@@ -2910,20 +3674,27 @@ await test('bookmarks: bookmark a reply, list the bookmarks and go to one', asyn
   const t = await open('dark', 420, 700);
   await t.host({ type: 'state', state: conversation });
   await t.page.waitForSelector('.msg.assistant .msg-action.bookmark');
-  // Replies only, and no header button while nothing is bookmarked.
+  // Replies only, and no count in the menu while nothing is bookmarked.
   assert.equal(await t.page.$$eval('.msg.user .bookmark', (els) => els.length), 0);
-  assert.equal(await t.page.$('.bookmarks-btn'), null);
+  await slashMenu(t);
+  assert.equal(await t.page.$('.cmd-menu [data-row="bookmarks"] .cmd-value-text'), null);
+  await t.page.keyboard.press('Escape');
   await t.clearPosted();
   await t.page.click('.msg.assistant .msg-action.bookmark');
   assert.deepEqual(await t.posted('bookmark'), [{ type: 'bookmark', messageId: 'm2', on: true }]);
-  // The host answers with the session's bookmarks: the action shows it, and the header gains a button with the count.
+  // The host answers with the session's bookmarks: the action shows it.
   await t.host({ type: 'patch', patch: { bookmarks: ['m2'] } });
   await t.page.waitForSelector('.msg-action.bookmark.on');
   assert.equal(await t.page.$eval('.msg-action.bookmark', (el) => el.getAttribute('data-tip')), 'Remove the bookmark');
-  assert.equal(await t.text('.bookmarks-btn .badge'), '1');
   await t.page.hover('.msg.assistant .md');
   await t.shot('48-bookmarked');
-  await t.page.click('.bookmarks-btn');
+  // "Bookmarks" in the "/" menu says how many there are and runs /bookmarks; the host opens the list.
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="bookmarks"] .cmd-value-text'), '1');
+  await t.clearPosted();
+  await menuRow(t, 'bookmarks');
+  assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/bookmarks' }]);
+  await showPanel(t, 'bookmarks');
   await t.page.waitForSelector('.sheet .bookmark-row');
   assert.match(await t.text('.bookmark-row .row-title'), /The middleware re-validates the token/);
   await t.shot('49-bookmarks-panel');

@@ -29,6 +29,8 @@ Because that workflow commits to `main`, pull before you push after a Monday (`g
 
 This is what makes the extension show up when someone searches in the Extensions view of VS Code. It is set up once.
 
+**Status:** done. OpenHub is listed as [rohit-chandra.openhub](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub) since v0.20.2 (13 December 2026), published by the Release workflow with Trusted Publishing. The steps below are kept for reference.
+
 ### 1. Create the publisher
 
 1. Open <https://marketplace.visualstudio.com/manage> and sign in with a Microsoft account.
@@ -66,6 +68,8 @@ To publish a release that already exists to a store you set up afterwards: **Act
 ## Open VSX (Cursor, VSCodium, Windsurf, Gitpod)
 
 Editors that are not Microsoft's own search Open VSX instead of the Marketplace.
+
+**Status:** not set up yet. The `OVSX_PAT` secret is empty, so the Release workflow skips Open VSX; until it is added, Cursor, VSCodium and Windsurf users install the `.vsix`.
 
 1. Sign in at <https://open-vsx.org> with GitHub, and sign the publisher agreement (it asks for an Eclipse account).
 2. Create an access token under **Settings → Access Tokens**.

@@ -57,9 +57,19 @@ Installing takes about two minutes; connecting an engine takes a few more.
 
 The extension is one platform-independent package with no native modules, so the same file installs everywhere. In a remote window it runs on the remote machine, next to your code and your CLIs.
 
-### Step 1: Download the extension
+### Step 1: Install from the Marketplace
 
-Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. That link always fetches the newest version. Every release is also on the [Releases page](https://github.com/rohit-chandra/openhub/releases/latest) as `openhub-<version>.vsix`, under *Assets*. The same file works on Windows, macOS and Linux. Listings on the Visual Studio Marketplace and Open VSX are on the way; until then the `.vsix` is how you install it.
+In VS Code open the Extensions view (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), search for **OpenHub** and click **Install**, or open its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub). From a terminal:
+
+```bash
+code --install-extension rohit-chandra.openhub
+```
+
+VS Code then updates it by itself. That is all for VS Code; skip to [Step 3](#step-3-open-the-chat). The `.vsix` steps that follow are for Cursor, VSCodium and Windsurf, which search Open VSX (OpenHub is not listed there yet), and for machines that cannot reach the Marketplace.
+
+### Step 1b: Or download the `.vsix`
+
+Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. That link always fetches the newest version. Every release is also on the [Releases page](https://github.com/rohit-chandra/openhub/releases/latest) as `openhub-<version>.vsix`, under *Assets*. The same file works on Windows, macOS and Linux.
 
 ### Step 2: Install the `.vsix`
 
@@ -188,7 +198,7 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 
 ### Updating and removing
 
-- **Update:** download the newer `.vsix` from the [latest release](https://github.com/rohit-chandra/openhub/releases/latest) and install it the same way. Once the extension is on the Marketplace, VS Code will update it by itself. Sessions, keys and usage statistics are kept either way.
+- **Update:** installed from the Marketplace, VS Code updates OpenHub by itself. Installed from a `.vsix`, download the newer one from the [latest release](https://github.com/rohit-chandra/openhub/releases/latest) and install it the same way. Sessions, keys and usage statistics are kept either way.
 - **Remove:** in the Extensions view, find *OpenHub*, click the gear and choose **Uninstall**. From a terminal: `code --uninstall-extension rohit-chandra.openhub`.
 
 ### If something does not work
@@ -506,7 +516,7 @@ Statistics are stored locally in VS Code and survive restarts. *OpenHub: Reset T
 | Direct BYOK: Ollama, LM Studio and other local or custom endpoints | None, unless you add prices under `pricing` in `opencodeHub.providers` |
 | Copilot | In AI credits (1 credit is $0.01). Copilot ends each response with the tokens it counted, cached input included, and, when its server sends one, with what the request was billed: that is what the reply shows. Without a bill, the reported tokens are priced at the model's prices, long-context tier included. On a VS Code that reports no usage, tokens are counted with the model's tokenizer and the reply is marked **≈**: that count sees neither cached input nor thinking, so treat it as a rough figure |
 
-Estimates use a price table that ships with the extension. It is regenerated every week and released automatically when a price changed or a model was added; nothing is downloaded while you work, so a model released this week has no estimate until that update arrives. With a subscription (a ChatGPT plan in Codex, a Claude plan in Claude Code) you are not billed per token: the figure is what the same tokens would cost through the API. Prices you set under `pricing` always win, and `opencodeHub.usage.estimateCost` turns estimates off.
+Estimates use a price table that ships with the extension. It is regenerated every week from [models.dev](https://github.com/anomalyco/models.dev), the open model catalogue opencode itself uses, and released automatically when a price changed or a model was added; nothing is downloaded while you work, so a model released this week has no estimate until that update arrives. With a subscription (a ChatGPT plan in Codex, a Claude plan in Claude Code) you are not billed per token: the figure is what the same tokens would cost through the API. Prices you set under `pricing` always win, and `opencodeHub.usage.estimateCost` turns estimates off.
 
 ### Agent Smith, the companion
 

@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub"><img src="https://img.shields.io/badge/VS%20Code-Marketplace-007acc?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="On the Visual Studio Marketplace"></a>
   <a href="https://github.com/rohit-chandra/openhub/releases/latest"><img src="https://img.shields.io/github/v/release/rohit-chandra/openhub?style=for-the-badge&label=latest&color=d97757" alt="Latest release"></a>
   <a href="https://github.com/rohit-chandra/openhub/releases"><img src="https://img.shields.io/github/downloads/rohit-chandra/openhub/total?style=for-the-badge&color=e8c547&label=downloads" alt="Downloads"></a>
   <a href="https://github.com/rohit-chandra/openhub/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rohit-chandra/openhub/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
@@ -19,7 +20,7 @@
     <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
   </a>
   <br>
-  <sub><b><a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ Download the latest release</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
+  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
 </p>
 
 <br>
@@ -39,19 +40,19 @@ It is for developers who use more than one AI tool, or who want to try a new one
 ## ⚡ Install in under a minute
 
 > [!TIP]
-> **1.** Click **[Download](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)**. The link always fetches the newest version, as `openhub.vsix`.
+> **1.** In VS Code open the Extensions view (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), search for **OpenHub** and click **Install**. Or open its **[Marketplace page](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)** and click *Install* there.
 >
-> **2.** In VS Code open the Extensions view (`Ctrl+Shift+X`), click **⋯** → **Install from VSIX…** and pick the file.
->
-> **3.** Press **`Ctrl+Alt+O`** (`Cmd+Alt+O` on macOS) and say hello. 👋
+> **2.** Press **`Ctrl+Alt+O`** (`Cmd+Alt+O` on macOS) and say hello. 👋
 
-Prefer a terminal? `code --install-extension openhub.vsix` (use `cursor`, `codium` or `windsurf` for those editors). One file works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows. Marketplace and Open VSX listings are on the way.
+Prefer a terminal? `code --install-extension rohit-chandra.openhub`. VS Code then keeps it up to date by itself. It works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows.
+
+**Cursor, VSCodium or Windsurf?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium`, `windsurf` for those editors).
 
 Then connect the engine you already use, with the subscription you already pay for: see [Connect an engine](#-connect-an-engine) below.
 
 <br>
 
-> **Renamed:** OpenHub was called *OpenCode Hub* until v0.19.0. It is the same extension: install the new `.vsix` over the old one and your sessions, sign-ins, keys and settings stay.
+> **Coming from an older `.vsix`?** OpenHub was called *OpenCode Hub* until v0.19.0, and its extension ID changed to `rohit-chandra.openhub` in v0.20.0. Install OpenHub from the Marketplace, then uninstall the old one (OpenHub offers **Uninstall old version**). Sessions, sign-ins and settings carry over; API keys have to be entered once more. Details in the [v0.20.0 notes](CHANGELOG.md#v0200).
 
 <br>
 
@@ -196,7 +197,7 @@ Models come live from the engine and your account, so a model released today sho
 <td valign="top">
 
 #### Know what a model costs before you pick it
-Context size, effort levels and prices per million tokens, with where each figure comes from. Copilot's in AI credits.
+Context size, effort levels and prices per million tokens, with where each figure comes from. Copilot's in AI credits. The price table is refreshed every week from [models.dev](https://github.com/anomalyco/models.dev) and ships as an update.
 
 <img src="docs/images/readme/model-details.png" alt="Model details with context size and prices">
 
@@ -286,6 +287,8 @@ Details: [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 <p align="center">
   <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix"><img src="docs/images/readme/install.png" alt="Download OpenHub" width="420"></a>
+  <br>
+  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Get it on the VS Code Marketplace</a></b></sub>
   <br><br>
   <sub>If OpenHub saves you time, a ⭐ on GitHub helps others find it.</sub>
   <br>

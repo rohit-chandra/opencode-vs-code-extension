@@ -63,4 +63,8 @@ So a user-visible change carries its own version:
 - Put the notes under a `## vX.Y.Z` heading at the top of `CHANGELOG.md`, with the `v`. If the topmost section is a version that is not released yet (no tag), add to it instead of raising the version again.
 - A unit test fails when the topmost changelog heading and `package.json` disagree.
 
+## Docs follow every change
+
+After any change, user-visible or not, read `README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/MAINTAINING.md` and `CONTRIBUTING.md` again and update whatever the change made wrong or incomplete: install steps and store links (Marketplace: `https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub`; Open VSX not listed yet), where prices and models come from, settings, commands, screenshots' captions, diagrams. Do it in the same branch as the change, not later. The README is also the Marketplace page, so it changes there with the next release.
+
 Changes users do not see (tests, CI, docs for contributors) need neither a version nor a changelog line, and release nothing.

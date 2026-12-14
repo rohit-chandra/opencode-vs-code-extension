@@ -5,15 +5,14 @@ import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
 import type { FeedbackKind } from '../../../src/shared/feedback';
 import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
-import { modelListNote } from '../../../src/shared/modelList';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconCheck, IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
+import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
 import { folderName, otherProjects } from '../../../src/shared/projects';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'agents' | 'bookmarks';
+export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -246,132 +245,19 @@ const HERE_ROWS = 5;
 
 /* ------------------------------------------------------------------ models */
 
-/** What the picker says while it has no models: what it is waiting for, or what went wrong and how to try again. */
-function ModelsNote({ s }: { s: ViewState }) {
-  const note = modelListNote(s.modelList, s.engines.find((e) => e.engine === s.engine), ENGINE_LABELS[s.engine], s.loading);
-  return (
-    <div class="empty-note models-note" role="status">
-      <p>
-        {note.busy && <span class="spinner" aria-hidden="true" />}
-        {note.text}
-      </p>
-      {note.retry && (
-        <button type="button" class="btn small" onClick={() => send({ type: 'retryModels' })}>
-          Try again
-        </button>
-      )}
-    </div>
-  );
-}
-
-const MAX_MODEL_ROWS = 150;
-
-export function ModelsPanel({ s, onClose }: { s: ViewState; onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  const [detail, setDetail] = useState<{ providerId: string; modelId: string }>();
-  // Opening the picker asks the engine whether its list is still current (new models, a changed plan).
+/** Everything known about one model (effort, context size, prices), opened from the model picker; Back returns to it. */
+export function ModelDetailsSheet({ s, model, onClose, onBack }: { s: ViewState; model: { providerId: string; modelId: string }; onClose: () => void; onBack: () => void }) {
+  const provider = s.providers.find((p) => p.id === model.providerId);
+  const info = provider?.models.find((m) => m.modelId === model.modelId);
+  // The model left the list (another engine, a refreshed catalogue): nothing to show any more.
   useEffect(() => {
-    send({ type: 'modelsShown' });
-  }, []);
-  const q = query.trim().toLowerCase();
-  // Some engines offer thousands of models; render a bounded list and let search narrow it down.
-  let room = MAX_MODEL_ROWS;
-  let hidden = 0;
-  const groups = s.providers
-    .map((p) => {
-      const matches = p.models.filter((m) => !q || m.name.toLowerCase().includes(q) || m.modelId.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
-      const shown = matches.slice(0, Math.max(0, room));
-      room -= shown.length;
-      hidden += matches.length - shown.length;
-      return { ...p, models: shown };
-    })
-    .filter((p) => p.models.length > 0);
-  const recent = s.recentModels.flatMap((ref) => {
-    const provider = s.providers.find((p) => p.id === ref.providerId);
-    const model = provider?.models.find((m) => m.modelId === ref.modelId);
-    return provider && model ? [{ ...model, provider: provider.name }] : [];
-  });
-  const detailProvider = detail && s.providers.find((p) => p.id === detail.providerId);
-  const detailModel = detailProvider?.models.find((m) => m.modelId === detail!.modelId);
-  if (detailProvider && detailModel) {
-    const active = s.model?.providerId === detailModel.providerId && s.model?.modelId === detailModel.modelId;
-    return (
-      <Sheet title={detailModel.name} onClose={onClose} onBack={() => setDetail(undefined)}>
-        <ModelDetails model={detailModel} provider={detailProvider.name} active={active} effort={s.effort} onUse={() => (send({ type: 'setModel', model: { providerId: detailModel.providerId, modelId: detailModel.modelId } }), onClose())} />
-      </Sheet>
-    );
-  }
-  const more = (m: { providerId: string; modelId: string; name: string }) => (
-    <button type="button" class="icon-btn row-more" aria-label={`Details of ${m.name}`} title="Effort, context size and pricing" onClick={() => setDetail({ providerId: m.providerId, modelId: m.modelId })}>
-      <IconChevron />
-    </button>
-  );
+    if (!info) onClose();
+  }, [!info]);
+  if (!provider || !info) return null;
+  const active = s.model?.providerId === info.providerId && s.model?.modelId === info.modelId;
   return (
-    <Sheet
-      title="Model"
-      onClose={onClose}
-      actions={
-        <button type="button" class="btn small" onClick={() => send({ type: 'manageProviders' })}>
-          Connect provider
-        </button>
-      }
-    >
-      <label class="search">
-        <IconSearch size={13} />
-        <input type="text" placeholder="Search models" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
-      </label>
-      {!q && recent.length > 1 && (
-        <section class="group recent">
-          <h3>Recent</h3>
-          <ul class="list">
-            {recent.map((m) => {
-              const active = s.model?.providerId === m.providerId && s.model?.modelId === m.modelId;
-              return (
-                <li key={`${m.providerId}/${m.modelId}`} class={`row ${active ? 'active' : ''}`}>
-                  <button type="button" class="row-main" onClick={() => (send({ type: 'setModel', model: { providerId: m.providerId, modelId: m.modelId } }), onClose())}>
-                    <span class="row-title">{m.name}</span>
-                    <span class="row-sub">{m.provider}</span>
-                  </button>
-                  {active && <IconCheck size={14} class="row-check" />}
-                  {more(m)}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {groups.length === 0 && (s.providers.some((p) => p.models.length > 0) ? <p class="empty-note">No model matches.</p> : <ModelsNote s={s} />)}
-      {groups.map((p) => (
-        <section key={p.id} class="group">
-          <h3>{p.name}</h3>
-          <ul class="list">
-            {p.models.map((m) => {
-              const active = s.model?.providerId === m.providerId && s.model?.modelId === m.modelId;
-              return (
-                <li key={m.modelId} class={`row ${active ? 'active' : ''}`}>
-                  <button type="button" class="row-main" onClick={() => (send({ type: 'setModel', model: { providerId: m.providerId, modelId: m.modelId } }), onClose())}>
-                    <span class="row-title">{m.name}</span>
-                    <span class="row-sub" title={[m.resolvedId ?? m.modelId, m.description].filter(Boolean).join(' · ')}>
-                      {[m.modelId !== m.name ? m.modelId : '', m.contextWindow ? `${compact(m.contextWindow)} context` : '', m.description ?? ''].filter(Boolean).join(' · ')}
-                    </span>
-                  </button>
-                  {active && <IconCheck size={14} class="row-check" />}
-                  {more(m)}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      {hidden > 0 && <p class="sheet-foot">{hidden} more not shown. Type to search.</p>}
-      {(s.engine === 'claude-code' || s.engine === 'codex') && (
-        <div class="sheet-foot add-model">
-          <span>{s.engine === 'claude-code' ? 'First the models Claude Code reports for your account, then every other Claude version, by name.' : 'This is the list Codex reports for your account.'} Missing one?</span>
-          <button type="button" class="btn small" onClick={() => (send({ type: 'addModel' }), onClose())}>
-            Add a model by name…
-          </button>
-        </div>
-      )}
+    <Sheet title={info.name} onClose={onClose} onBack={onBack}>
+      <ModelDetails model={info} provider={provider.name} active={active} effort={s.effort} onUse={() => (send({ type: 'setModel', model: { providerId: info.providerId, modelId: info.modelId } }), onClose())} />
     </Sheet>
   );
 }

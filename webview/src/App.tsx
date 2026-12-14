@@ -6,22 +6,55 @@ import { Avatar } from './components/Avatar';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
 import { PeekView } from './components/Peek';
-import { FeedbackPanel, McpPanel, ModelsPanel, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
+import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
 import { Requests } from './components/Requests';
 import { Scheduled } from './components/Scheduled';
-import { money, tokensAll, usageDetail } from './format';
+import { shortAge } from './format';
 import { deriveMood, moodDeadline, useAgents, useFileDrag, useStore, useTick } from './hooks';
-import { IconChart, IconChevron, IconClose, IconEye, IconHistory, IconKey, IconPlug, IconPlus, IconRefresh, IconUser, IconWarn, IconBookmark } from './icons';
+import { IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconRefresh, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
+import type { ModelRef } from '../../src/shared/types';
 import { setPreviews } from './markdown';
 import { send } from './store';
 
-const SUGGESTIONS = [
-  { label: 'Explain this workspace', text: 'Give me a short tour of this workspace: what it does and where the important code lives.' },
-  { label: 'See every command', text: '/help' },
-  { label: 'Check connected tools', text: '/mcp' },
-];
+/** How many sessions the welcome screen lists. */
+const RECENT_SESSIONS = 5;
+
+/** The welcome screen's way back in: the latest sessions of this project, whichever engine they ran on. */
+function Recent({ s }: { s: ViewState }) {
+  const recent = [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_SESSIONS);
+  return (
+    <>
+      {recent.length > 0 ? (
+        <nav class="recent" aria-label="Recent sessions">
+          <h2>Recent sessions</h2>
+          <ul>
+            {recent.map((x) => (
+              <li key={`${x.engine}|${x.id}`}>
+                <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
+                  <span class="recent-title">{x.title}</span>
+                  <span class="recent-time">{shortAge(x.updatedAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : (
+        <p class="welcome-line">
+          Type <kbd>/</kbd> for commands or <kbd>@</kbd> to attach a file.
+        </p>
+      )}
+      {s.auth?.signedIn && (
+        <button type="button" class="account-chip" title="Sign-in options" onClick={() => send({ type: 'accountMenu' })}>
+          {s.auth.billing === 'apiKey' ? <IconKey size={12} /> : <IconUser size={12} />}
+          <span>{s.auth.label ?? 'Signed in'}</span>
+          <span class="account-change">Change</span>
+        </button>
+      )}
+    </>
+  );
+}
 
 const ACCOUNT: Partial<Record<ViewState['engine'], { name: string; plan: string; vendor: string }>> = {
   'claude-code': { name: 'Claude', plan: 'Claude Pro or Max plan', vendor: 'Anthropic' },
@@ -93,6 +126,8 @@ export function App() {
   const s = useStore();
   const [panel, setPanel] = useState<PanelName>('none');
   const [toast, setToast] = useState<typeof s.notice>();
+  const [openModels, setOpenModels] = useState(0);
+  const [detail, setDetail] = useState<ModelRef>();
   const busy = s.activity !== 'idle';
   // Moods such as "speaking" depend on elapsed time, so re-evaluate while they can change.
   useTick(busy || s.loading, 300);
@@ -120,7 +155,11 @@ export function App() {
   }, [brand?.color]);
 
   useEffect(() => {
-    if (s.panel.nonce) setPanel(s.panel.name);
+    if (!s.panel.nonce) return;
+    // The model picker is a popup of the message box now, not a panel.
+    if (s.panel.name === 'models') return setOpenModels((n) => n + 1);
+    setDetail(undefined);
+    setPanel(s.panel.name);
   }, [s.panel.nonce]);
   useEffect(() => {
     if (!s.notice) return;
@@ -132,9 +171,6 @@ export function App() {
   const engine = s.engines.find((e) => e.engine === s.engine);
   const session = s.sessions.find((x) => x.id === s.sessionId);
   const empty = s.messages.length === 0;
-  const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
-  const mcpBad = s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
-  const sessionTokens = s.sessionUsage ? tokensAll(s.sessionUsage.usage) : 0;
   const drag = useFileDrag(s.sessionId);
   const agents = useAgents(s);
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
@@ -169,39 +205,16 @@ export function App() {
       onDrop={onDrop}
     >
       <header class="topbar">
-        <button type="button" class="session-btn" title="Switch session" aria-haspopup="dialog" onClick={() => toggle('sessions')}>
+        <button type="button" class="session-btn" title="Switch or rename the session" aria-haspopup="dialog" onClick={() => toggle('sessions')}>
           <span class="session-title">{session?.title ?? 'New session'}</span>
           <IconChevron size={12} />
         </button>
         <span class="spacer" />
-        <button type="button" class="icon-btn" title="New session" aria-label="New session" onClick={() => (setPanel('none'), send({ type: 'newSession' }))}>
-          <IconPlus />
-        </button>
-        {s.bookmarks.length > 0 && (
-          <button type="button" class={`icon-btn bookmarks-btn ${panel === 'bookmarks' ? 'on' : ''}`} title={`Bookmarks in this session: ${s.bookmarks.length}`} aria-label={`Bookmarks in this session, ${s.bookmarks.length}`} onClick={() => toggle('bookmarks')}>
-            <IconBookmark />
-            <span class="badge">{s.bookmarks.length}</span>
-          </button>
-        )}
-        <button type="button" class={`icon-btn ${panel === 'sessions' ? 'on' : ''}`} title="Sessions" aria-label="Sessions" onClick={() => toggle('sessions')}>
+        <button type="button" class={`icon-btn ${panel === 'sessions' ? 'on' : ''}`} title="History" aria-label="History" onClick={() => toggle('sessions')}>
           <IconHistory />
         </button>
-        <button type="button" class={`icon-btn mcp-btn ${panel === 'mcp' ? 'on' : ''}`} title={`MCP servers: ${mcpOn} of ${s.mcp.length} connected${mcpBad ? ', some need attention' : ''}`} aria-label={`MCP servers, ${mcpOn} of ${s.mcp.length} connected`} onClick={() => (send({ type: 'mcpRefresh' }), toggle('mcp'))}>
-          <IconPlug />
-          {s.mcp.length > 0 && <span class={`badge ${mcpOn ? 'ok' : ''}`}>{mcpOn}</span>}
-          {mcpBad && <span class="alert-dot" aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
-          class={`icon-btn usage-btn ${panel === 'usage' ? 'on' : ''}`}
-          title={sessionTokens ? `This session: ${usageDetail(s.sessionUsage!.usage)}${s.sessionUsage!.usage.cost ? `, ${money(s.sessionUsage!.usage.cost)}` : ''}. Click for all usage.` : 'Token usage'}
-          aria-label={`Token usage${sessionTokens ? `, ${sessionTokens.toLocaleString()} tokens in this session` : ''}`}
-          onClick={() => toggle('usage')}
-        >
-          <IconChart />
-        </button>
-        <button type="button" class="icon-btn" title={s.avatar.enabled ? 'Hide companion' : 'Show companion'} aria-label={s.avatar.enabled ? 'Hide companion' : 'Show companion'} aria-pressed={s.avatar.enabled} onClick={() => send({ type: 'setAvatar', enabled: !s.avatar.enabled })}>
-          <IconEye />
+        <button type="button" class="icon-btn" title="New session" aria-label="New session" onClick={() => (setPanel('none'), send({ type: 'newSession' }))}>
+          <IconPlus />
         </button>
       </header>
 
@@ -230,7 +243,14 @@ export function App() {
 
         {empty ? (
           <div class="welcome">
-            {!s.avatar.enabled && <h1>What are we building?</h1>}
+            <div class="brand-mark">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 3a9 9 0 0 1 9 9" stroke="#D97757" />
+                <path d="M21 12a9 9 0 0 1-9 9" stroke="#E8C547" />
+                <path d="M12 21a9 9 0 0 1-8-13" stroke="#22d3ee" />
+              </svg>
+              <h1>OpenHub</h1>
+            </div>
             {engine?.state === 'unavailable' ? (
               <div class="callout" role="alert">
                 <IconWarn size={15} />
@@ -263,26 +283,7 @@ export function App() {
             ) : needsAccount(s) ? (
               <AccountPrompt s={s} />
             ) : (
-              <>
-                <p class="welcome-line">
-                  Chatting through {ENGINE_LABELS[s.engine]}
-                  {s.model ? ` with ${s.model.modelId}` : ''}. Type <kbd>/</kbd> for commands or <kbd>@</kbd> to attach a file.
-                </p>
-                {s.auth?.signedIn && (
-                  <button type="button" class="account-chip" title="Sign-in options" onClick={() => send({ type: 'accountMenu' })}>
-                    {s.auth.billing === 'apiKey' ? <IconKey size={12} /> : <IconUser size={12} />}
-                    <span>{s.auth.label ?? 'Signed in'}</span>
-                    <span class="account-change">Change</span>
-                  </button>
-                )}
-                <div class="suggestions">
-                  {SUGGESTIONS.map((x) => (
-                    <button type="button" class="suggestion" key={x.label} onClick={() => send({ type: 'send', text: x.text })}>
-                      {x.label}
-                    </button>
-                  ))}
-                </div>
-              </>
+              <Recent s={s} />
             )}
           </div>
         ) : (
@@ -298,7 +299,7 @@ export function App() {
         )}
 
         {panel === 'sessions' && <SessionsPanel s={s} onClose={() => setPanel('none')} />}
-        {panel === 'models' && <ModelsPanel s={s} onClose={() => setPanel('none')} />}
+        {detail && <ModelDetailsSheet s={s} model={detail} onClose={() => setDetail(undefined)} onBack={() => (setDetail(undefined), setOpenModels((n) => n + 1))} />}
         {panel === 'mcp' && <McpPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'usage' && <UsagePanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'feedback' && <FeedbackPanel key={s.panel.nonce} s={s} onClose={() => setPanel('none')} />}
@@ -318,7 +319,7 @@ export function App() {
 
       <Requests permissions={s.permissions} questions={s.questions} />
       <Scheduled s={s} />
-      <Composer s={s} agents={agents} onOpenPanel={(p) => setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p))} />
+      <Composer s={s} agents={agents} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );
 }

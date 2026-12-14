@@ -1,0 +1,242 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { filterCommands } from '../../../src/core/slashCommands';
+import type { ViewState } from '../../../src/shared/protocol';
+import { ENGINE_LABELS } from '../../../src/shared/types';
+import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
+import { billedInCredits, compact, costText, tokensAll } from '../format';
+import { IconChevron } from '../icons';
+import { send } from '../store';
+import type { PanelName } from './Panels';
+import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
+
+type View = 'root' | 'engine' | 'agent' | 'commands';
+
+interface Row {
+  id: string;
+  label: string;
+  hint?: string;
+  value?: string;
+  /** Opens something further (a list, a panel). */
+  more?: boolean;
+  /** Something here needs the user: shown as a red dot, and on the `/` button too. */
+  alert?: boolean;
+  /** A switch instead of an action. */
+  on?: boolean;
+  /** Stays open after it ran. */
+  keep?: boolean;
+  run: () => void;
+}
+
+/** What the open session has cost so far (or its tokens, when no cost is known), for the "Usage and cost" row. */
+export function sessionCostLabel(s: ViewState): string {
+  const u = s.sessionUsage?.usage;
+  if (!u || !s.sessionId) return '';
+  const total = tokensAll(u);
+  if (!total) return '';
+  if (!(u.cost > 0)) return `${compact(total)} tokens`;
+  // A Copilot session is shown in AI credits, as Copilot bills it; "≈" when a reply's tokens had to be estimated.
+  const answered = s.messages.filter((m) => m.role === 'assistant' && m.usage);
+  const model = s.engine === 'vscode-lm' && answered.length > 0 && answered.every((m) => billedInCredits(m.model)) ? answered[0]!.model : undefined;
+  return costText({ cost: u.cost, estimated: answered.some((m) => m.usage!.estimated) }, model, !!model);
+}
+
+/** Whether something behind the `/` button needs the user now (an MCP server that failed or wants a sign-in). */
+export function menuNeedsAttention(s: ViewState): boolean {
+  return s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
+}
+
+/**
+ * Everything that is not the message itself, in one small menu: context, the session, the
+ * model, tools, the view and support. The filter also finds slash commands.
+ */
+export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, onCommand }: { s: ViewState; model: ModelInfo | undefined; onClose: (refocus?: boolean) => void; onMention: () => void; onPanel: (p: PanelName) => void; onModels: () => void; onCommand: (c: SlashCommand) => void }) {
+  const [query, setQuery] = useState('');
+  const [view, setView] = useState<View>('root');
+  const [index, setIndex] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), [view]);
+
+  const q = query.trim().toLowerCase().replace(/^\//, '');
+  const done = (fn: () => void) => () => (onClose(), fn());
+  const slash = (text: string) => done(() => send({ type: 'send', text }));
+  const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
+  const mcpBad = menuNeedsAttention(s);
+  const sections: { title: string; rows: (Row | 'effort')[] }[] = [
+    {
+      title: 'Context',
+      rows: [
+        { id: 'attach', label: 'Attach file', hint: 'From your computer', run: done(() => send({ type: 'pickFiles' })) },
+        { id: 'mention', label: 'Mention file', hint: 'From this project', run: done(onMention) },
+      ],
+    },
+    {
+      title: 'Session',
+      rows: [
+        { id: 'history', label: 'History', hint: 'Open another session', more: true, run: done(() => onPanel('sessions')) },
+        { id: 'bookmarks', label: 'Bookmarks', hint: 'Saved replies', value: s.bookmarks.length ? String(s.bookmarks.length) : undefined, more: true, run: slash('/bookmarks') },
+        { id: 'export', label: 'Export session', hint: 'Save as Markdown', run: slash('/export') },
+        { id: 'new', label: 'New session', run: done(() => (onPanel('none'), send({ type: 'newSession' }))) },
+      ],
+    },
+    {
+      title: 'Model',
+      rows: [
+        { id: 'engine', label: 'Engine', value: ENGINE_LABELS[s.engine], more: true, keep: true, run: () => (setQuery(''), setView('engine')) },
+        { id: 'model', label: 'Switch model', value: model?.name ?? s.model?.modelId ?? 'Choose model', more: true, run: done(onModels) },
+        ...(model?.efforts?.length ? (['effort'] as const) : []),
+        ...(s.agents.length ? [{ id: 'agent', label: 'Agent', value: s.agent ?? 'agent', more: true, keep: true, run: () => (setQuery(''), setView('agent')) }] : []),
+      ],
+    },
+    {
+      title: 'Customize',
+      rows: [
+        { id: 'mcp', label: 'MCP servers', hint: mcpBad ? 'Some need attention' : 'Connected tools', value: s.mcp.length ? `${mcpOn} of ${s.mcp.length}` : undefined, alert: mcpBad, more: true, run: done(() => (send({ type: 'mcpRefresh' }), onPanel('mcp'))) },
+        { id: 'providers', label: 'Providers', hint: 'Sign in, API keys', more: true, run: done(() => send({ type: 'manageProviders' })) },
+        { id: 'commands', label: 'Slash commands', hint: 'Everything you can type', more: true, keep: true, run: () => (setQuery(''), setView('commands')) },
+      ],
+    },
+    {
+      title: 'View',
+      rows: [
+        { id: 'usage', label: 'Usage and cost', hint: sessionCostLabel(s) ? 'This session' : 'Tokens and cost', value: sessionCostLabel(s) || undefined, more: true, run: slash('/usage') },
+        { id: 'avatar', label: 'Agent Smith', hint: 'The companion on the message box', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
+        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
+      ],
+    },
+    {
+      title: 'Support',
+      rows: [
+        { id: 'doctor', label: 'Doctor', hint: 'Check engines and versions', run: slash('/doctor') },
+        { id: 'feedback', label: 'Feedback', hint: 'Report a bug or share an idea', more: true, run: done(() => send({ type: 'openFeedback' })) },
+      ],
+    },
+  ];
+  const matches = (title: string, r: Row | 'effort') => !q || (r === 'effort' ? 'effort' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
+  const shown = view === 'root' ? sections.map((sec) => ({ ...sec, rows: sec.rows.filter((r) => matches(sec.title, r)) })).filter((sec) => sec.rows.length) : [];
+  // Typing also looks through the slash commands; "Slash commands" lists them all.
+  const commands = view === 'commands' ? filterCommands(s.commands, q, 200) : view === 'root' && q ? filterCommands(s.commands, q, 12) : [];
+
+  // The rows as they are on screen, top to bottom: the arrow keys walk them.
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
+  useLayoutEffect(() => setIndex(0), [q, view]);
+  useLayoutEffect(() => {
+    const all = rows();
+    const at = Math.min(index, all.length - 1);
+    all.forEach((el, i) => {
+      el.classList.toggle('cursor', i === at);
+      el.id = `oh-cmd-${i}`;
+    });
+    if (at >= 0) all[at]?.scrollIntoView({ block: 'nearest' });
+    input.current?.setAttribute('aria-activedescendant', at >= 0 ? `oh-cmd-${at}` : '');
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const all = rows();
+    const at = Math.min(index, all.length - 1);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      return onClose(true);
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (all.length) setIndex((at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length);
+      return;
+    }
+    const onEffort = all[at]?.dataset.row === 'effort';
+    if (onEffort && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      stepEffort(s, model, e.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (e.key === 'ArrowLeft' && view !== 'root' && !query) {
+      e.preventDefault();
+      return setView('root');
+    }
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (!onEffort) all[at]?.click();
+    }
+  };
+
+  const row = (r: Row): ComponentChildren => (
+    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class="cmd-row" key={r.id} data-row={r.id} onClick={r.run}>
+      <span class="cmd-label">{r.label}</span>
+      {r.hint && <span class="cmd-hint">{r.hint}</span>}
+      {(r.value || r.more || r.alert || r.on !== undefined) && (
+        <span class="cmd-value">
+          {r.alert && <span class="alert-mark" role="img" aria-label="Needs attention" />}
+          {r.value && <span class="cmd-value-text">{r.value}</span>}
+          {r.on !== undefined && <span class={`switch-mark ${r.on ? 'on' : ''}`} aria-hidden="true" />}
+          {r.more && <IconChevron size={11} class="chev-right" />}
+        </span>
+      )}
+    </button>
+  );
+  const back = (title: string) => (
+    <button type="button" role="menuitem" tabIndex={-1} class="cmd-row cmd-back" data-row="back" onClick={() => setView('root')}>
+      <IconChevron size={11} class="chev-left" />
+      <span class="cmd-label">{title}</span>
+    </button>
+  );
+  const commandRows = commands.map((c) => (
+    <button type="button" role="menuitem" tabIndex={-1} class="cmd-row cmd-slash" key={c.name} data-row={`/${c.name}`} title={c.description} onClick={() => (onClose(), onCommand(c))}>
+      <span class="cmd-name">
+        /{c.name}
+        {c.argumentHint && <span class="popup-hint"> {c.argumentHint}</span>}
+      </span>
+      <span class="cmd-hint">{c.description}</span>
+      {c.source !== 'builtin' && <span class="tag">{c.source === 'engine' ? ENGINE_LABELS[s.engine] : c.source}</span>}
+    </button>
+  ));
+
+  return (
+    <div class="oh-pop cmd-menu" ref={root} role="dialog" aria-label="Commands and settings" onKeyDown={onKeyDown}>
+      <input ref={input} type="text" class="cmd-filter" role="combobox" aria-expanded="true" aria-controls="oh-cmd-list" aria-label="Filter commands" placeholder={view === 'commands' ? 'Filter slash commands…' : 'Filter commands…'} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+      <div class="cmd-list" id="oh-cmd-list" role="menu" aria-label="Commands and settings">
+        {view === 'engine' && (
+          <div class="cmd-sub">
+            {back('Engine')}
+            <EngineRows s={s} onDone={onClose} />
+          </div>
+        )}
+        {view === 'agent' && (
+          <div class="cmd-sub">
+            {back('Agent')}
+            <AgentRows s={s} onDone={onClose} />
+          </div>
+        )}
+        {view === 'commands' && (
+          <div class="cmd-sub">
+            {back('Slash commands')}
+            {commandRows}
+            {commands.length === 0 && <p class="cmd-empty">No command matches.</p>}
+          </div>
+        )}
+        {shown.map((sec) => (
+          <section class="cmd-section" key={sec.title} role="group" aria-label={sec.title}>
+            <h3>{sec.title}</h3>
+            {sec.rows.map((r) =>
+              r === 'effort' ? (
+                <div class="cmd-effort" key="effort" data-row="effort">
+                  <EffortSlider s={s} model={model} />
+                </div>
+              ) : (
+                row(r)
+              ),
+            )}
+          </section>
+        ))}
+        {view === 'root' && commands.length > 0 && (
+          <section class="cmd-section" role="group" aria-label="Slash commands">
+            <h3>Slash commands</h3>
+            {commandRows}
+          </section>
+        )}
+        {view === 'root' && shown.length === 0 && commands.length === 0 && <p class="cmd-empty">Nothing matches.</p>}
+      </div>
+    </div>
+  );
+}

@@ -160,3 +160,10 @@ export const IconAgent = svg(
     <path d="M2.5 13.5c.6-2.4 2.3-3.6 4.5-3.6s3.9 1.2 4.5 3.6M12.5 2v3M11 3.5h3" />
   </>,
 );
+/** A key cap with a slash: commands and settings. */
+export const IconSlash = svg(
+  <>
+    <rect x="2.5" y="2.5" width="11" height="11" rx="2.2" />
+    <path d="M9.3 5.2 6.7 10.8" />
+  </>,
+);

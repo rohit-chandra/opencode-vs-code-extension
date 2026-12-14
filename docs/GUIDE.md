@@ -665,7 +665,7 @@ npm run watch          # rebuild on change, then press F5 in VS Code
 npm run lint && npm run typecheck
 npm run package        # → openhub.vsix
 npm run diagrams       # re-render the README diagrams from docs/diagrams/*.html
-npm run prices         # refresh the bundled list prices (needs the opencode CLI)
+npm run prices -- ../models.dev   # refresh the bundled list prices from a clone of github.com/anomalyco/models.dev
 npm run stats          # installs and downloads on the Marketplace, Open VSX and GitHub
 ```
 

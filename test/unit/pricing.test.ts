@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { copilotListPrice, copilotPriceRows, priceIn } from '../../src/core/copilotPrices';
 import type { CopilotPriceRow } from '../../src/core/copilotPrices';
-import { listPriceInfo } from '../../src/core/listPrices';
+import { listPriceInfo, listedModels } from '../../src/core/listPrices';
 import { callCost, copilotModelDetails, readUsagePart } from '../../src/engines/vscodeLm/copilot';
 import { costOf, creditNumber, modelKey, priceTier, usdPrice, usdToCredits } from '../../src/shared/pricing';
 import type { Pricing } from '../../src/shared/pricing';
@@ -185,7 +185,7 @@ describe('the usage a Copilot response ends with', () => {
 
 describe('list prices of the API providers', () => {
   it('come with where they are from', () => {
-    expect(listPriceInfo('anthropic', 'claude-sonnet-5-5')).toMatchObject({ pricing: { input: expect.any(Number), output: expect.any(Number) }, pricingSource: expect.stringMatching(/^Anthropic's API list price of \d{4}-\d\d-\d\d$/) });
+    expect(listPriceInfo('anthropic', listedModels('anthropic')[0])).toMatchObject({ pricing: { input: expect.any(Number), output: expect.any(Number) }, pricingSource: expect.stringMatching(/^Anthropic's API list price of \d{4}-\d\d-\d\d$/) });
     expect(listPriceInfo('anthropic', 'default')).toEqual({});
     expect(listPriceInfo(undefined, 'gpt-x')).toEqual({});
   });

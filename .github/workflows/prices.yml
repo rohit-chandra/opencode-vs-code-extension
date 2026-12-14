@@ -1,9 +1,10 @@
 name: Model prices
 
 # Keeps cost estimates current without anyone doing anything. Once a week the list prices
-# that ship with the extension (src/core/prices.json) are regenerated from the model catalogue
-# the opencode CLI carries, and GitHub Copilot's (src/core/copilotPrices.json) from the table
-# GitHub publishes in github/docs. When a price changed or a model was added, the change is committed
+# that ship with the extension (src/core/prices.json) are regenerated from models.dev, the open
+# model catalogue opencode uses (read from its repository, so a model is here as soon as it is
+# merged there), and GitHub Copilot's (src/core/copilotPrices.json) from the table GitHub
+# publishes in github/docs. When a price changed or a model was added, the change is committed
 # to main as a patch version with a changelog line, CI is started for it, and the Release
 # workflow publishes it once CI is green. Nothing happens in a week without changes.
 #
@@ -36,9 +37,11 @@ jobs:
       - name: Regenerate the price table
         id: prices
         run: |
-          npm install -g opencode-ai
+          # Not through the opencode CLI: `opencode models` in a fresh runner kept answering with
+          # the catalogue of 19 Nov 2026 for weeks, so every run here said "no change"
+          git clone --quiet --depth 1 https://github.com/anomalyco/models.dev "$RUNNER_TEMP/models-dev"
           cp src/core/prices.json "$RUNNER_TEMP/before.json"
-          npm run prices
+          npm run prices -- "$RUNNER_TEMP/models-dev"
           note="$(node scripts/prices-diff.mjs "$RUNNER_TEMP/before.json" src/core/prices.json)"
           # Only the date in the file moved: keep it as it was.
           if [ -z "$note" ]; then git checkout -- src/core/prices.json; fi

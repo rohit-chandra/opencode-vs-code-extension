@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.2
+
+### Changed
+
+- **Prices and models are current again (13 Dec 2026).** New: GPT-6.3 Astra, GPT-6.2 Astra and Sol, Gemini 4 Neon, DeepSeek V4 Flash and about 90 more. Corrected: Gemini 4 Carbon and Argon are $4 / $20 per million tokens since 1 December (they were $2 / $10), GPT-5.6 Sol is back at $5 / $30, and about 60 prices at Groq, Hugging Face and Together AI moved. Retired models (GPT-5, o3, Grok Build 0.1 and others) are gone from the list.
+
+### Fixed
+
+- **The weekly price refresh had not picked up anything since 19 November.** It read the model catalogue through the opencode CLI, which kept answering with the list of 19 November, so every run found "no change". It now reads models.dev directly, the catalogue opencode itself is fed from.
+
 ## v0.20.1
 
 - **New name on the Marketplace: "OpenHub: opencode, Claude Code & Codex"** (it was "OpenHub — BYOK AI Chat"), so people searching for those agents find it. The extension itself is still called OpenHub everywhere inside VS Code.

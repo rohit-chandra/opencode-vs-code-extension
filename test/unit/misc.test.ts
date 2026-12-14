@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { attachmentsAsText, mimeForPath, resolveAttachment } from '../../src/core/attachments';
 import { newId } from '../../src/core/ids';
-import { listPrice, catalogProviderFor } from '../../src/core/listPrices';
+import { listPrice, listedModels, catalogProviderFor } from '../../src/core/listPrices';
 import { LocalSessionStore } from '../../src/core/localSessions';
 import { sessionDigest } from '../../src/core/sessionDigest';
 import { estimateCost } from '../../src/core/usageLedger';
@@ -231,17 +231,27 @@ describe('list prices', () => {
   });
 
   it('finds a model despite date stamps, case and routing suffixes, and never guesses', () => {
-    const gpt = listPrice('openai', 'gpt-5-mini')!;
+    // The ids come from the table itself: the weekly refresh drops retired models, and a test
+    // that names one would stop that refresh the week its model goes away.
+    const pick = (provider: string, ok: (id: string) => boolean) => {
+      const id = listedModels(provider).find((m) => ok(m) && listPrice(provider, m)!.output > listPrice(provider, m)!.input);
+      if (!id) throw new Error(`no ${provider} model in the price table fits this test`);
+      return id;
+    };
+    const plain = (id: string) => /[a-z]/.test(id) && !/-latest$|-\d{8}$|-\d{4}-\d{2}-\d{2}$|[:/]/.test(id);
+    const id = pick('openai', plain);
+    const gpt = listPrice('openai', id)!;
     expect(gpt.input).toBeGreaterThan(0);
-    expect(gpt.output).toBeGreaterThan(gpt.input);
-    expect(listPrice('openai', 'GPT-5-mini')).toEqual(gpt);
-    expect(listPrice('openai', 'gpt-5-mini-2025-08-07')).toEqual(gpt);
-    expect(listPrice('anthropic', 'claude-haiku-4-5-latest')).toEqual(listPrice('anthropic', 'claude-haiku-4-5'));
-    expect(listPrice('anthropic', 'claude-haiku-4-5')!.cacheRead).toBeGreaterThan(0);
-    expect(listPrice('huggingface', 'deepseek-ai/DeepSeek-V3:fastest')).toEqual(listPrice('huggingface', 'deepseek-ai/DeepSeek-V3'));
+    expect(listPrice('openai', id.toUpperCase())).toEqual(gpt);
+    expect(listPrice('openai', `${id}-2025-08-07`)).toEqual(gpt);
+    const claude = pick('anthropic', (m) => plain(m) && Boolean(listPrice('anthropic', m)!.cacheRead));
+    expect(listPrice('anthropic', `${claude}-latest`)).toEqual(listPrice('anthropic', claude));
+    expect(listPrice('anthropic', `${claude}-20251001`)).toEqual(listPrice('anthropic', claude));
+    const routed = pick('huggingface', (m) => m.includes('/'));
+    expect(listPrice('huggingface', `${routed}:fastest`)).toEqual(listPrice('huggingface', routed));
     expect(listPrice('openai', 'my-private-finetune')).toBeUndefined();
-    expect(listPrice(undefined, 'gpt-5-mini')).toBeUndefined();
-    expect(listPrice('nobody', 'gpt-5-mini')).toBeUndefined();
+    expect(listPrice(undefined, id)).toBeUndefined();
+    expect(listPrice('nobody', id)).toBeUndefined();
     // One million tokens in and out cost exactly the two list prices.
     expect(estimateCost({ input: 1_000_000, output: 1_000_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, gpt)).toBeCloseTo(gpt.input + gpt.output, 6);
   });

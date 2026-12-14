@@ -21,7 +21,7 @@ A push that does not change the version releases nothing. To see what happened, 
 
 ### Prices that update themselves
 
-Cost estimates use the list prices in `src/core/prices.json`. The **Model prices** workflow regenerates that file every Monday from the catalogue the `opencode` CLI carries. When a price changed or a model was added it commits the file to `main` as a patch version with a changelog line and starts CI; the release follows as above. A week without changes does nothing. To pause it, disable the workflow under **Actions → Model prices**; to run it now, **Run workflow** there. `npm run prices` does the same by hand.
+Cost estimates use the list prices in `src/core/prices.json`. The **Model prices** workflow regenerates that file every Monday from [models.dev](https://github.com/anomalyco/models.dev), the open model catalogue opencode uses, read from a fresh clone of its repository. When a price changed or a model was added it commits the file to `main` as a patch version with a changelog line and starts CI; the release follows as above. A week without changes does nothing. To pause it, disable the workflow under **Actions → Model prices**; to run it now, **Run workflow** there. By hand: `git clone --depth 1 https://github.com/anomalyco/models.dev ../models.dev`, then `npm run prices -- ../models.dev`. Tests must not name a model from that table (use `listedModels`): the refresh drops retired models, and its own check would then fail and stop it.
 
 Because that workflow commits to `main`, pull before you push after a Monday (`git pull --rebase`).
 

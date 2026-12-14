@@ -4,7 +4,7 @@ import table from './prices.json';
 /**
  * List prices for estimating what a reply costs when the engine reports tokens but no cost
  * (Codex, and Direct BYOK providers that do not return one). The table is bundled with the
- * extension and refreshed with `npm run prices`; nothing is downloaded at run time.
+ * extension and refreshed from models.dev by `npm run prices`; nothing is downloaded at run time.
  *
  * An estimate is what the tokens would cost at the provider's public API price. With a
  * subscription (a ChatGPT plan in Codex) you are not billed per token, so read it as the

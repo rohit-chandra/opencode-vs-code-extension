@@ -3,7 +3,8 @@ import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
 import { OPEN_AGENTS } from './agentOpen';
-import { Composer, droppedPaths } from './components/Composer';
+import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
+import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
@@ -190,16 +191,13 @@ export function App() {
     const dt = e.dataTransfer;
     if (!dt) return;
     const paths = droppedPaths(dt);
-    if (paths.length) return send({ type: 'addPaths', paths });
-    // Files dragged from outside VS Code have no path the extension can read, so send their content.
-    for (const file of [...dt.files]) {
-      if (file.size > 5 * 1024 * 1024) continue;
-      const reader = new FileReader();
-      const image = file.type.startsWith('image/');
-      reader.onload = () => send({ type: 'addAttachment', attachment: image ? { id: '', kind: 'image', name: file.name, mime: file.type, dataUrl: String(reader.result) } : { id: '', kind: 'file', name: file.name, mime: 'text/plain', text: String(reader.result) } });
-      if (image) reader.readAsDataURL(file);
-      else reader.readAsText(file);
-    }
+    // A drop from outside VS Code carries the files themselves. Their content goes along: the
+    // extension may run on another machine (WSL, SSH, a container) that cannot read their paths.
+    void Promise.all([...dt.files].map(fileToAttachment)).then((read) => {
+      const files = read.filter((a): a is Attachment => !!a);
+      if (paths.length) send({ type: 'addPaths', paths, ...(files.length ? { files } : {}) });
+      else for (const attachment of files) send({ type: 'addAttachment', attachment });
+    });
   };
 
   // A session of another project is open to read: it takes the whole view, and the chat is untouched underneath.

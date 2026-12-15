@@ -619,13 +619,18 @@ export class OpencodeV2 {
   }
 
   async abort(sessionId: string): Promise<void> {
-    await this.client.post(`api/session/${sessionId}/interrupt`);
+    // Stop means everything of the turn: the agents it left working in the background too.
+    const agents = this.subagents.running(sessionId);
+    await Promise.all([this.client.post(`api/session/${sessionId}/interrupt`), ...agents.map((id) => this.client.post(`api/session/${id}/interrupt`).catch(() => undefined))]);
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {
     const res = await this.client.get<{ data?: Record<string, { type?: string }> }>('api/session/active');
-    const type = res?.data?.[sessionId]?.type;
-    return !type ? 'idle' : type === 'retry' ? 'retry' : 'busy';
+    const active = res?.data ?? {};
+    const type = active[sessionId]?.type;
+    if (type) return type === 'retry' ? 'retry' : 'busy';
+    // The conversation's own model is idle; an agent it launched in the background may still be at work.
+    return this.subagents.running(sessionId).some((id) => active[id]?.type) ? 'busy' : 'idle';
   }
 
   async replyPermission(sessionId: string, requestId: string, reply: PermissionReply): Promise<void> {

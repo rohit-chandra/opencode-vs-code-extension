@@ -431,7 +431,8 @@ export type EngineEvent =
   | { type: 'engine.status'; status: EngineStatus }
   | { type: 'session.updated'; session: SessionInfo }
   | { type: 'session.deleted'; sessionId: string }
-  | { type: 'session.status'; sessionId: string; activity: SessionActivity; detail?: string }
+  /** `final`: said by the chat itself to end a turn it kept open for agents; engines never set it. */
+  | { type: 'session.status'; sessionId: string; activity: SessionActivity; detail?: string; final?: boolean }
   /** `infoOnly`: metadata changed; keep the parts already known for this message. */
   | { type: 'message.updated'; message: ChatMessage; infoOnly?: boolean }
   | { type: 'message.removed'; sessionId: string; messageId: string }

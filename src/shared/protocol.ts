@@ -152,7 +152,8 @@ export type WebviewToHost =
   | { type: 'setAgent'; agent: string }
   | { type: 'pickFiles' }
   | { type: 'addAttachment'; attachment: Attachment }
-  | { type: 'addPaths'; paths: string[] }
+  /** `files`: what a drop carried of the files themselves, for paths the extension's machine cannot read. */
+  | { type: 'addPaths'; paths: string[]; files?: Attachment[] }
   | { type: 'removeAttachment'; id: string }
   | { type: 'searchFiles'; requestId: number; query: string }
   | { type: 'mcpToggle'; name: string; enabled: boolean }

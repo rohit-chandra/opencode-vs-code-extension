@@ -13,7 +13,7 @@ import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { McpManager } from '../../src/mcp/manager';
 import type { McpServerConfig } from '../../src/mcp/manager';
 import type { ViewState } from '../../src/shared/protocol';
-import type { EngineId, Part } from '../../src/shared/types';
+import type { ChatMessage, EngineEvent, EngineId, Part, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
 import { multiAttachments } from '../helpers/attachments';
 import { MemoryStore, findBin, makeContext, record, sleep } from '../helpers/context';
@@ -205,6 +205,75 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await host.until((s) => s.activity === 'idle' && s.messages.filter((m) => m.role === 'assistant' && m.completedAt && !m.id.startsWith('local_')).length === count + 1);
     const req = mock.log.filter((l) => l.path === '/chat/completions').pop()!;
     expect(JSON.stringify(req.body.messages)).toContain('the secret word is pineapple');
+  });
+
+  it('a drop names files the way the window\'s machine does: remote URIs attach once, unreadable paths fall back to the dropped content', async () => {
+    const file = path.join(project.dir, 'hello.txt');
+    const nonce = host.view!.notice?.nonce;
+    // VS Code's Explorer in a window connected to WSL or SSH: the file as a vscode-remote URI and as a path.
+    await controller.handleMessage({ type: 'addPaths', paths: [`vscode-remote://wsl%2Bubuntu${encodeURI(file)}`, file] });
+    expect(host.view!.attachments).toMatchObject([{ kind: 'file', name: 'hello.txt', path: file }]);
+    expect(host.view!.notice?.nonce).toBe(nonce);
+    // A file of another machine (Windows, dropped on a window whose extension runs elsewhere): its content was dropped with it.
+    await controller.handleMessage({ type: 'addPaths', paths: ['file:///Z:/nowhere/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'DROPPED_CONTENT', size: 15 }] });
+    expect(host.view!.attachments).toHaveLength(2);
+    expect(host.view!.attachments[1]).toMatchObject({ kind: 'file', name: 'notes.md', text: 'DROPPED_CONTENT' });
+    expect(host.view!.attachments[1].path).toBeUndefined();
+    expect(host.view!.notice?.nonce).toBe(nonce);
+    // Neither readable nor carried: say so, and how to attach it instead.
+    await controller.handleMessage({ type: 'addPaths', paths: ['file:///Z:/nowhere/gone.md'] });
+    expect(host.view!.attachments).toHaveLength(2);
+    expect(host.view!.notice).toMatchObject({ level: 'warn', text: expect.stringMatching(/^Could not attach gone\.md.*Use \+ and "Attach file" instead\.$/) });
+    for (const a of [...host.view!.attachments]) await controller.handleMessage({ type: 'removeAttachment', id: a.id });
+  });
+
+  it('a turn whose agents still work in the background stays in progress when the engine calls the session idle', async () => {
+    const sessionId = host.view!.sessionId!;
+    expect(sessionId).toBeTruthy();
+    const inject = (event: EngineEvent) => (controller as unknown as { onEngineEvent(id: string, e: EngineEvent): void }).onEngineEvent('opencode', event);
+    const agent = (callId: string, status: 'running' | 'completed'): ToolPart => ({ id: `bgp_${callId}`, type: 'tool', tool: 'task', callId, status, input: { description: callId }, sub: { status, description: callId, sessionId: `ses_child_${callId}` } });
+    const reply = (id: string, parts: ChatMessage['parts'], done: boolean): ChatMessage => ({ id, sessionId, role: 'assistant', createdAt: Date.now(), completedAt: done ? Date.now() : undefined, parts });
+    controller.agentReportMs = 80;
+    try {
+      inject({ type: 'message.updated', message: { id: 'bg_user', sessionId, role: 'user', createdAt: Date.now(), parts: [{ id: 'bg_user_p', type: 'text', text: 'research it' }] } });
+      inject({ type: 'session.status', sessionId, activity: 'busy' });
+      inject({ type: 'message.updated', message: reply('bg_reply', [agent('a1', 'running'), agent('a2', 'running'), { id: 'bg_note', type: 'text', text: 'I have started the research.' }], true) });
+      // The reply that launched the agents is over and the engine says idle: the turn is not.
+      inject({ type: 'session.status', sessionId, activity: 'idle' });
+      expect(host.view!.activity).toBe('busy');
+      // One agent reports; the other still works.
+      inject({ type: 'part.updated', sessionId, messageId: 'bg_reply', part: agent('a1', 'completed') });
+      await sleep(200);
+      expect(host.view!.activity).toBe('busy');
+      // The engine wakes the model, which writes on and goes idle again while the last agent works.
+      inject({ type: 'session.status', sessionId, activity: 'busy' });
+      inject({ type: 'message.updated', message: reply('bg_reply2', [{ id: 'bg_note2', type: 'text', text: 'One analysis is complete.' }], true) });
+      inject({ type: 'session.status', sessionId, activity: 'idle' });
+      expect(host.view!.activity).toBe('busy');
+      // The last agent reports and nothing follows: now the turn is over.
+      inject({ type: 'part.updated', sessionId, messageId: 'bg_reply', part: agent('a2', 'completed') });
+      expect(host.view!.activity).toBe('busy');
+      await host.until((v) => v.activity === 'idle', 5000, 'the turn to end after its last agent');
+
+      // Stop ends a turn that only waits for agents at once.
+      inject({ type: 'message.updated', message: { id: 'bg_user2', sessionId, role: 'user', createdAt: Date.now(), parts: [{ id: 'bg_user2_p', type: 'text', text: 'again' }] } });
+      inject({ type: 'session.status', sessionId, activity: 'busy' });
+      inject({ type: 'message.updated', message: reply('bg_reply3', [agent('a3', 'running'), { id: 'bg_note3', type: 'text', text: 'Started.' }], true) });
+      inject({ type: 'session.status', sessionId, activity: 'idle' });
+      expect(host.view!.activity).toBe('busy');
+      await controller.handleMessage({ type: 'abort' });
+      expect(host.view!.activity).toBe('idle');
+
+      // A turn that ended in an error is over, whatever its agents say.
+      inject({ type: 'message.updated', message: { id: 'bg_user3', sessionId, role: 'user', createdAt: Date.now(), parts: [{ id: 'bg_user3_p', type: 'text', text: 'once more' }] } });
+      inject({ type: 'session.status', sessionId, activity: 'busy' });
+      inject({ type: 'message.updated', message: { ...reply('bg_reply4', [agent('a4', 'running')], true), error: 'The provider refused the request.' } });
+      inject({ type: 'session.status', sessionId, activity: 'idle' });
+      expect(host.view!.activity).toBe('idle');
+    } finally {
+      controller.agentReportMs = 1500;
+      for (const id of ['bg_user', 'bg_reply', 'bg_reply2', 'bg_user2', 'bg_reply3', 'bg_user3', 'bg_reply4']) inject({ type: 'message.removed', sessionId, messageId: id });
+    }
   });
 
   it('several attachments added one by one all go out with the next message (opencode)', async () => {

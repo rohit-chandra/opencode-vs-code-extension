@@ -324,7 +324,7 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 
 - **The file you have open** appears as a dashed chip above the message box (its selected lines, when you have a selection). Click it to add it, like Copilot's *current file*.
 - Type `@` to search workspace files and attach one.
-- Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat (hold `Shift` when dragging from the Explorer, a VS Code requirement).
+- Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat while holding `Shift`: VS Code keeps a drag away from an extension's view until `Shift` is held, so the "Drop to attach" frame appears only then. Right-clicking a file in the Explorer and choosing **Attach Files to Chat…** needs no drag at all. In a window connected to WSL, SSH or a container, files of the Explorer attach by path; a file dragged in from your own computer (from Windows into a WSL window, say) is read through WSL's drive mount when there is one, and otherwise its content is attached (up to 5 MB a file).
 - Paste an image from the clipboard.
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
 

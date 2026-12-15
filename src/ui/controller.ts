@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { MAX_IMAGE_BYTES, isImageMime, mimeForPath } from '../core/attachments';
+import { droppedName, droppedPath, wslMountRoot } from '../core/dropPaths';
+import type { DropHost } from '../core/dropPaths';
 import { CatalogCache } from '../core/catalogCache';
 import { retryDelay } from '../shared/modelList';
 import type { Disposable } from '../core/emitter';
@@ -24,6 +25,7 @@ import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
 import type { AvatarStyle, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
 import { previewPrompt } from '../shared/htmlPreview';
 import { applyMessageEvent, messageText } from '../shared/reducer';
+import { agentsAtWork } from '../shared/subagents';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
@@ -815,6 +817,13 @@ export class ChatController {
       }
       case 'session.status': {
         if (event.sessionId !== this.state.sessionId) return;
+        // Idle with agents of the turn still at work: the turn goes on until they have reported
+        // (see `waitingForAgents`). Stop always ends it.
+        if (event.activity === 'idle' && this.state.activity !== 'idle' && !this.stopRequested && !event.final && agentsAtWork(this.state.messages)) {
+          this.waitingForAgents = event.sessionId;
+          return;
+        }
+        this.waitingForAgents = undefined;
         const ended = this.state.activity !== 'idle' && event.activity === 'idle';
         const last = this.state.messages[this.state.messages.length - 1];
         // A turn that was stopped, or ended in an error, can be sent again with one click.
@@ -842,6 +851,7 @@ export class ChatController {
         // Streaming updates go to the webview as events (cheap); it runs the same reducer.
         this.state = { ...this.state, messages: next };
         if (this.webviewReady) this.queueEvent(event);
+        if (this.waitingForAgents === this.state.sessionId && !agentsAtWork(next)) this.debounce('agentsDone', this.agentReportMs, () => this.endWaitingForAgents());
         return;
       }
       case 'permission.asked':
@@ -1024,19 +1034,35 @@ export class ChatController {
 
   /* ---------------------------------------------------------- attachments */
 
-  async addPaths(paths: string[]): Promise<void> {
+  /** Where this runs, for reading what a drop names (see `droppedPath`). Read once. */
+  private dropHost: Promise<DropHost> | undefined;
+  private hostForDrops(): Promise<DropHost> {
+    return (this.dropHost ??= (async () => {
+      const wslDistro = process.platform === 'linux' ? process.env.WSL_DISTRO_NAME || undefined : undefined;
+      const conf = wslDistro ? await fs.readFile('/etc/wsl.conf', 'utf8').catch(() => undefined) : undefined;
+      return { platform: process.platform, wslDistro, wslRoot: wslDistro ? wslMountRoot(conf) : undefined };
+    })());
+  }
+
+  /**
+   * Attach files and folders by path. Commands give paths of this machine. A drop on the chat
+   * gives whatever the machine with the window calls them (URIs, Windows paths in a WSL
+   * window), and may carry the files' content too (`dropped`), which is used for a file that
+   * cannot be read from here.
+   */
+  async addPaths(paths: string[], dropped: Attachment[] = []): Promise<void> {
     const cwd = this.host.cwd();
+    const host = await this.hostForDrops();
     const added: Attachment[] = [];
+    const unread: string[] = [];
+    const seen = new Set<string>();
     for (const raw of paths) {
-      // Webview drops deliver file:// URIs; commands deliver plain paths.
-      let p = raw;
+      const p = droppedPath(raw, host);
+      // A drop from VS Code names each file twice, as a path and as a URI.
+      if (p && (seen.has(p) || this.state.attachments.some((a) => a.path === p && !a.range))) continue;
+      if (p) seen.add(p);
       try {
-        if (raw.startsWith('file://')) p = fileURLToPath(raw);
-      } catch {
-        continue;
-      }
-      if (this.state.attachments.some((a) => a.path === p && !a.range) || added.some((a) => a.path === p)) continue;
-      try {
+        if (!p) throw new Error('not a path of this machine');
         const st = await fs.stat(p);
         const rel = cwd ? path.relative(cwd, p) : '';
         const name = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : path.basename(p);
@@ -1055,10 +1081,22 @@ export class ChatController {
         }
         added.push(att);
       } catch (err) {
-        this.notify('warn', `Could not attach ${p}: ${errorMessage(err)}`);
+        // Not readable from where the extension runs: the content the drop carried will do.
+        const name = droppedName(raw);
+        const i = dropped.findIndex((a) => a.name === name);
+        if (i !== -1) added.push({ ...dropped.splice(i, 1)[0], id: newId('att') });
+        else if (!seen.has(`name:${name}`)) unread.push(p ? `${name}: ${errorMessage(err)}` : name);
+        seen.add(`name:${name}`);
       }
     }
-    if (added.length) this.set({ attachments: [...this.state.attachments, ...added] });
+    // A file named twice by the drop, once readable and once not, was attached.
+    const names = new Set(added.map((a) => (a.path ? path.basename(a.path) : a.name)));
+    const failed = unread.filter((u) => !names.has(u.split(': ')[0]));
+    if (failed.length) this.notify('warn', `Could not attach ${failed.join(', ')}. ${host.wslDistro ? 'This window runs in WSL and the file could not be read from there. ' : ''}Use + and "Attach file" instead.`);
+    // Content the drop carried is held to the same rule as a pasted image.
+    const keep = this.state.capabilities.images ? added : added.filter((a) => a.path || !isImageMime(a.mime));
+    if (keep.length < added.length) this.notify('warn', `${ENGINE_LABELS[this.state.engine]} does not accept images.`);
+    if (keep.length) this.set({ attachments: [...this.state.attachments, ...keep] });
   }
 
   /** The editor's active file changed (or its selection did). Shown as a one-click chip. */
@@ -1252,6 +1290,29 @@ export class ChatController {
     });
   }
 
+  /**
+   * The session the engine has called idle while agents of its latest turn were still at work.
+   *
+   * An engine that runs agents in the background ends the reply that launched them and wakes
+   * the model again when they report. Taken at its word, the chat would show a finished turn
+   * ("Worked for 36s", with its footer) above agents that are still running, and open it up
+   * again on every report. So the turn stays in progress until no agent of it runs and the
+   * engine has had a moment to start the next reply, the user stops it, or nothing at all
+   * has been heard from the session for `agentQuietMs`.
+   */
+  private waitingForAgents: string | undefined;
+  agentReportMs = 1_500;
+  agentQuietMs = 10 * MINUTE;
+
+  /** @param force End the turn even if an agent still shows as running (stopped, or not heard from). */
+  private endWaitingForAgents(force = false): void {
+    const sessionId = this.waitingForAgents;
+    if (!sessionId || sessionId !== this.state.sessionId || this.state.activity === 'idle') return void (this.waitingForAgents = undefined);
+    // Another agent was started in the meantime: the wait goes on.
+    if (!force && agentsAtWork(this.state.messages)) return;
+    this.onEngineEvent(this.state.engine, { type: 'session.status', sessionId, activity: 'idle', final: true });
+  }
+
   /** The activity as it is now (a property read the compiler does not narrow across an await). */
   private currentActivity(): ViewState['activity'] {
     return this.state.activity;
@@ -1262,6 +1323,11 @@ export class ChatController {
     const engine = this.engine;
     const sessionId = this.state.sessionId;
     if (!sessionId || this.state.activity === 'idle' || !engine.sessionActivity || engine.status().state !== 'ready') return;
+    if (this.waitingForAgents === sessionId) {
+      // The engine has said idle already. The agents are what is waited for: as long as they are heard from.
+      if (Date.now() - this.lastEngineEvent >= this.agentQuietMs) this.endWaitingForAgents(true);
+      return;
+    }
     const asked = Date.now();
     const idle = async () => (await engine.sessionActivity!(sessionId).catch(() => undefined)) === 'idle';
     if (!(await idle())) return;
@@ -1456,7 +1522,10 @@ export class ChatController {
   async abort(): Promise<void> {
     if (!this.state.sessionId) return;
     if (this.state.activity !== 'idle') this.stopRequested = true;
+    const waiting = this.waitingForAgents === this.state.sessionId;
     await this.guard('Could not stop', () => this.engine.abort(this.state.sessionId!));
+    // Only agents were left of the turn, and the engine said idle long ago: it will not say it again.
+    if (waiting) this.endWaitingForAgents(true);
   }
 
   /** Send the last user message again, after a reply that failed or was stopped. */
@@ -2313,7 +2382,7 @@ export class ChatController {
       case 'addAttachment':
         return this.addAttachment(msg.attachment);
       case 'addPaths':
-        return this.addPaths(msg.paths);
+        return this.addPaths(msg.paths, msg.files);
       case 'removeAttachment':
         return this.set({ attachments: this.state.attachments.filter((a) => a.id !== msg.id) });
       case 'searchFiles':

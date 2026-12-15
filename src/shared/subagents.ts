@@ -84,6 +84,24 @@ export function agentTurn(messages: ChatMessage[], busy: boolean): AgentTurn {
   return agents.length ? { agents, running: agents.filter((a) => a.state === 'running').length } : NONE;
 }
 
+/**
+ * Whether the latest turn still has an agent at work: a call that started one and shows as
+ * running, with the agent itself running. Some engines call the conversation idle while its
+ * agents work in the background and wake its model when they report; the turn is not over
+ * then. A turn that ended in an error is over whatever its agents say.
+ */
+export function agentsAtWork(messages: readonly ChatMessage[]): boolean {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== 'assistant' || last.error) return false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user' && !isLocal(m)) break;
+    if (m.role !== 'assistant') continue;
+    for (const p of m.parts) if (p.type === 'tool' && p.sub?.status === 'running' && (p.status === 'running' || p.status === 'pending')) return true;
+  }
+  return false;
+}
+
 function collect(messages: ChatMessage[], from: number, to: number, busy: boolean): AgentNode[] {
   const out: AgentNode[] = [];
   /** The call that started each agent, to find who started an agent that an agent started. */

@@ -123,6 +123,19 @@ export class SubAgentTracker {
     this.push(c);
   }
 
+  /**
+   * The agents a conversation started that are still at work, by their session. An agent
+   * launched in the background works on after the reply that started it has ended.
+   */
+  running(parentSessionId: string): string[] {
+    const out: string[] = [];
+    for (const [id, c] of this.children) {
+      if (c.parent?.sessionId !== parentSessionId || c.parent.part.status === 'error') continue;
+      if ((c.status ?? c.parent.part.sub?.status) === 'running') out.push(id);
+    }
+    return out;
+  }
+
   private push(c: Child): void {
     if (c.parent) this.emit({ type: 'part.updated', sessionId: c.parent.sessionId, messageId: c.parent.messageId, part: merged(c) });
   }

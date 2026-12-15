@@ -434,7 +434,41 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
     dt.setData('text/uri-list', 'file:///work/app/README.md\r\nfile:///work/app/package.json');
     document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addPaths'));
   assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['file:///work/app/README.md', 'file:///work/app/package.json'] }]);
+
+  // In a window connected to WSL or SSH the Explorer names a file as a vscode-remote address and as a path: both go to the host, which knows its own paths.
+  await t.page.evaluate(() => {
+    window.__posted.length = 0;
+    const dt = new DataTransfer();
+    dt.setData('resourceurls', JSON.stringify(['vscode-remote://wsl%2Bubuntu/home/me/app/a.ts']));
+    dt.setData('codefiles', JSON.stringify(['/home/me/app/a.ts']));
+    dt.setData('text/uri-list', 'vscode-remote://wsl%2Bubuntu/home/me/app/a.ts');
+    document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addPaths'));
+  assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['vscode-remote://wsl%2Bubuntu/home/me/app/a.ts', '/home/me/app/a.ts'] }]);
+
+  // A file dragged in from the computer's own file manager carries its content; with a path the host may not be able to read, the content goes along.
+  await t.page.evaluate(() => {
+    window.__posted.length = 0;
+    const dt = new DataTransfer();
+    dt.items.add(new File(['WINDOWS_NOTES'], 'notes.md', { type: 'text/markdown' }));
+    dt.setData('text/uri-list', 'file:///C:/Users/me/notes.md');
+    document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addPaths'));
+  assert.deepEqual(await t.posted('addPaths'), [{ type: 'addPaths', paths: ['file:///C:/Users/me/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'WINDOWS_NOTES', size: 13 }] }]);
+  // Without any path, the content is all there is.
+  await t.page.evaluate(() => {
+    window.__posted.length = 0;
+    const dt = new DataTransfer();
+    dt.items.add(new File(['JUST_CONTENT'], 'loose.txt', { type: 'text/plain' }));
+    document.querySelector('.app').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'addAttachment'));
+  assert.deepEqual((await t.posted('addAttachment')).map((m) => [m.attachment.name, m.attachment.text]), [['loose.txt', 'JUST_CONTENT']]);
+  assert.deepEqual(await t.posted('addPaths'), []);
 
   // The "Drop to attach" hint shows only while files are dragged over the chat, and always goes away.
   const dragFiles = (type, on = '.app', extra = {}) =>

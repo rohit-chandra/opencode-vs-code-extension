@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.22.1
+
+### Fixed
+
+- **A turn whose agents still work is not shown as finished.** Some engines call the conversation idle while the agents it launched keep working in the background, and wake the model again when they report. The chat took that at its word: it folded the turn into "Worked for 36s" with agents still marked *running* under it, put Copy, Bookmark and **ⓘ** under a progress note, and opened and closed the turn again with every report. Now the turn stays in progress, steps visible and no footer, until its last agent has reported and the answer is written. It folds once, with the time of the whole turn. **Stop** ends such a turn at once, and on OpenCode 2 also stops the agents it left running. A message sent in the meantime gets the usual "Still working on the previous message".
+- **Dropping files from VS Code's Explorer in a window connected to WSL, SSH or a container.** There the Explorer names a file as a `vscode-remote://` address, which was tried as a path: the drop warned "Could not attach" or did nothing. The address is now read as the path it stands for.
+- **Dropping a file of another machine.** In a WSL window, a Windows path (`C:\Users\…`, `file:///C:/…`) is read through the drive mount (`/mnt/c/…`, or the root set in `/etc/wsl.conf`), and a `\\wsl.localhost\…` path as the Linux path it is. Where the extension cannot read the dropped file at all, the content that came with the drop is attached instead (up to 5 MB a file). When neither works the chat says which file and how to attach it instead.
+
+### Changed
+
+- **Attach file** in the `+` menu now says how to drop files: hold `Shift`. VS Code keeps a drag away from an extension's view until `Shift` is held, so the chat cannot show its "Drop to attach" frame before that, and no extension can lift the rule.
+
 ## v0.22.0
 
 A reply that reads as one answer, whatever the engine: one footer per turn, the turn's work in one line, and sessions that name themselves.

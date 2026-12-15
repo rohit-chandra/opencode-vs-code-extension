@@ -107,6 +107,8 @@ The transcript of one agent (`agentTranscript` in `src/shared/subagents.ts`, dra
 
 The webview reads the agents of the latest turn out of the messages with `agentTurn` (`src/shared/subagents.ts`), which also decides that an agent still marked running in an idle session is shown as stopped. The pill in the composer and the agent map (`webview/src/components/AgentMap.tsx`) are drawn from that; the map's connectors are CSS borders, so nothing is measured.
 
+A turn is over when its agents are. An engine may call the session idle while agents of the turn work on in the background, and wake the model when they report. `ChatController` does not pass that idle on while `agentsAtWork` (`src/shared/subagents.ts`) finds a call of the latest turn that still runs with its agent (`waitingForAgents`): the view state stays busy, so the turn is not folded and gets no footer in between. It ends when the last agent has reported and no new reply has started within `agentReportMs`, when the user stops it, or when the session has not been heard from for `agentQuietMs`. Claude Code needs none of this: its process reports background tasks itself (`TurnEndTracker`).
+
 ## Long conversations in Direct BYOK
 
 `src/engines/direct/context.ts` keeps a request inside the model's context window. The whole transcript stays in `session.meta.wire`; `session.meta.wireStart` is where sending starts. When a provider rejects a request as too long (`isContextOverflow`), `dropOldestTurns` moves the start forward by whole turns, so a tool call is never separated from its result, and the request is sent again. `opencodeHub.direct.maxContextTokens` applies a budget before sending instead.
@@ -116,6 +118,10 @@ The webview reads the agents of the latest turn out of the messages with `agentT
 - `src/shared/feedback.ts` builds a link to a pre-filled GitHub issue form (`.github/ISSUE_TEMPLATE/*.yml`; the query parameters are the field ids) and the diagnostics text. The controller opens the link in the browser; the extension sends nothing itself. `/doctor` prints the same facts, plus engine details, into the chat as a local message.
 - Messages the controller writes itself have ids starting with `local_`. They are shown as closable cards, are never sent to an engine and are left out of exports and digests.
 - `src/core/sessionDigest.ts` condenses a saved session without calling a model. `ChatController.attachSession` attaches the digest to the next message as an ordinary text attachment, so every engine handles it the same way.
+
+## Dropped files
+
+The chat is drawn where the window is; the extension reads files where the workspace is. In a window connected to WSL, SSH or a container these are two machines, and a drop names its files the way the one they came from does. The webview sends every name it finds (`droppedPaths` in `Composer.tsx`: `resourceurls`, `codefiles`, `text/uri-list`) and, for a drop from outside VS Code, the files' content too (`addPaths` with `files`). `droppedPath` (`src/core/dropPaths.ts`, pure, tested for every host) turns a name into a path of the extension's machine: a `vscode-remote://` address is its path, a Windows path in WSL goes through the drive mount (`wslMountRoot` reads `/etc/wsl.conf`), a `\\wsl.localhost\<distribution>\…` path is the Linux path. `ChatController.addPaths` attaches by path what it can read and falls back to the dropped content for the rest. VS Code delivers no drag events to a webview until `Shift` is held, which is why the drop frame cannot appear earlier.
 
 ## Where the chat is shown
 

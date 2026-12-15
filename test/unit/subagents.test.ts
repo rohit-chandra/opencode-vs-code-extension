@@ -6,7 +6,7 @@ import { mapPart } from '../../src/engines/opencode/mapping';
 import { mapV2Tool } from '../../src/engines/opencode/mappingV2';
 import { SubAgentTracker, hydrateAgents } from '../../src/engines/opencode/subagents';
 import { applyMessageEvent } from '../../src/shared/reducer';
-import { agentElapsed, agentLabel, agentRows, agentStepsInReply, agentTranscript, agentTurn, formatDuration } from '../../src/shared/subagents';
+import { agentElapsed, agentLabel, agentRows, agentStepsInReply, agentTranscript, agentTurn, agentsAtWork, formatDuration } from '../../src/shared/subagents';
 import { clipTranscript } from '../../src/ui/controller';
 import { MAX_SUBAGENT_NOTE_CHARS, MAX_SUBAGENT_TOOLS } from '../../src/shared/types';
 import type { ChatMessage, EngineEvent, Part, SubAgentRun, ToolPart } from '../../src/shared/types';
@@ -527,5 +527,32 @@ describe('hydrateAgents', () => {
     expect(calls).toBe(0);
     await hydrateAgents([user('u'), reply('r', Array.from({ length: 40 }, (_, i) => agent(`a${i}`, { sessionId: `ses_${i}` })))], load);
     expect(calls).toBe(12);
+  });
+});
+
+describe('agentsAtWork: whether the latest turn still waits for an agent', () => {
+  const user = (id: string): ChatMessage => ({ id, sessionId: 's', role: 'user', createdAt: 1, parts: [{ id: `${id}p`, type: 'text', text: 'go' }] });
+  const call = (id: string, status: ToolPart['status'], sub?: ToolPart['sub']): ToolPart => ({ id, type: 'tool', tool: 'task', callId: id, status, sub });
+  const reply = (id: string, parts: ChatMessage['parts'], error?: string): ChatMessage => ({ id, sessionId: 's', role: 'assistant', createdAt: 2, parts, error });
+
+  it('is true while a call that started an agent runs with its agent', () => {
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'running', { status: 'running' })]), reply('b', [{ id: 't', type: 'text', text: 'Started.' }])])).toBe(true);
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'pending', { status: 'running' })])])).toBe(true);
+  });
+
+  it('is false once every agent has reported, and for calls that are not agents', () => {
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'completed', { status: 'completed' })])])).toBe(false);
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'running')])])).toBe(false);
+    expect(agentsAtWork([])).toBe(false);
+  });
+
+  it('does not count an agent the model left running after its call returned (no report will end the turn)', () => {
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'completed', { status: 'running' })])])).toBe(false);
+  });
+
+  it('looks at the latest turn only, and not at a turn that failed', () => {
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'running', { status: 'running' })]), user('u2'), reply('b', [{ id: 't', type: 'text', text: 'Hi' }])])).toBe(false);
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'running', { status: 'running' })], 'refused')])).toBe(false);
+    expect(agentsAtWork([user('u'), reply('a', [call('c1', 'running', { status: 'running' })]), user('u2')])).toBe(false);
   });
 });

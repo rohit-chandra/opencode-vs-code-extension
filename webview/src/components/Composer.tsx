@@ -19,7 +19,8 @@ import { send, store } from '../store';
 type Popup = { kind: 'slash'; items: SlashCommand[]; index: number } | { kind: 'file'; items: { path: string; relative: string }[]; index: number; start: number; query: string } | undefined;
 
 
-function fileToAttachment(file: File): Promise<Attachment | undefined> {
+/** A pasted or dropped file as an attachment that carries its content. Over 5 MB: none. */
+export function fileToAttachment(file: File): Promise<Attachment | undefined> {
   return new Promise((resolve) => {
     if (file.size > 5 * 1024 * 1024) return resolve(undefined);
     const reader = new FileReader();
@@ -35,20 +36,22 @@ function fileToAttachment(file: File): Promise<Attachment | undefined> {
   });
 }
 
-/** Paths or file:// URIs carried by a drag from the VS Code explorer or editor tabs. */
+/**
+ * What a drag from VS Code's Explorer or editor tabs names: paths, `file://` URIs, and in a
+ * window connected to WSL, SSH or a container `vscode-remote://` URIs. The host works out
+ * which of them it can read (`droppedPath`), so nothing is filtered here.
+ */
 export function droppedPaths(dt: DataTransfer): string[] {
   const out = new Set<string>();
   for (const type of ['resourceurls', 'codefiles']) {
     try {
-      for (const v of JSON.parse(dt.getData(type) || '[]') as string[]) out.add(v);
+      for (const v of JSON.parse(dt.getData(type) || '[]') as unknown[]) if (typeof v === 'string' && v) out.add(v);
     } catch {
       /* not JSON */
     }
   }
-  for (const line of (dt.getData('text/uri-list') || '').split(/\r?\n/)) if (line.startsWith('file://')) out.add(line.trim());
-  // VS Code reports the same file both as a path and as a URI.
-  const uris = [...out].filter((v) => v.startsWith('file://'));
-  return uris.length ? uris : [...out];
+  for (const line of (dt.getData('text/uri-list') || '').split(/\r?\n/)) if (/^(file|vscode-remote):\/\//i.test(line.trim())) out.add(line.trim());
+  return [...out];
 }
 
 type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | undefined;
@@ -374,7 +377,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
                   <IconClip size={13} />
                   <span class="menu-text">
                     <span class="menu-label">Attach file</span>
-                    <span class="menu-desc">From your computer</span>
+                    <span class="menu-desc">Or hold Shift and drop files on the chat</span>
                   </span>
                 </button>
                 <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), mention())}>

@@ -13,6 +13,15 @@ A reply that reads as one answer, whatever the engine: one footer per turn, the 
 - **No gaps inside a turn.** The steps of one model call and the next stand together.
 - Find-in-chat (`Ctrl+F`) counts what a closed work line holds and opens it; a bookmark on a reply that is now inside a work line goes to its turn; **Show in chat** in the agent map opens the work line first.
 
+### Sessions name themselves
+
+- **A new session is named after what the chat is about**, once, about a second and a half after its first reply: "Hydrogen cars research and stats" instead of the first words you typed ("YOLO") or text a tool put in front of your message (`<browser_instruction>…`).
+- **How:** a name the engine wrote itself is kept (opencode names its sessions). Otherwise the session's own model is asked for a title of at most six words: one small extra request per new session, to the engine and model you already use, which adds nothing to the conversation and leaves no session behind in the CLI's history. If that fails or takes more than 15 seconds, the name is your first real message, tidied.
+- **A greeting waits.** After "hi" there is nothing to name the chat by, so the name comes after the next reply (three at most).
+- **Your sessions are left alone.** Sessions that already exist, forks, rewind copies and any session you renamed are never renamed, and a session is named at most once, also after a restart.
+- **New setting `opencodeHub.sessions.autoName`**, on by default. Off: the first 60 characters of your first message, as before.
+- With Claude Code and Codex the name is OpenHub's; the terminal's own list keeps the CLI's name. A conversation started in a terminal keeps the name it has.
+
 ### Agent Smith
 
 - **His switch is the first row of the `/` menu.** He is on by default, as before; the switch remembers your choice.

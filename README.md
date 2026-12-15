@@ -178,7 +178,7 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 <td valign="top">
 
 #### One history: every engine, every project, your terminal
-Sessions come from each CLI's own store, so a chat started in the terminal is here too. Switch to **All projects** to find anything.
+Sessions come from each CLI's own store, so a chat started in the terminal is here too. Switch to **All projects** to find anything. A new session **names itself** after what the chat is about, once; a name you give it is never replaced.
 
 <img src="docs/images/readme/history.png" alt="Session history across all projects">
 

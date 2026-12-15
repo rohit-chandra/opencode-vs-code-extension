@@ -337,6 +337,27 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 - **This project / All projects.** The history opens on the sessions of the open folder. **All projects** lists every session in your store, grouped by folder with the open one first, and search covers all of them. A session of another project opens to read: **Open <folder>** switches VS Code to that folder and continues it there, and **Use as context here** attaches a condensed copy to your next message.
 - **The terminal's history is the same history.** A conversation started with `claude`, `codex` or `opencode` in a terminal in this project is listed here, opens with its messages and tool calls, and continues from here; one started here and continued in a terminal shows the turns made there. Everything is read from the CLI's own files on your computer. In a WSL or SSH window that is the store of the CLI installed there.
 
+#### Session names
+
+A new session names itself after what the chat is about ("Hydrogen cars research and stats"), so you can find it later. It happens once per session, about a second and a half after its first reply:
+
+1. **A name the engine wrote is kept.** opencode names its own sessions while it answers; OpenHub leaves that name alone.
+2. **Otherwise the session's model is asked for a title** of at most six words. This is one small extra request per new session, to the same engine and model the session already uses and nowhere else. It adds nothing to the conversation and leaves no session behind in the CLI's own history. Its tokens are counted under the session in `/usage`.
+3. **If the model cannot be asked**, does not answer within 15 seconds, or answers with something that is not a name, the name is your first real message, tidied: without text that tools put in front of it (such as `<browser_instruction>…`) and cut at a word.
+
+A first message that is only a greeting ("yolo", "hi") says nothing to name the chat by, so the name waits for the next reply, three replies at most.
+
+**What is never renamed:** a session that existed before (from the history, the terminal's history or another project), a fork or a rewind copy, a session you renamed yourself with `/rename` or in the history, and any session that has been named once, also after a restart. If you rename a session while the title is being asked for, your name stays.
+
+| Engine | What the extra request carries |
+|---|---|
+| Direct BYOK, Copilot | The instruction and at most about 1,600 characters of the conversation. Copilot bills it like any other request |
+| Claude Code | About 2 KB: a separate short run with no tools, no MCP servers and a one-line system prompt |
+| opencode | Usually nothing, because opencode's own name is kept. When that name only repeats your first message: OpenCode 1 uses its title prompt with the request, OpenCode 2 the session's context with the request |
+| Codex | A separate run that carries Codex's own instructions and tool definitions (about 42 KB), in an empty folder with a read-only sandbox and no MCP servers |
+
+With Claude Code and Codex the name is OpenHub's; the list in the terminal keeps the CLI's own. To switch automatic names off, turn off `opencodeHub.sessions.autoName`: a session is then named with the first 60 characters of your first message, as before.
+
 **Everything stays on your computer.** Nothing is uploaded anywhere by the extension.
 
 | Engine | Where sessions are kept |
@@ -706,6 +727,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.claudeCode.keepProcess` | `true` | Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers. Off: a new process for every message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names |
+| `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |

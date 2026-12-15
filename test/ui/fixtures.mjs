@@ -266,3 +266,39 @@ export const usageSummary = {
     { engine: 'direct', sessionId: 'ses_d1', title: 'Regex for semver ranges', updatedAt: now - 86400_000, usage: usage(4_200, 900), messages: 3, byModel: [] },
   ],
 };
+
+/**
+ * A turn the way opencode reports it: one reply per model call. Steps, a few words between
+ * them, four sub-agents, then the answer. `busy` leaves the last reply unfinished.
+ */
+export const turnState = (now = Date.now(), busy = false) => {
+  const model = { providerId: 'openai', modelId: 'gpt-6.3-astra' };
+  const reply = (id, at, parts, u) => ({ id, sessionId: 'ses_1', role: 'assistant', createdAt: now - at, completedAt: now - at + 900, model, usage: u, calls: 1, parts });
+  const agent = (id, description, started, ended, result) => ({
+    id, type: 'tool', tool: 'task', callId: `call_${id}`, status: 'completed', title: description, input: { agent: 'general', description, prompt: `Research ${description.toLowerCase()}. Save your notes.` }, output: result, startedAt: now - started, endedAt: now - ended,
+    sub: { status: 'completed', type: 'general', sessionId: `ses_${id}`, description, prompt: `Research ${description.toLowerCase()}. Objective: practical stats. Save your output notes to research_notes/.`, result, toolCount: 6 },
+  });
+  const report = ['**Mirai range:** 402 miles EPA-estimated.', '**Refuelling:** 3-5 minutes.', '**California:** 42 open retail stations, 87% availability in September 2026.', '**Hydrogen:** $25.99-$29.99/kg in December 2026.', '**Fuel cost:** $0.36-$0.42/mile at rated range.', ...Array.from({ length: 14 }, (_, i) => `Source note ${i + 1}: dated and linked.`)].join('\n');
+  const messages = [
+    { id: 't0', sessionId: 'ses_1', role: 'user', createdAt: now - 230_000, parts: [{ id: 't0p', type: 'text', text: 'research about the topic on hydrogen based cars and come up with stats' }] },
+    reply('t1', 229_000, [{ id: 't1a', type: 'tool', tool: 'skill', callId: 'c1', status: 'completed', title: 'deep-research', input: { name: 'deep-research' }, output: 'Loaded.' }], usage(600, 40, { cacheRead: 9200 })),
+    reply('t2', 226_000, [
+      { id: 't2a', type: 'tool', tool: 'bash', callId: 'c2', status: 'completed', title: 'Get-ChildItem research_notes -Directory', input: { command: 'Get-ChildItem research_notes -Directory -ErrorAction SilentlyContinue' }, output: Array.from({ length: 151 }, (_, i) => `d----- research_notes/item-${i + 1}`).join('\n'), startedAt: now - 226_000, endedAt: now - 221_700 },
+      { id: 't2b', type: 'tool', tool: 'grep', callId: 'c3', status: 'completed', title: 'hydrogen', input: { pattern: 'hydrogen' }, output: 'no matches', startedAt: now - 221_000, endedAt: now - 218_500 },
+    ], usage(700, 60, { cacheRead: 9800 })),
+    reply('t3', 218_000, [{ id: 't3a', type: 'tool', tool: 'bash', callId: 'c4', status: 'completed', title: 'New-Item', input: { command: "New-Item -ItemType Directory -Force -Path 'research_notes/Hydrogen cars in numbers','reports'" }, output: '', startedAt: now - 218_000, endedAt: now - 217_500 }], usage(500, 50, { cacheRead: 10_600 })),
+    reply('t4', 217_000, [
+      { id: 't4n', type: 'text', text: 'I am researching hydrogen cars across three areas: market adoption, practicality and emissions.' },
+      agent('g1', 'Market adoption and sales', 216_000, 97_000, 'Around 77,000 hydrogen passenger cars were on the road at the end of 2025.'),
+      agent('g2', 'Hydrogen driving costs', 216_000, 147_000, report),
+      agent('g3', 'Lifecycle emissions', 216_000, 145_000, 'Renewable hydrogen matches battery-electric cars over the lifecycle.'),
+    ], usage(900, 300, { cacheRead: 11_000 })),
+    reply('t5', 96_000, [{ id: 't5n', type: 'text', text: 'The Toyota Mirai has an EPA-estimated range of 402 miles. I am still checking the market figures.' }, agent('g4', 'Compile the report', 95_000, 44_000, 'Report written to reports/hydrogen.md.')], usage(1200, 200, { cacheRead: 12_400 })),
+    {
+      ...reply('t6', 43_000, [{ id: 't6p', type: 'text', text: busy ? 'Around **77,000 hydrogen passenger' : '### Hydrogen cars in numbers\n\nAround **77,000 hydrogen passenger cars** were on the road worldwide at the end of 2025. South Korea, the US and Japan accounted for 91% of that fleet.\n\n- **Range:** Toyota Mirai, 402 miles EPA-estimated\n- **Fuel cost:** about $36-$42 per 100 miles in California' }], busy ? undefined : usage(1500, 420, { cacheRead: 14_000, cost: 0.12 })),
+      completedAt: busy ? undefined : now - 8_000,
+      contextTokens: busy ? undefined : 30_200,
+    },
+  ];
+  return { ...base, sessionId: 'ses_1', model, activity: busy ? 'busy' : 'idle', messages };
+};

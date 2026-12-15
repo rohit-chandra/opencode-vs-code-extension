@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { OPEN_AGENTS, takeWantedAgent } from '../agentOpen';
 import type { ViewState } from '../../../src/shared/protocol';
 import { agentElapsed, agentRows, agentStepsInReply, agentTranscript, formatDuration } from '../../../src/shared/subagents';
 import type { ChatMessage } from '../../../src/shared/types';
@@ -63,7 +64,16 @@ const MAX_INDENT = 4;
 export function AgentMapPanel({ s, turn, onClose }: { s: ViewState; turn: AgentTurn; onClose: () => void }) {
   const [picked, setPicked] = useState<string>();
   /** The agent whose transcript is open in place of the map. */
-  const [reading, setReading] = useState<string>();
+  const [reading, setReading] = useState<string | undefined>(takeWantedAgent);
+  // Asked for again while the map is already open.
+  useEffect(() => {
+    const on = () => {
+      const id = takeWantedAgent();
+      if (id) setReading(id);
+    };
+    window.addEventListener(OPEN_AGENTS, on);
+    return () => window.removeEventListener(OPEN_AGENTS, on);
+  }, []);
   // Elapsed times count up while something runs; nothing ticks once all agents are done.
   useTick(turn.running > 0, 1000);
   // The conversation moved on (new message, another session): there is nothing left to show.

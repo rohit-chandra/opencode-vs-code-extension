@@ -34,3 +34,15 @@ describe('foldedMatches', () => {
     expect(foldedMatches(messages, '').size).toBe(0);
   });
 });
+
+describe('noteMatches', () => {
+  it('counts matches in what the assistant wrote, by part, and leaves the user\'s messages out', async () => {
+    const { noteMatches } = await import('../../src/shared/find');
+    const messages: ChatMessage[] = [
+      { id: 'u', sessionId: 's', role: 'user', createdAt: 0, parts: [{ id: 'ux', type: 'text', text: 'verify' }] },
+      { id: 'a', sessionId: 's', role: 'assistant', createdAt: 0, parts: [{ id: 'n', type: 'text', text: 'I will verify, then Verify again.' }, { id: 'r', type: 'reasoning', text: 'verify' }, { id: 'o', type: 'text', text: 'nothing' }] },
+    ];
+    expect([...noteMatches(messages, 'verify')]).toEqual([['n', 2]]);
+    expect(noteMatches(messages, '').size).toBe(0);
+  });
+});

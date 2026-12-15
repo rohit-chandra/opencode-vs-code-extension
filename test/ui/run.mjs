@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, usageSummary } from './fixtures.mjs';
+import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, turnState, usageSummary } from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -176,6 +176,12 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.page.$('.stage, .status-line'), null);
   assert.match(await t.page.$eval('.model-chip', (el) => el.title), /^opencode · anthropic\/claude-sonnet-5-5/);
   assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
+  // A finished turn shows its work as one line above the answer; opening it shows the steps.
+  assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
+  assert.equal(await t.text('.work-line .step-label'), 'Worked for 19s');
+  assert.equal(await t.text('.work-line > .step-main > .step-head > .step-title'), '· 1 command, 1 search, 1 failed');
+  assert.ok(await t.page.$('.work-line.failed'), 'a failed step shows on the closed line');
+  await t.page.click('.work-line > .step-main > .step-head');
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 2);
   assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Command failed');
   assert.ok(await t.page.$('.code .hljs-keyword'), 'code is syntax highlighted');
@@ -1079,14 +1085,16 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   // Small: about 320 px wide, at most 60% of the view high (it scrolls inside), above the message box on its left.
   const box = await t.page.$eval('.cmd-menu', (el) => { const r = el.getBoundingClientRect(); const b = document.querySelector('.input-box').getBoundingClientRect(); const l = el.querySelector('.cmd-list'); return { width: r.width, height: r.height, left: r.left, top: r.top, bottom: r.bottom, boxLeft: b.left, boxTop: b.top, scrolls: l.scrollHeight > l.clientHeight, view: window.innerHeight }; });
   assert.ok(Math.abs(box.width - 320) <= 2 && box.height <= box.view * 0.6 + 1 && box.top >= 0 && box.bottom <= box.boxTop && Math.abs(box.left - box.boxLeft) <= 2 && box.scrolls, JSON.stringify(box));
-  // Six sections, each with its rows: a label, a dim hint, and what is set now.
+  // Seven sections, each with its rows: a label, a dim hint, and what is set now.
   const sections = await t.page.$$eval('.cmd-section', (els) => els.map((e) => [e.querySelector('h3').textContent, [...e.querySelectorAll('[data-row]')].map((r) => r.dataset.row).join(' ')]));
   assert.deepEqual(sections, [
+    // The mascot's switch comes first.
+    ['Companion', 'avatar avatar-style'],
     ['Context', 'attach mention'],
     ['Session', 'history bookmarks export new'],
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers commands'],
-    ['View', 'usage avatar avatar-style'],
+    ['View', 'usage'],
     ['Support', 'doctor feedback'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);
@@ -1105,17 +1113,19 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
 
   // Keyboard: the arrows move, Enter runs, Esc closes and gives the keyboard back to the message box.
   const cursor = () => t.page.$eval('.cmd-menu .cursor', (el) => el.dataset.row);
+  assert.equal(await cursor(), 'avatar');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
   assert.equal(await t.page.$eval('.cmd-filter', (el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.dataset.row), 'attach');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'history');
-  await t.page.keyboard.press('ArrowUp');
-  await t.page.keyboard.press('ArrowUp');
-  await t.page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 5; i++) await t.page.keyboard.press('ArrowUp');
   assert.equal(await cursor(), 'feedback', 'the cursor wraps around');
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
-  await t.page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 3; i++) await t.page.keyboard.press('ArrowDown');
+  assert.equal(await cursor(), 'attach');
   await t.clearPosted();
   await t.page.keyboard.press('Enter');
   assert.deepEqual(await t.posted('pickFiles'), [{ type: 'pickFiles' }]);
@@ -1786,7 +1796,7 @@ await test('streaming: chunks are revealed evenly, as Markdown that keeps its sh
   // The same reply, finished, earlier in the conversation: what the streamed one must end up as.
   const reference = { id: 'ref', sessionId: sid, role: 'assistant', createdAt: 10, completedAt: 11, parts: [{ id: 'refp', type: 'text', text: first + second }] };
   const live = { id: 'live', sessionId: sid, role: 'assistant', createdAt: Date.now(), parts: [{ id: 'lp', type: 'text', text: '' }] };
-  await t.host({ type: 'state', state: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy', messages: [reference, ...conversation.messages, live] } });
+  await t.host({ type: 'state', state: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy', messages: [reference, ...conversation.messages, { id: 'ask', sessionId: sid, role: 'user', createdAt: Date.now() - 1, parts: [{ id: 'askp', type: 'text', text: 'And in more detail?' }] }, live] } });
   await t.page.waitForSelector('[data-message-id="live"]');
   const r = await t.page.evaluate(
     async (chunks) => {
@@ -2835,9 +2845,10 @@ await test('tokens: model calls, context after a reply, and why a first request 
   ];
   await t.host({ type: 'state', state: { ...conversation, messages: big, usage: usageSummary, sessionUsage: { ...conversation.sessionUsage, usage: usage(340, 1263, { cacheRead: 362_000, cacheWrite: 361_000, cost: 1.91 }), messages: 2 } } });
   await t.page.waitForSelector('[data-message-id="b2"] .meta');
-  assert.equal(await t.text('[data-message-id="b1"] .meta'), '361k in1.2k out$1.83');
-  // A tool step has no reply text, so it does not repeat the model's name.
-  assert.equal(await t.text('[data-message-id="b2"] .meta'), '300 in362k cached63 out$0.08');
+  // The turn has one footer, under its last reply, with the tokens and cost of both model calls.
+  assert.equal(await t.page.$('[data-message-id="b1"] .msg-foot'), null);
+  assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 1);
+  assert.equal(await t.text('[data-message-id="b2"] .meta'), '361k in362k cached1.3k out2 calls$1.91');
   await showPanel(t, 'usage');
   await t.page.waitForSelector('.sheet .first-request');
   assert.match(await t.text('.sheet .first-request'), /The first request of this session already carried 362k tokens\. That is what opencode sends before your message: its instructions, your project's instruction files \(such as AGENTS\.md or CLAUDE\.md\), the definition of every tool, the tools of 1 connected MCP server included, and anything you attached\..*Turning off MCP servers you do not need here/);
@@ -3268,16 +3279,17 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   await t.shot('35-steps-command-open-dark');
   await t.page.click(groupHead(1));
 
-  // A very long output: the first 200 lines at once, all 5,000 on request. Nothing is left out.
+  // A very long output: the first 10 lines, all 5,000 on request or in an editor tab. Nothing is left out.
   const before = Date.now();
   await t.page.click(groupHead(2));
   await t.page.waitForSelector(`${inGroup(2)} .step-more`);
   assert.ok(Date.now() - before < 1500, 'opening a step with a long output is quick');
   const lines = () => t.page.$eval(`${inGroup(2)} .io-row:last-child .tool-io`, (el) => el.textContent.split('\n'));
-  assert.equal((await lines()).length, 200);
-  assert.equal(await t.text(`${inGroup(2)} .step-more`), 'Show all 5,000 lines');
-  // The block scrolls inside itself instead of making the chat endless.
-  assert.ok(await t.page.$eval(`${inGroup(2)} .io-row:last-child .tool-io`, (el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 360));
+  assert.equal((await lines()).length, 10);
+  assert.equal(await t.text(`${inGroup(2)} .step-more`), '4,990 more lines');
+  await t.clearPosted();
+  await t.page.click(`${inGroup(2)} .step-more.open-editor`);
+  assert.equal((await t.posted('openText'))[0].text, state.messages[1].parts[3].output);
   // Copy takes the whole output, shown or not.
   await t.clearPosted();
   await t.page.hover(`${inGroup(2)} .io-row:last-child .step-text`);
@@ -3288,6 +3300,8 @@ await test('steps: quiet one-line steps with an icon each, complete output on cl
   const all = await lines();
   assert.equal(all.length, 5000);
   assert.equal(all.at(-1), 'build line 5000');
+  // Shown whole, the block scrolls inside itself instead of making the chat endless.
+  assert.ok(await t.page.$eval(`${inGroup(2)} .io-row:last-child .tool-io`, (el) => el.scrollHeight > el.clientHeight && el.clientHeight <= 360));
   await t.page.click(groupHead(2));
 
   // A failed command shows what it printed and why it failed, in red.
@@ -3606,13 +3620,19 @@ await test('search: Ctrl+F marks the matches, steps through them and opens a ste
     { timeout: 8000, polling: 50 },
   );
   const total = Number((await t.text('.find-count')).split(' of ')[1]);
-  // On the page: the grep step's title and the code in the reply. Folded: the thinking and the grep step's input.
+  // On the page: the code in the reply. Folded into the turn's work line: the thinking and the grep step.
   const onPage = await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find').size);
-  assert.ok(onPage >= 2, `matches on the page are marked (${onPage})`);
+  assert.ok(onPage >= 1, `matches on the page are marked (${onPage})`);
   assert.ok(total > onPage, `matches inside closed steps are counted too (${total} > ${onPage})`);
   // Typing does not touch the messages: no <mark> elements, the text is as it was.
   assert.equal(await t.page.$$eval('.messages-list mark', (els) => els.length), 0);
   await t.shot('44-search');
+  // The first stop is the closed work line: Enter opens it, and its steps are on the page.
+  assert.ok(await t.page.$('.work-line.find-inside'), 'the search starts at the work line that holds matches');
+  await t.page.keyboard.press('Enter');
+  await t.page.waitForSelector('.work-line.open .step.reasoning');
+  await sleep(700);
+  const total2 = Number((await t.text('.find-count')).split(' of ')[1]);
   // A stop inside a closed step says so, and Enter opens the step; the count stays the same.
   assert.equal(await t.page.$eval('.step.reasoning', (el) => el.classList.contains('open')), false);
   for (let i = 0; i < 8 && !(await t.page.$('.find-open')); i++) {
@@ -3626,7 +3646,7 @@ await test('search: Ctrl+F marks the matches, steps through them and opens a ste
   await t.page.keyboard.press('Enter');
   await t.page.waitForFunction((n) => document.querySelectorAll('.step.open').length === n + 1, {}, opened);
   await t.page.waitForFunction(() => !document.querySelector('.find-open'));
-  assert.equal(Number((await t.text('.find-count')).split(' of ')[1]), total);
+  assert.equal(Number((await t.text('.find-count')).split(' of ')[1]), total2);
   assert.equal(await t.page.evaluate(() => globalThis.CSS.highlights.get('oh-find-current').size), 1);
   // Shift+Enter goes back; nothing found says so.
   await t.page.keyboard.down('Shift');
@@ -3684,6 +3704,86 @@ await test('diagrams: a mermaid block is drawn, switches to its code, and falls 
   await light.page.waitForSelector('.code[data-mermaid].previewing .diagram-host svg', { timeout: 20000 });
   await light.shot('47-diagram-light');
   await light.page.close();
+});
+
+await test('turns: one footer per turn, the work of a finished turn in one line, agents named by their task', async () => {
+  const t = await open('dark', 560, 900);
+  const now = Date.now();
+  // While the turn runs: every step shows, the agents carry their task, and nothing has a footer.
+  await t.host({ type: 'state', state: turnState(now, true) });
+  await t.page.waitForSelector('[data-message-id="t6"] .md');
+  assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 0, 'no footer while the turn runs');
+  assert.equal(await t.page.$('.work-line'), null);
+  assert.deepEqual(await t.page.$$eval('.agent-step', (els) => els.map((e) => `${e.querySelector('.step-label').textContent}: ${e.querySelector('.step-title').textContent}`)), ['Agent: Market adoption and sales', 'Agent: Hydrogen driving costs', 'Agent: Lifecycle emissions', 'Agent: Compile the report']);
+  assert.equal(await t.page.$$eval('.step-label', (els) => els.filter((e) => /subagent|^task$/i.test(e.textContent)).length), 0, 'no line is called after the tool that started the agent');
+  // The replies of the turn stand together, without the gap that separates messages.
+  const gaps = await t.page.$$eval('.turn > .msg', (els) => els.slice(1).map((e, i) => Math.round(e.getBoundingClientRect().top - els[i].getBoundingClientRect().bottom)));
+  assert.ok(gaps.every((g) => g <= 4), `replies of one turn are not spaced apart (${gaps})`);
+  await t.shot('70-turn-running');
+
+  // The turn ends: its work folds into one line, the answer stays, and there is one footer.
+  const answer = await t.page.$('[data-message-id="t6"]');
+  await t.host({ type: 'state', state: turnState(now, false) });
+  await t.page.waitForSelector('.work-line');
+  assert.ok(await answer.evaluate((el) => el.isConnected), 'the answer keeps its element when the work folds');
+  assert.equal(await t.text('.work-line .step-label'), 'Worked for 3m 41s');
+  assert.equal(await t.text('.work-line > .step-main > .step-head > .step-title'), '· 4 agents, 2 commands, 1 search, 1 tool call');
+  assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
+  assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 1);
+  assert.equal(await t.page.$$eval('[data-message-id="t6"] .msg-foot .msg-action', (els) => els.length), 3);
+  assert.deepEqual(await t.page.$$eval('.msg.assistant', (els) => els.map((e) => e.dataset.messageId)), ['t6']);
+  assert.match(await t.text('[data-message-id="t6"] .md'), /^Hydrogen cars in numbers/);
+  // The details add up every model call of the turn.
+  assert.equal(await t.text('.reply-info-card .meta'), '5.4k in67k cached1.1k out6 calls$0.12');
+  // Copy takes the answer, not the notes written on the way.
+  await t.clearPosted();
+  await t.page.click('.copy-reply');
+  const copied = (await t.posted('copy'))[0].text;
+  assert.ok(copied.startsWith('### Hydrogen cars in numbers') && !copied.includes('I am researching'), copied);
+  await t.shot('71-turn-folded');
+
+  // Opened: the steps as they were, the notes in between, quieter.
+  await t.page.click('.work-line > .step-main > .step-head');
+  await t.page.waitForSelector('.work-body .agent-step');
+  assert.deepEqual(await t.page.$$eval('.work-body > .steps > .step, .work-body > .md', (els) => els.map((e) => (e.classList.contains('md') ? 'note' : e.querySelector('.step-label')?.textContent))), ['Skill', 'Ran a command', 'Searched', 'Ran a command', 'note', 'Agent', 'Agent', 'Agent', 'note', 'Agent']);
+  const colors = await t.page.evaluate(() => [getComputedStyle(document.querySelector('.work-body > .md p')).color, getComputedStyle(document.querySelector('[data-message-id="t6"] > .md p')).color]);
+  assert.notEqual(colors[0], colors[1], 'a note is quieter than the answer');
+  assert.ok(await t.page.$eval('.work-line', (el) => el.querySelector('.step-title') && getComputedStyle(el.querySelector('.step-title')).display !== 'none'), 'the summary stays while the line is open');
+
+  // An agent opened: its report as text, eight lines of it, with the prompt and the rest on request.
+  await t.page.$$eval('.agent-step > .step-main > .step-head', (els) => els[1].click());
+  await t.page.waitForSelector('.agent-step.open .agent-result');
+  assert.equal(await t.page.$('.agent-step.open .fold-label'), null, 'no Input / Output boxes');
+  assert.ok(await t.page.$('.agent-step.open .agent-result strong'), 'the report is drawn as Markdown');
+  assert.equal(await t.text('.agent-step.open .agent-step-links .more'), '11 more lines');
+  assert.deepEqual(await t.page.$$eval('.agent-step.open .agent-step-links .link-btn', (els) => els.map((e) => e.textContent)), ['Show prompt', 'Open transcript', '11 more lines']);
+  await t.shot('72-turn-open-agent');
+  await t.page.click('.agent-step.open .agent-step-links .link-btn');
+  assert.match(await t.text('.agent-step.open .tool-io'), /^Research hydrogen driving costs\. Objective/);
+  await t.page.click('.agent-step.open .agent-step-links .more');
+  await t.page.waitForFunction(() => !document.querySelector('.agent-step.open .agent-step-links .more'));
+  assert.match(await t.text('.agent-step.open .agent-result'), /Source note 14/);
+  // Its transcript opens in the agent map.
+  await t.page.$$eval('.agent-step.open .agent-step-links .link-btn', (els) => els.find((e) => e.textContent === 'Open transcript').click());
+  await t.page.waitForSelector('.sheet .agent-read-steps');
+  assert.match(await t.text('.sheet'), /Hydrogen driving costs/);
+  await t.page.keyboard.press('Escape');
+
+  // A long output shows ten lines and says how many more there are.
+  await t.page.click('.work-body .step.k-run > .step-main > .step-head');
+  await t.page.waitForSelector('.work-body .io-box .step-more');
+  assert.equal(await t.page.$eval('.work-body .io-row:last-child .tool-io', (el) => el.textContent.split('\n').length), 10);
+  assert.deepEqual(await t.page.$$eval('.work-body .io-box .step-more', (els) => els.map((e) => e.textContent.trim())), ['141 more lines', 'Open in editor']);
+  await t.shot('73-turn-long-output');
+
+  // A short turn is not folded: two steps and an answer stay as they are, with one footer.
+  const s = turnState(now, false);
+  await t.host({ type: 'state', state: { ...s, messages: [s.messages[0], s.messages[2], s.messages[6]] } });
+  await t.page.waitForFunction(() => !document.querySelector('.work-line'));
+  assert.equal(await t.page.$$eval('.step.tool, .step-group', (els) => els.length), 2);
+  assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 1);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
 });
 
 await test('bookmarks: bookmark a reply, list the bookmarks and go to one', async () => {

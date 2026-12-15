@@ -4041,3 +4041,96 @@ button.agent-node.selected {
 .input-row .pill.agent-btn {
   max-width: min(100%, 11em);
 }
+
+/* ---- one turn, one footer ----
+ * The replies of a turn stand together: no gap between the steps of one model call and the
+ * next, the work of a finished turn in one line, the answer under it.
+ */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.turn.folded {
+  gap: 8px;
+}
+.turn > .msg:empty {
+  display: none;
+}
+.turn.bookmark-flash {
+  animation: bookmark-flash 1.6s ease-out;
+}
+.work-line > .step-main > .step-head {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--oh-border);
+  border-radius: 0;
+}
+.work-line.open > .step-main > .step-head {
+  border-bottom-color: transparent;
+}
+.work-line > .step-main > .step-head > .step-label {
+  color: var(--vscode-foreground);
+}
+.work-line > .step-main > .step-head > .step-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Unlike a group of like steps, the line keeps its summary while it is open. */
+.work-line.open > .step-main > .step-head > .step-title {
+  display: inline;
+}
+.work-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: -15px;
+  padding: 2px 0 6px 9px;
+  border-left: 1px solid var(--oh-border);
+}
+/* What the model wrote on the way: there to read, quieter than the answer. */
+.work-body > .md {
+  padding: 2px 5px;
+  color: var(--oh-muted);
+  font-size: 0.96em;
+}
+.agent-report {
+  padding: 8px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--oh-code-bg);
+}
+.agent-result > .md {
+  font-size: 0.96em;
+}
+.agent-step-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 0.92em;
+}
+.agent-step-links .link-btn {
+  color: var(--oh-accent);
+}
+.agent-step-links .link-btn:hover {
+  text-decoration: underline;
+}
+.agent-step-links .more {
+  margin-left: auto;
+  color: var(--oh-muted);
+}
+.step-more-row {
+  display: flex;
+  border-radius: 0 0 4px 4px;
+  background: var(--oh-code-bg);
+}
+.step-more-row .step-more {
+  width: auto;
+  background: none;
+}
+.step-more-row .open-editor {
+  margin-left: auto;
+  color: var(--oh-muted);
+}

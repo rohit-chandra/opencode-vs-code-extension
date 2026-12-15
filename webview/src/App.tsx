@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { providerBrand } from '../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../src/shared/types';
 import { AgentMapPanel } from './components/AgentMap';
+import { OPEN_AGENTS } from './agentOpen';
 import { Composer, droppedPaths } from './components/Composer';
 import { MessageList } from './components/Messages';
 import { PeekView } from './components/Peek';
@@ -163,6 +164,12 @@ export function App() {
     setDetail(undefined);
     setPanel(s.panel.name);
   }, [s.panel.nonce]);
+  // An agent's line in a reply asks for its transcript: the map opens on it.
+  useEffect(() => {
+    const on = () => (setDetail(undefined), setPanel('agents'));
+    window.addEventListener(OPEN_AGENTS, on);
+    return () => window.removeEventListener(OPEN_AGENTS, on);
+  }, []);
   useEffect(() => {
     if (!s.notice) return;
     setToast(s.notice);

@@ -189,12 +189,12 @@ export function groupPhrase(kind: StepKind, tools: readonly string[], names: rea
   }
 }
 
-/** Lines of an output drawn before "Show all": enough to read, cheap to draw. */
-export const OUTPUT_PREVIEW_LINES = 200;
+/** Lines of an output drawn before "N more lines": enough to see what came back without burying the reply. */
+export const OUTPUT_PREVIEW_LINES = 10;
 
 /**
- * The first lines of a long text. Opening a step with a 5,000-line log should not make the
- * chat stall; the rest is one click away.
+ * The first lines of a long text. Opening a step with a 5,000-line log should neither stall the
+ * chat nor push the reply off the screen; the rest is one click away.
  */
 export function previewLines(text: string, max = OUTPUT_PREVIEW_LINES): { head: string; total: number; hidden: number } {
   let total = 1;

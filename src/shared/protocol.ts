@@ -164,6 +164,8 @@ export type WebviewToHost =
   | { type: 'openFile'; path: string }
   | { type: 'openExternal'; url: string }
   | { type: 'copy'; text: string }
+  /** A step's complete output, to read in an editor tab. */
+  | { type: 'openText'; text: string }
   /** Everything a sub-agent did, from the session it ran in. Answered with `agentTranscript`. */
   | { type: 'agentTranscript'; requestId: number; childSessionId: string }
   | { type: 'insertCode'; text: string }

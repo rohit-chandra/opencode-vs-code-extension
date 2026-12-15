@@ -72,6 +72,14 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const cost = sessionCost(s);
   const sections: { title: string; rows: (Row | 'effort')[] }[] = [
     {
+      // First in the menu: the switch people look for most is one click from the message box.
+      title: 'Companion',
+      rows: [
+        { id: 'avatar', label: 'Agent Smith', hint: 'The mascot on the message box', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
+        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
+      ],
+    },
+    {
       title: 'Context',
       rows: [
         { id: 'attach', label: 'Attach file', hint: 'From your computer', run: done(() => send({ type: 'pickFiles' })) },
@@ -108,8 +116,6 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       title: 'View',
       rows: [
         { id: 'usage', label: 'Usage and cost', hint: cost ? 'This session' : 'Tokens and cost', value: cost?.text, title: cost?.title, more: true, run: slash('/usage') },
-        { id: 'avatar', label: 'Agent Smith', hint: 'The companion on the message box', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
-        ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
       ],
     },
     {

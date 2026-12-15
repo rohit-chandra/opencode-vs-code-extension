@@ -650,7 +650,8 @@ export function BookmarksPanel({ s, onClose }: { s: ViewState; onClose: () => vo
   const go = (id: string) => {
     onClose();
     requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`.msg[data-message-id="${CSS.escape(id)}"]`);
+      // A reply that its turn folded into the work line is found by the turn it belongs to.
+      const el = document.querySelector<HTMLElement>(`.msg[data-message-id="${CSS.escape(id)}"]`) ?? [...document.querySelectorAll<HTMLElement>('.turn[data-turn]')].find((t) => (t.dataset.turn ?? '').split(' ').includes(id));
       if (!el) return;
       el.scrollIntoView({ block: 'start' });
       el.classList.add('bookmark-flash');

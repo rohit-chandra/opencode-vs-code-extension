@@ -106,6 +106,10 @@ export class FakeHost implements ControllerHost {
   async saveText(name: string, content: string): Promise<void> {
     this.saved.push({ name, content });
   }
+  readonly texts: string[] = [];
+  async openText(content: string): Promise<void> {
+    this.texts.push(content);
+  }
   async openSettings(): Promise<void> {}
   runInTerminal(name: string, command: string): void {
     this.terminals.push({ name, command });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { foldedMatches } from '../../../src/shared/find';
+import { foldedMatches, noteMatches } from '../../../src/shared/find';
 import { IconChevron, IconClose } from '../icons';
 import { store } from '../store';
 
@@ -43,6 +43,14 @@ function collect(root: HTMLElement, query: string): Hit[] {
     }
   }
   const folded = foldedMatches(store.state.messages, query);
+  // A closed work line holds the turn's steps and the text written between them.
+  const lines = root.querySelectorAll<HTMLElement>('.work-line[data-parts]:not(.open)');
+  const notes = lines.length ? noteMatches(store.state.messages, query) : undefined;
+  for (const line of lines) {
+    let count = 0;
+    for (const id of (line.dataset.parts ?? '').split(' ')) count += (folded.get(id) ?? 0) + (notes?.get(id) ?? 0);
+    if (count) placed.push({ anchor: lastNode(line), hit: { step: line, count } });
+  }
   if (folded.size) {
     for (const step of root.querySelectorAll<HTMLElement>('.step[data-part]:not(.open)')) {
       const count = folded.get(step.dataset.part ?? '');
@@ -50,7 +58,7 @@ function collect(root: HTMLElement, query: string): Hit[] {
       if (count) placed.push({ anchor: lastNode(step), hit: { step, count } });
     }
     // A folded group of steps is one stop too: opening it puts its steps on the page, and the search goes on into them.
-    for (const group of root.querySelectorAll<HTMLElement>('.step-group[data-parts]:not(.open)')) {
+    for (const group of root.querySelectorAll<HTMLElement>('.step-group[data-parts]:not(.open):not(.work-line)')) {
       let count = 0;
       for (const id of (group.dataset.parts ?? '').split(' ')) count += folded.get(id) ?? 0;
       if (count) placed.push({ anchor: lastNode(group), hit: { step: group, count } });

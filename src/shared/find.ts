@@ -43,3 +43,20 @@ export function foldedMatches(messages: ChatMessage[], query: string): Map<strin
   }
   return out;
 }
+
+/**
+ * Matches in what the model wrote between its steps, by part id. A finished turn folds that
+ * text into its work line together with the steps, so the closed line counts it too.
+ */
+export function noteMatches(messages: ChatMessage[], query: string): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!query) return out;
+  for (const m of messages) {
+    if (m.role !== 'assistant') continue;
+    for (const p of m.parts) {
+      const n = p.type === 'text' ? countMatches(p.text, query) : 0;
+      if (n > 0) out.set(p.id, n);
+    }
+  }
+  return out;
+}

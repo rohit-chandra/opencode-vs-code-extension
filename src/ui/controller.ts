@@ -69,6 +69,8 @@ export interface ControllerHost {
   copy(text: string): Promise<void>;
   insertIntoEditor(text: string): Promise<void>;
   saveText(defaultName: string, content: string): Promise<void>;
+  /** Show a text in a new, unsaved editor tab. */
+  openText(content: string): Promise<void>;
   openSettings(query: string): Promise<void>;
   runInTerminal(name: string, command: string): void;
   focusView(): Promise<void>;
@@ -2322,6 +2324,9 @@ export class ChatController {
         return;
       case 'copy':
         return this.host.copy(msg.text);
+      case 'openText':
+        if (typeof msg.text === 'string' && msg.text.length <= 5_000_000) await this.guard('Could not open the text', () => this.host.openText(msg.text));
+        return;
       case 'insertCode':
         return this.host.insertIntoEditor(msg.text);
       case 'saveHtml':

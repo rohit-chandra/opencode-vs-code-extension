@@ -6,6 +6,8 @@ import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usage
 import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
+import { agentTurn } from '../../../src/shared/subagents';
+import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
@@ -13,6 +15,7 @@ import { still, useReveal } from '../reveal';
 import { messageActions } from '../../../src/shared/rewind';
 import { send, store } from '../store';
 import { FindBar } from './FindBar';
+import { openAgentTranscript } from '../agentOpen';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
 function memo<P extends object>(render: FunctionComponent<P>, same?: (prev: P, next: P) => boolean): FunctionComponent<P> {
@@ -155,9 +158,14 @@ function StepText({ text, error }: { text: string; error?: boolean }) {
         {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
       </button>
       {preview.hidden > 0 && !all && (
-        <button type="button" class="step-more" onClick={() => setAll(true)}>
-          Show all {preview.total.toLocaleString()} lines
-        </button>
+        <div class="step-more-row">
+          <button type="button" class="step-more" onClick={() => setAll(true)}>
+            {preview.hidden.toLocaleString()} more {preview.hidden === 1 ? 'line' : 'lines'}
+          </button>
+          <button type="button" class="step-more open-editor" title="Open the complete text in an editor tab" onClick={() => send({ type: 'openText', text })}>
+            Open in editor
+          </button>
+        </div>
       )}
     </div>
   );
@@ -183,10 +191,81 @@ function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inG
   // A verb ("Reading", "Command failed") says how the step stands; a bare tool name needs the word.
   const named = phrase === stepLabel(part.tool);
   const meta = state === 'done' ? stepDuration(part) : named ? state : undefined;
+  if (part.sub) {
+    // An agent is known by what it was sent to do, not by the name of the tool that started it.
+    const task = agentTask(part);
+    return (
+      <Step kind="agent" state={state} part={part.id} extra={`tool agent-step ${part.parentCallId ? 'by-agent' : ''}`} label={state === 'failed' ? 'Agent failed' : 'Agent'} title={task} tip={part.sub.type ? `${part.sub.type} agent` : undefined} meta={meta ?? (state === 'done' ? undefined : state)}>
+        {() => <AgentStepDetails part={part} running={state === 'running'} />}
+      </Step>
+    );
+  }
   return (
     <Step kind={kind} state={state} part={part.id} extra={`tool ${part.parentCallId ? 'by-agent' : ''}`} label={inGroup && VERB_KINDS.has(kind) && target.text ? undefined : phrase} title={target.text} tip={target.full !== target.text ? target.full : undefined} mono={target.mono} meta={meta}>
       {() => <ToolDetails part={part} kind={kind} running={state === 'running'} />}
     </Step>
+  );
+}
+
+/** What an agent was sent to do, in a few words: the label its caller gave it, else the start of its prompt. */
+function agentTask(part: ToolPartT): string {
+  const sub = part.sub!;
+  const text = (sub.description || part.title || sub.prompt || sub.type || '').trim().split('\n')[0];
+  return text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
+}
+
+/** Lines of an agent's report shown before "more lines". */
+const AGENT_RESULT_LINES = 8;
+
+/**
+ * An opened agent: what it reported, as readable text. Its prompt and its whole transcript are
+ * one click further, so the line stays short to read.
+ */
+function AgentStepDetails({ part, running }: { part: ToolPartT; running: boolean }) {
+  const sub = part.sub!;
+  const [all, setAll] = useState(false);
+  const [prompt, setPrompt] = useState(false);
+  const result = (sub.result ?? part.output ?? '').trim();
+  const preview = useMemo(() => previewLines(result, AGENT_RESULT_LINES), [result]);
+  // The agent map holds the agents of the latest turn; only those have a transcript to open.
+  const s = store.state;
+  const onMap = agentTurn(s.messages, s.activity !== 'idle').agents.some((a) => a.id === part.id);
+  return (
+    <div class="agent-report">
+      {result ? (
+        <div class="agent-result">
+          <Markdown text={all ? result : preview.head} streaming={false} />
+        </div>
+      ) : running ? (
+        <div class="step-note">{sub.activity ? sub.activity : 'Still working…'}</div>
+      ) : (
+        !part.error && <div class="step-note">This agent reported nothing back.</div>
+      )}
+      {part.error && <StepText text={part.error} error />}
+      {prompt && sub.prompt && (
+        <>
+          <div class="fold-label">Prompt</div>
+          <StepText text={sub.prompt} />
+        </>
+      )}
+      <div class="agent-step-links">
+        {sub.prompt && (
+          <button type="button" class="link-btn" aria-expanded={prompt} onClick={() => setPrompt(!prompt)}>
+            {prompt ? 'Hide prompt' : 'Show prompt'}
+          </button>
+        )}
+        {onMap && (
+          <button type="button" class="link-btn" onClick={() => openAgentTranscript(part.id)}>
+            Open transcript
+          </button>
+        )}
+        {preview.hidden > 0 && !all && (
+          <button type="button" class="link-btn more" onClick={() => setAll(true)}>
+            {preview.hidden.toLocaleString()} more {preview.hidden === 1 ? 'line' : 'lines'}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -311,7 +390,7 @@ const PartView = memo(function PartView({ part, live, last }: { part: Part; live
   }
 });
 
-const isStep = (p: Part): boolean => p.type === 'tool' || (p.type === 'reasoning' && p.text.trim() !== '');
+const isStep = isStepPart;
 
 /**
  * Steps that follow one another (thinking, tool calls) are drawn as one timeline; text, files
@@ -580,7 +659,11 @@ function RewindMenu({ message }: { message: ChatMessage }) {
   );
 }
 
-const Message = memo(function Message({ message, live }: { message: ChatMessage; live: boolean }) {
+/**
+ * One message. A reply is drawn by its turn (see `Turn`), which says which parts to show here
+ * (`parts`) and whether the turn's footer goes under it (`foot`: the turn's replies as one).
+ */
+const Message = memo(function Message({ message, live, parts, foot }: { message: ChatMessage; live: boolean; parts?: Part[]; foot?: ChatMessage }) {
   if (message.role === 'user') {
     const files = message.parts.filter((p) => p.type === 'file');
     // `/preview` adds instructions for the model after a marker; the bubble shows what the user typed.
@@ -610,13 +693,14 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
       </div>
     );
   }
-  const u = message.usage;
+  const shown = parts ?? message.parts;
+  const u = foot?.usage;
   const empty = message.parts.length === 0 && !message.error;
-  // Offered once the reply has stopped streaming, so the copy is the whole answer.
-  const canCopy = !live && message.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
+  // Offered once the turn is over, so the copy is the whole answer.
+  const canCopy = !!foot && foot.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
   // Written by the extension itself (/help, /doctor, a share link), not by a model: it can be closed.
   const local = message.id.startsWith('local_');
-  const lastId = message.parts[message.parts.length - 1]?.id;
+  const lastId = shown[shown.length - 1]?.id;
   return (
     <div class={`msg assistant ${local ? 'local' : ''}`} data-message-id={message.id}>
       {local && (
@@ -624,7 +708,7 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
           <IconClose size={12} />
         </button>
       )}
-      <Parts parts={message.parts} live={live} lastId={lastId} />
+      <Parts parts={shown} live={live} lastId={lastId} />
       {empty && live && (
         <div class="typing" aria-label="Working">
           <span />
@@ -638,11 +722,11 @@ const Message = memo(function Message({ message, live }: { message: ChatMessage;
           <span>{message.error}</span>
         </div>
       )}
-      {(canCopy || (u && message.completedAt)) && (
+      {foot && (canCopy || (u && foot.completedAt)) && (
         <div class="msg-foot">
-          {canCopy && <CopyReply message={message} />}
-          {canCopy && !message.id.startsWith('local_') && <BookmarkReply message={message} />}
-          {u && message.completedAt && <ReplyInfo message={message} />}
+          {canCopy && <CopyReply message={foot} />}
+          {canCopy && !local && <BookmarkReply message={foot} />}
+          {u && foot.completedAt && <ReplyInfo message={foot} />}
         </div>
       )}
     </div>
@@ -661,9 +745,26 @@ const CHUNK = 40;
  * reply's own group and the handful of groups. The groups are also memoized, so a streamed
  * chunk does not visit the messages of a long conversation at all.
  */
-function useChunks(messages: ChatMessage[]): ChatMessage[][] {
-  const previous = useRef<ChatMessage[][]>([]);
-  const chunks: ChatMessage[][] = [];
+/**
+ * The conversation in rows (see `messageRows`), each row the same array as last time unless
+ * one of its messages changed, so the memoized rows of a long conversation are left alone.
+ */
+function useRows(messages: ChatMessage[]): ChatMessage[][] {
+  const previous = useRef(new Map<string, ChatMessage[]>());
+  const next = new Map<string, ChatMessage[]>();
+  const rows = messageRows(messages).map((row) => {
+    const old = previous.current.get(row[0].id);
+    const kept = old && old.length === row.length && old.every((m, i) => m === row[i]) ? old : row;
+    next.set(row[0].id, kept);
+    return kept;
+  });
+  previous.current = next;
+  return rows;
+}
+
+function useChunks<T>(messages: T[]): T[][] {
+  const previous = useRef<T[][]>([]);
+  const chunks: T[][] = [];
   for (let start = 0; start < messages.length; start += CHUNK) {
     const end = Math.min(messages.length, start + CHUNK);
     const old = previous.current[chunks.length];
@@ -675,12 +776,69 @@ function useChunks(messages: ChatMessage[]): ChatMessage[][] {
   return chunks;
 }
 
-const MessageChunk = memo(function MessageChunk({ messages, liveId }: { messages: ChatMessage[]; liveId: string | undefined }) {
+/**
+ * The line a finished turn's work folds into: "Worked for 3m 42s · 4 agents, 3 commands".
+ * Opening it shows every step and what the model wrote on the way, as they were while it ran.
+ */
+function WorkLine({ replies, work, startOpen }: { replies: ChatMessage[]; work: Part[]; startOpen?: boolean }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const failed = workFailed(work);
+  const time = turnDuration(replies);
+  const summary = workSummary(work);
+  // Find-in-chat reads these to know what a closed line holds, and opens the line to go on into it.
+  const ids = work.map((p) => p.id).join(' ');
+  return (
+    <div class={`step work-line step-group ${failed ? 'failed' : 'done'} ${open ? 'open' : ''}`} data-parts={ids}>
+      <span class="step-icon" role="img" aria-label={failed ? 'A step failed' : 'Done'}>
+        {failed ? <IconWarn size={13} /> : <IconCheck size={13} />}
+      </span>
+      <div class="step-main">
+        <button type="button" class="step-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span class="step-label">{time ? `Worked for ${time}` : 'Worked'}</span>
+          {summary && <span class="step-title">· {summary}</span>}
+          <span class="step-chev" aria-hidden="true" />
+        </button>
+        {open && (
+          <div class="step-body work-body">
+            <Parts parts={work} live={false} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The replies of one turn. While the turn runs every step shows as it happens. Once it is
+ * over, a turn with enough work folds it into one line above the answer, and the footer
+ * (copy, bookmark, details) stands once, under the last reply, for the whole turn.
+ */
+const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; liveId: string | undefined }) {
+  const live = liveId !== undefined && replies.some((m) => m.id === liveId);
+  const split = useMemo(() => (live ? undefined : splitTurn(replies)), [replies, live]);
+  const foot = useMemo(() => (live ? undefined : turnReply(replies, split?.fold ? split.answer : undefined)), [replies, live, split]);
+  const last = replies[replies.length - 1];
+  const ids = replies.length > 1 ? replies.map((m) => m.id).join(' ') : undefined;
+  // One shape in every state, keyed by reply: when the turn ends and its work folds, the answer
+  // keeps its elements, so the text being read does not blink.
+  return (
+    <div class={`turn ${live ? 'live' : ''} ${split?.fold ? 'folded' : ''}`} data-turn={ids}>
+      {split?.fold ? (
+        <div class="steps" key="work">
+          <WorkLine replies={replies} work={split.work} />
+        </div>
+      ) : (
+        replies.slice(0, -1).map((m) => <Message key={m.id} message={m} live={m.id === liveId} />)
+      )}
+      <Message key={last.id} message={last} live={last.id === liveId} parts={split?.fold ? split.answer : undefined} foot={foot} />
+    </div>
+  );
+});
+
+const MessageChunk = memo(function MessageChunk({ rows, liveId }: { rows: ChatMessage[][]; liveId: string | undefined }) {
   return (
     <div class="messages-chunk">
-      {messages.map((m) => (
-        <Message key={m.id} message={m} live={m.id === liveId} />
-      ))}
+      {rows.map((row) => (row[0].role === 'user' || row[0].id.startsWith('local_') ? <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} /> : <Turn key={row[0].id} replies={row} liveId={liveId} />))}
     </div>
   );
 });
@@ -858,7 +1016,7 @@ function useFollowEnd(sessionId: string | undefined) {
 export function MessageList({ messages, busy, canRetry }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean }) {
   const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
-  const chunks = useChunks(messages);
+  const chunks = useChunks(useRows(messages));
   // Before the first paint of a new message, so a sent message never shows a frame out of place.
   // Text added to the reply being written is followed when its size changes (see `useFollowEnd`).
   useLayoutEffect(() => pin(), [messages.length, lastId]);
@@ -900,7 +1058,7 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
         <div class="messages-list" ref={content}>
           {chunks.map((c, i) => (
-            <MessageChunk key={i} messages={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} />
+            <MessageChunk key={i} rows={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} />
           ))}
           {canRetry && !busy && messages.length > 0 && (
             <div class="retry-row">

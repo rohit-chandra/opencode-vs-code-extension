@@ -187,6 +187,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
       await vscode.window.showTextDocument(uri);
     },
+    openText: async (content) => {
+      const doc = await vscode.workspace.openTextDocument({ content });
+      await vscode.window.showTextDocument(doc, { preview: true });
+    },
     openSettings: async (query) => void (await vscode.commands.executeCommand('workbench.action.openSettings', query)),
     runInTerminal: (name, command) => {
       const terminal = vscode.window.createTerminal({ name, cwd: cwd() });

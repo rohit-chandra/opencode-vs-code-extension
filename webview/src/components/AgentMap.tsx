@@ -267,9 +267,17 @@ function AgentDetails({ agent, parent, now, onPick, onRead, onClose }: { agent: 
     onClose();
     // After the sheet is gone: find the call that started the agent in the conversation.
     requestAnimationFrame(() => {
-      const card = [...document.querySelectorAll<HTMLElement>('[data-part]')].find((el) => el.dataset.part === agent.id);
-      card?.scrollIntoView({ block: 'center' });
-      card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      const find = () => [...document.querySelectorAll<HTMLElement>('[data-part]')].find((el) => el.dataset.part === agent.id);
+      const show = (card: HTMLElement | undefined) => {
+        card?.scrollIntoView({ block: 'center' });
+        card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      };
+      const card = find();
+      if (card) return show(card);
+      // A finished turn has folded its steps into one line: open that line, then go to the call.
+      const line = [...document.querySelectorAll<HTMLElement>('.work-line[data-parts]:not(.open)')].find((el) => (el.dataset.parts ?? '').split(' ').includes(agent.id));
+      line?.querySelector<HTMLElement>('.step-head')?.click();
+      requestAnimationFrame(() => show(find()));
     });
   };
   const facts: [string, string][] = [];

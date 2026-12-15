@@ -124,7 +124,7 @@ Full history in the [changelog](CHANGELOG.md).
 <td width="50%" valign="top">
 
 #### Every step, one quiet line
-Thinking, reads, searches, edits and commands are one small line each. Finished steps of the same kind fold into one ("Wrote 3 files"). Click a line for its **complete** input and output; a failed step is always red and on its own line.
+Thinking, reads, searches, edits and commands are one small line each. Finished steps of the same kind fold into one ("Wrote 3 files"). Click a line for its input and output; a long output shows 10 lines, the rest on request or in an editor tab. A failed step is always red and on its own line.
 
 <img src="docs/images/readme/steps.png" alt="A reply's steps: folded lines such as Wrote 3 files and Ran 2 commands, a failed command in red, a read that is still running, and Agent Smith at his laptop on the message box">
 
@@ -222,7 +222,7 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <td valign="top">
 
 #### A clean reply, details on hover
-Copy, Bookmark and **ⓘ** are icons under each reply. **ⓘ** holds the model that answered, tokens in / cached / out, calls and cost.
+Copy, Bookmark and **ⓘ** are icons that stand once per turn, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
 
 <img src="docs/images/readme/reply-info.png" alt="The reply details card">
 

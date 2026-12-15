@@ -281,7 +281,7 @@ Output of `/help` and `/doctor` is a card with a close button; it is not part of
 - The model picker is a small popup over the model's name. It lists five models: the one in use, the ones you picked lately, then the newest of each provider. **More models** shows the full list by provider, with a search box.
 - New models appear by themselves. The lists are not built into the extension: they come from the engine each time (the CLI's list for your account, opencode's catalogue, a BYOK provider's `/models`, VS Code's model API). The chat asks again when you open the picker, when it comes back into view after a while and after a reply, so a window left open for days still gets a model released today. With Codex the CLI decides what it lists, and an old CLI may not list the newest models: update the CLI when one is missing.
 - **Claude Code lists every Claude version by name.** First come the models the CLI reports for your account ("Opus 5.5", "Sonnet 5.5"…). After them comes every other Claude model, newest first, each with its real name and full id (`claude-opus-5-5`), from the catalogue that ships with the extension and is refreshed every week. Nothing is called "latest": picking "Opus 5.5" runs Opus 5.5, also when an older CLI still takes a bare `opus` to mean an earlier version. A model your plan does not include answers with Anthropic's own message.
-- **Which model answered.** Point at the **ⓘ** under a reply to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
+- **Which model answered.** Point at the **ⓘ** under the answer to see the id of the model that produced it, as the provider reports it (`claude-opus-5-5`). That is the one to trust: a model asked "which model are you?" answers from its training data and often names an older version.
 
 ### Effort
 
@@ -370,7 +370,7 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 |---|---|
 | ![Searching the conversation with Ctrl+F: matches marked, "1 of 4", including one inside an open step](images/readme/search.png) | ![A mermaid flowchart drawn in a reply, with Code, Expand and Copy](images/readme/diagram.png) |
 
-- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. A folded group of steps that holds a match is opened for you.
+- **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside.
 - **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
@@ -426,11 +426,12 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 
 | Section | Rows |
 |---|---|
+| **Companion** | The Agent Smith switch, first in the menu, and the companion's style |
 | **Context** | Attach file, Mention file |
 | **Session** | History, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
 | **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Slash commands (the full list) |
-| **View** | Usage and cost (what this session has cost so far), the Agent Smith switch, and the companion's style |
+| **View** | Usage and cost (what this session has cost so far) |
 | **Support** | Doctor, Feedback |
 
 While the agent works, waits for you or has failed, one dim line above the message box says so: *Thinking…*, *Running bash…*, *Waiting for your approval*, *That did not work*. When nothing is going on there is no line.
@@ -474,8 +475,19 @@ What the agent does on the way to its answer is shown as small, dim lines betwee
 - **Click a step** to open it, and again to close it. It shows the step's complete input and output; a block that gets tall scrolls inside itself, and a copy button takes the whole text.
 - **File paths are short.** A file inside the project is shown relative to the project folder; point at the line for the full path.
 - **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
-- **A very long output** draws its first 200 lines at once and offers the rest with **Show all**. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
+- **A long output** shows its first 10 lines and says how many more there are ("141 more lines"); click that to see all of it in place, or **Open in editor** to read it in an editor tab. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
 - **Running** steps show their icon in a ring and say what they are doing ("Reading", "Fetching"). A **failed** step is red, whatever the accent, and always on a line of its own. The other icons take the colour of the model's maker.
+- **A sub-agent's line carries its task**: "Agent  Hydrogen driving costs", not the name of the tool that started it. Opened, it shows what the agent reported back as text, the first 8 lines of it; **Show prompt** shows what it was asked, **Open transcript** opens everything it did in the [agent map](#sub-agents) (for the agents of the latest turn).
+
+#### One turn, one answer, one footer
+
+Everything the agent does between two of your messages is one turn, however the engine reports it (Claude Code sends one reply per turn, opencode one per model call).
+
+![A finished turn: "Worked for 3m 41s · 4 agents, 2 commands, 1 search, 1 tool call" on one line, the answer under it, and one row of icons](images/readme/turn.png)
+
+- **While the turn runs** every step shows as it happens, with no icons under the single replies.
+- **When it has finished**, a turn with three or more steps and notes folds them into one line above the answer: "Worked for 3m 42s · 4 agents, 3 commands, 1 search". Click it to see the steps again, with what the model wrote on the way in grey between them. A failed step turns the line red and is counted ("1 failed"). A turn that was stopped, failed, or ended without an answer is not folded, so nothing is hidden.
+- **Copy, Bookmark and ⓘ stand once**, under the answer. Copy takes the answer; **ⓘ** adds up the tokens, cost and model calls of the whole turn.
 
 ### Sub-agents
 

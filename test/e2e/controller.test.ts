@@ -211,20 +211,29 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     const file = path.join(project.dir, 'hello.txt');
     const nonce = host.view!.notice?.nonce;
     // VS Code's Explorer in a window connected to WSL or SSH: the file as a vscode-remote URI and as a path.
-    await controller.handleMessage({ type: 'addPaths', paths: [`vscode-remote://wsl%2Bubuntu${encodeURI(file)}`, file] });
-    expect(host.view!.attachments).toMatchObject([{ kind: 'file', name: 'hello.txt', path: file }]);
-    expect(host.view!.notice?.nonce).toBe(nonce);
-    // A file of another machine (Windows, dropped on a window whose extension runs elsewhere): its content was dropped with it.
-    await controller.handleMessage({ type: 'addPaths', paths: ['file:///Z:/nowhere/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'DROPPED_CONTENT', size: 15 }] });
-    expect(host.view!.attachments).toHaveLength(2);
-    expect(host.view!.attachments[1]).toMatchObject({ kind: 'file', name: 'notes.md', text: 'DROPPED_CONTENT' });
-    expect(host.view!.attachments[1].path).toBeUndefined();
-    expect(host.view!.notice?.nonce).toBe(nonce);
-    // Neither readable nor carried: say so, and how to attach it instead.
-    await controller.handleMessage({ type: 'addPaths', paths: ['file:///Z:/nowhere/gone.md'] });
-    expect(host.view!.attachments).toHaveLength(2);
-    expect(host.view!.notice).toMatchObject({ level: 'warn', text: expect.stringMatching(/^Could not attach gone\.md.*Use \+ and "Attach file" instead\.$/) });
-    for (const a of [...host.view!.attachments]) await controller.handleMessage({ type: 'removeAttachment', id: a.id });
+    // The URI's path is the file's with forward slashes, and `/c:/…` for a Windows drive.
+    const uriPath = process.platform === 'win32' ? `/${file.replace(/\\/g, '/')}` : file;
+    const remote = `vscode-remote://wsl%2Bubuntu${uriPath.split('/').map(encodeURIComponent).join('/')}`;
+    try {
+      await controller.handleMessage({ type: 'addPaths', paths: [remote, file] });
+      expect(host.view!.attachments).toMatchObject([{ kind: 'file', name: 'hello.txt' }]);
+      expect(path.resolve(host.view!.attachments[0].path!)).toBe(path.resolve(file));
+      expect(host.view!.notice?.nonce).toBe(nonce);
+      // A file the extension's machine cannot read (a drive that is not there): the content dropped with it is attached.
+      // `Q:` and not a POSIX path, so it is unreadable on every runner: on Linux and macOS a Windows path is not a path at all.
+      await controller.handleMessage({ type: 'addPaths', paths: ['file:///Q:/nowhere/notes.md'], files: [{ id: '', kind: 'file', name: 'notes.md', mime: 'text/plain', text: 'DROPPED_CONTENT', size: 15 }] });
+      expect(host.view!.attachments).toHaveLength(2);
+      expect(host.view!.attachments[1]).toMatchObject({ kind: 'file', name: 'notes.md', text: 'DROPPED_CONTENT' });
+      expect(host.view!.attachments[1].path).toBeUndefined();
+      expect(host.view!.notice?.nonce).toBe(nonce);
+      // Neither readable nor carried: say so, and how to attach it instead.
+      await controller.handleMessage({ type: 'addPaths', paths: ['file:///Q:/nowhere/gone.md'] });
+      expect(host.view!.attachments).toHaveLength(2);
+      expect(host.view!.notice).toMatchObject({ level: 'warn', text: expect.stringMatching(/^Could not attach gone\.md.*Use \+ and "Attach file" instead\.$/) });
+    } finally {
+      // The next tests start from an empty message box, whatever happened here.
+      for (const a of [...host.view!.attachments]) await controller.handleMessage({ type: 'removeAttachment', id: a.id });
+    }
   });
 
   it('a turn whose agents still work in the background stays in progress when the engine calls the session idle', async () => {

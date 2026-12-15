@@ -51,6 +51,7 @@ describe('droppedPath: what a drop on the chat names, as a path the extension ca
     expect(droppedPath('\\\\wsl$\\Ubuntu\\home\\me\\a.ts', windows)).toBe('\\\\wsl$\\Ubuntu\\home\\me\\a.ts');
     expect(droppedPath('file://server/share/a.ts', windows)).toBe('\\\\server\\share\\a.ts');
     expect(droppedPath('vscode-remote://ssh-remote%2Bwinbox/c%3A/work/a.ts', windows)).toBe('c:\\work\\a.ts');
+    expect(droppedPath('vscode-remote://wsl%2Bubuntu/C%3A/a/proj%20dir/hello.txt', windows)).toBe('C:\\a\\proj dir\\hello.txt');
   });
 
   it('what is not a file is not a path', () => {

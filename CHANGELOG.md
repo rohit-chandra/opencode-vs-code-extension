@@ -2,6 +2,8 @@
 
 ## v0.21.1
 
+This is the first release that carries everything listed under v0.21.0 below (faster follow-up messages with Claude Code, the quieter chat, Agent Smith on the message box): v0.21.0 was not released on its own.
+
 ### Changed
 
 - Cost estimates: the list prices that ship with the extension were refreshed. 4 new models (huggingface/CohereLabs/c4ai-command-a-03-2025, huggingface/CohereLabs/c4ai-command-r-plus-08-2024, huggingface/CohereLabs/c4ai-command-r7b-12-2024, huggingface/deepseek-ai/DeepSeek-V4.1-Flash-1214), 7 changed prices. Copilot's prices were refreshed from GitHub's published list.

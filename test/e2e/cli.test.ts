@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
@@ -601,6 +602,11 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
       return false;
     }
   };
+  /** Ends the CLI as a crash would. On Windows the pid is the `cmd` that started it, so the whole tree goes. */
+  const crash = (pid: number) => {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
+    else process.kill(pid, 'SIGKILL');
+  };
   const gone = async (pid: number, withinMs = 8000) => {
     for (const end = Date.now() + withinMs; Date.now() < end && alive(pid); ) await new Promise((r) => setTimeout(r, 50));
     return !alive(pid);
@@ -809,6 +815,11 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     const file = path.join(realpathSync.native(project), 'kept-one.txt');
     const fileTwo = path.join(realpathSync.native(project), 'kept-two.txt');
     const write = (label: string, target: string) => `${label} [[tool!:Write ${JSON.stringify({ file_path: target, content: `${label}\n` })}]]`;
+    // On Windows the CLI asks before these writes (as in the rewind test above); say yes, and stop saying it when the test ends.
+    const approve = engine.onEvent((e) => {
+      if (e.type === 'permission.asked') void engine.replyPermission(e.request.sessionId, e.request.id, 'once');
+    });
+    onTestFinished(() => approve.dispose());
     await say(engine, rec, session.id, write('keep rewind one', file));
     const pid = engine.keptProcesses().get(session.id)!;
     await say(engine, rec, session.id, write('keep rewind two', fileTwo));
@@ -870,7 +881,7 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     const streaming = rec.waitFor('part.delta', (e) => e.sessionId === session.id, 60_000);
     await engine.sendPrompt(session.id, { text: `died two [[slow]] ${'word '.repeat(80)}`, attachments: [], model });
     await streaming;
-    process.kill(pid, 'SIGKILL');
+    crash(pid);
     await rec.waitIdle(session.id, 20_000);
     expect(replies(rec, session.id)[1].error).toMatch(/^Claude Code exited \(code .+\) before finishing\./);
     await say(engine, rec, session.id, 'died three');
@@ -879,7 +890,7 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     const second = engine.keptProcesses().get(session.id)!;
     expect(second).not.toBe(pid);
     // Killed between replies: the next message notices and starts a new one.
-    process.kill(second, 'SIGKILL');
+    crash(second);
     expect(await gone(second)).toBe(true);
     await say(engine, rec, session.id, 'died four');
     expect(replies(rec, session.id)[3].error).toBeUndefined();

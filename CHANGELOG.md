@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.21.2
+
+### Changed
+
+- **The first message to Claude Code starts sooner too.** OpenHub now starts the Claude Code process when you begin writing a message, in a new chat or in one whose process has stopped, so the CLI and its MCP servers start while you type. Nothing is sent to the model until you send. Measured with two MCP servers that take 1.5 seconds to start and a test model that answers at once: the first message showed its first text after about 40 milliseconds when it was sent a few seconds after the first key, where it took 1.7 seconds before. A message sent sooner than the servers need waits for the rest of that time. The log line for such a reply says `process started while you wrote`. A slash command starts nothing, and neither does anything with `opencodeHub.claudeCode.keepProcess` off.
+
 ## v0.21.1
 
 This is the first release that carries everything listed under v0.21.0 below (faster follow-up messages with Claude Code, the quieter chat, Agent Smith on the message box): v0.21.0 was not released on its own.

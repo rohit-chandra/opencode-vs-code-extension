@@ -1235,6 +1235,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await controller.handleMessage({ type: 'setEngine', engine: 'claude-code' });
     const v = await host.until((s) => s.engine === 'claude-code' && !s.loading, 20_000);
     expect(v.engines.find((e) => e.engine === 'claude-code')).toMatchObject({ state: 'unavailable' });
+    // Writing a message asks the engine to get ready; one that cannot (no CLI here) just does nothing.
+    await controller.handleMessage({ type: 'composing' });
     await controller.handleMessage({ type: 'send', text: 'hi' });
     expect(host.view!.notice).toMatchObject({ level: 'error' });
     expect(host.view!.notice!.text).toMatch(/Claude Code CLI not found/);

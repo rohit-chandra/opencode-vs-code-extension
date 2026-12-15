@@ -655,6 +655,7 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 **The first message of a conversation can take longer than the ones after it.** A CLI engine has to start before it can answer, and it connects its MCP servers first. A server that takes a second and a half to start delays the first answer by that much.
 
 - **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message showed its first text after 1.7 seconds, each later one after about 15 milliseconds (with a test model that answers at once). **Stop** interrupts the reply without ending the process.
+- **The first message of a chat** has its process started while you write it: as soon as you type the first character of a message (not of a slash command), OpenHub starts the process for that chat, so the CLI and its MCP servers are usually up by the time you send. Nothing goes to the model before you send. If you send sooner than the start-up takes, the message waits for the rest. A process started for a message you never send stops after 10 minutes like any idle one.
 - **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. The next message after any of these waits like a first message.
 - **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`.
 - **Codex** starts a process for every message. Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol.
@@ -669,7 +670,7 @@ Claude Code: first text after 412 ms (process reused; CLI ready after 3 ms; engi
 | Part | Meaning |
 |---|---|
 | `first text after 412 ms` | From sending your message to the first text of the reply. This is what you waited for. A reply without text says `no text; first output after …` instead |
-| `process reused` or `new process` | Claude Code only: whether the kept process took the message or one had to be started |
+| `process reused`, `process started while you wrote` or `new process` | Claude Code only: whether the kept process took the message, one had been started while the message was written, or one had to be started when it was sent |
 | `CLI ready after 3 ms` | Claude Code only: how long it took until the CLI reported anything after it was given the message. With a new process this includes starting the CLI and its MCP servers; when it is large, look at your MCP servers first |
 | `engine answered after 1 ms` | When the engine first reported anything about the session |
 | `first output after …` | Shown when the reply began with thinking or a tool call before its first text |

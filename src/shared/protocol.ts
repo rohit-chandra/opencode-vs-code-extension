@@ -118,6 +118,8 @@ export type WebviewToHost =
   | { type: 'scheduledCancel'; id: string }
   /** Take a scheduled message back into the message box to change it. */
   | { type: 'scheduledEdit'; id: string }
+  /** The user has started writing a message (sent once per message, not per key). */
+  | { type: 'composing' }
   | { type: 'abort' }
   | { type: 'retry' }
   /** From a message of the user's: start a new session that ends before it, optionally with the files put back too. */

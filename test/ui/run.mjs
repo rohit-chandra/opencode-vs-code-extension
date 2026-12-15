@@ -1251,6 +1251,22 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   await narrow.page.close();
 });
 
+await test('composer: says once per message that one is being written, and not for a slash command', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: conversation });
+  await t.page.type('textarea', '/us');
+  assert.equal((await t.posted('composing')).length, 0, 'a command starts nothing');
+  await t.page.keyboard.press('Escape');
+  for (let i = 0; i < 3; i++) await t.page.keyboard.press('Backspace');
+  assert.equal(await t.page.$eval('textarea', (el) => el.value), '');
+  await t.page.type('textarea', 'hello there');
+  assert.equal((await t.posted('composing')).length, 1, 'once, not per key');
+  await t.page.keyboard.press('Enter');
+  assert.equal((await t.posted('send')).length, 1);
+  await t.page.type('textarea', 'and again');
+  assert.equal((await t.posted('composing')).length, 2, 'the next message says so again');
+});
+
 await test('composer: one box with everything on its bottom row, and nothing overflows at 300, 400 and 700 px', async () => {
   const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id }));
   const providers = [{ ...conversation.providers[0], models: [{ ...conversation.providers[0].models[0], name: 'Claude Sonnet 5.5 (1M context, preview)', efforts: levels, defaultEffort: 'medium' }] }];

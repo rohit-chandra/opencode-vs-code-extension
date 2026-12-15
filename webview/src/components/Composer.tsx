@@ -65,6 +65,10 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   const activeLabel = af ? `${af.name.split('/').pop()}${af.selection ? `:${af.selection.startLine}-${af.selection.endLine}` : ''}` : '';
   const suggestFile = !!af && s.trusted && !s.attachments.some((a) => a.path === af.path && (af.selection ? a.range?.startLine === af.selection.startLine && a.range?.endLine === af.selection.endLine : !a.range));
   const [text, setText] = useState('');
+  /** Whether the host has been told that this message is being written. */
+  const composing = useRef(false);
+  // Reset while rendering, not in an effect: an effect of the empty box can run after the next message's first key.
+  if (!text) composing.current = false;
   const [popup, setPopup] = useState<Popup>();
   const [menu, setMenu] = useState<Menu>();
   const [modelLeft, setModelLeft] = useState(0);
@@ -346,6 +350,11 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           onInput={(e) => {
             const el = e.currentTarget;
             store.typing();
+            // Once per message: an engine may start its process now, so the reply starts sooner. Not for a command.
+            if (!composing.current && el.value.trim() && !el.value.startsWith('/')) {
+              composing.current = true;
+              send({ type: 'composing' });
+            }
             setText(el.value);
             refreshPopup(el.value, el.selectionStart ?? el.value.length);
           }}

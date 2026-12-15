@@ -809,6 +809,77 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     expect(engine.keptProcesses().get(session.id)).toBe(pid);
   });
 
+  it('starts the process while the message is written: a new chat and a reopened one both answer at once', async () => {
+    const rec = record(engine);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const SPARE = '(next new conversation)';
+    const calls = () => mock.log.filter((l) => l.path === '/messages').length;
+
+    // A new chat: there is no conversation yet, so the process waits as a spare.
+    const before = calls();
+    await engine.prepare(undefined, { model });
+    await engine.prepare(undefined, { model }); // a second keystroke-worth of asking starts nothing more
+    const spare = engine.keptProcesses().get(SPARE)!;
+    expect(spare).toBeGreaterThan(0);
+    expect([...engine.keptProcesses().values()].filter((pid) => pid === spare).length).toBe(1);
+    await wait(SLOW_MS + 1500); // the user is still typing; the MCP servers come up meanwhile
+    // Nothing was sent to the model for it.
+    expect(calls()).toBe(before);
+    const session = await engine.createSession();
+    const first = await say(engine, rec, session.id, 'ahead one');
+    console.log(`[timing] process started ahead, MCP servers that take ${SLOW_MS} ms to start: first text of the first message after ${first} ms`);
+    expect(first).toBeLessThan(SLOW_MS / 2);
+    expect(engine.keptProcesses().get(session.id)).toBe(spare);
+    expect(engine.keptProcesses().has(SPARE)).toBe(false);
+    expect(engine.turnNote(session.id)).toMatch(/^process started while you wrote; CLI ready after \d+ ms$/);
+    // It is that conversation's process from then on, restore points and approvals included.
+    await say(engine, rec, session.id, 'ahead two');
+    expect(engine.keptProcesses().get(session.id)).toBe(spare);
+    expect(engine.turnNote(session.id)).toMatch(/^process reused/);
+    expect(sentWith('ahead two')).toContain('ahead one');
+    expect(rec.messages(session.id).filter((m) => m.role === 'user').map((m) => m.checkpoint)).toEqual([true, true]);
+
+    // A conversation whose process has gone (VS Code was restarted, or it was idle): writing starts it again, resuming.
+    await engine.restart();
+    expect(await gone(spare)).toBe(true);
+    await engine.prepare(session.id, { model });
+    const again = engine.keptProcesses().get(session.id)!;
+    expect(again).not.toBe(spare);
+    await wait(SLOW_MS + 1500);
+    const resumed = await say(engine, rec, session.id, 'ahead three');
+    expect(resumed).toBeLessThan(SLOW_MS / 2);
+    expect(engine.keptProcesses().get(session.id)).toBe(again);
+    expect(sentWith('ahead three')).toContain('ahead one');
+    // Asking while it is already there, or while a reply runs, changes nothing.
+    await engine.prepare(session.id, { model });
+    expect(engine.keptProcesses().get(session.id)).toBe(again);
+
+    // Sent before the process is up: the message waits for that one process instead of starting a second.
+    const quick = await engine.createSession();
+    void engine.prepare(undefined, { model });
+    await say(engine, rec, quick.id, 'ahead quick');
+    expect(engine.keptProcesses().has(SPARE)).toBe(false);
+    expect(replies(rec, quick.id)[0].error).toBeUndefined();
+
+    // A spare started for another model is not used for this message, and does not linger.
+    await engine.prepare(undefined, { model: { providerId: 'claude-code', modelId: 'haiku' } });
+    const wrong = engine.keptProcesses().get(SPARE)!;
+    const other = await engine.createSession();
+    await say(engine, rec, other.id, 'ahead other model');
+    expect(engine.keptProcesses().get(other.id)).not.toBe(wrong);
+    expect(await gone(wrong)).toBe(true);
+    expect(bodyWith('ahead other model').model).toMatch(/sonnet/);
+
+    // With the setting off nothing is started ahead.
+    ctx.settings['claudeCode.keepProcess'] = false;
+    try {
+      await engine.prepare(undefined, { model });
+      expect(engine.keptProcesses().has(SPARE)).toBe(false);
+    } finally {
+      delete ctx.settings['claudeCode.keepProcess'];
+    }
+  });
+
   it('forks and rewinds after replies in a kept process, and follows sub-agents in it', async () => {
     const rec = record(engine);
     const session = await engine.createSession();

@@ -100,6 +100,12 @@ export interface Engine {
    * ("process reused; CLI ready after 3 ms"). Nothing sensitive.
    */
   turnNote?(sessionId: string): string | undefined;
+  /**
+   * The user has started writing a message: get ready for it, so the reply starts sooner (an
+   * engine that starts a process per conversation starts it now). Without a session id the
+   * message will open a new conversation. Must not call the model, and must not fail loudly.
+   */
+  prepare?(sessionId: string | undefined, input: Pick<PromptInput, 'model' | 'effort'>): Promise<void>;
 
   listMcp(): Promise<McpServerInfo[]>;
   setMcpEnabled(name: string, enabled: boolean): Promise<void>;

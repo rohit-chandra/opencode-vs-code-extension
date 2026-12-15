@@ -78,6 +78,9 @@ export function moreModels(listed: ModelInfo[], reported: boolean, catalogue: Cl
  * By default it uses the Claude account (Pro / Max subscription) the CLI is signed in with;
  * an API key is used only when the user picks API-key mode.
  */
+/** The id a process is kept under while it waits for the first message of a conversation that does not exist yet. */
+const SPARE = '(next new conversation)';
+
 export class ClaudeCodeEngine extends LocalEngine {
   readonly id = 'claude-code' as const;
   readonly capabilities: EngineCapabilities = {
@@ -364,8 +367,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /* ------------------------------------------------------------------ turn */
 
   /** What a `claude` process for this message is started with, apart from which conversation it continues. */
-  private async launchSpec(turn: Turn): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
-    const { input } = turn;
+  private async launchSpec(input: Pick<PromptInput, 'model' | 'effort'>): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
     // `--replay-user-messages` makes the CLI report the id it gave the prompt, which is the
     // restore point for "Rewind code to here".
     const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages'];
@@ -416,7 +418,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /** One process for this message: started, given the message, and gone when the reply is over. */
   private async runTurnOnce(turn: Turn): Promise<void> {
     const { session, input, assistant, signal } = turn;
-    const { spec, servers, mode } = await this.launchSpec(turn);
+    const { spec, servers, mode } = await this.launchSpec(turn.input);
     const args = [...spec.args, ...this.resumeArgs(session)];
     const resume = session.meta.claudeSessionId as string | undefined;
     const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
@@ -466,9 +468,26 @@ export class ClaudeCodeEngine extends LocalEngine {
   private async runTurnKept(turn: Turn): Promise<void> {
     const { session, input, assistant, signal } = turn;
     const sid = session.info.id;
-    const { spec, servers, mode } = await this.launchSpec(turn);
+    const { spec, servers, mode } = await this.launchSpec(turn.input);
     const line = await userLine(input);
+    // A process that is being started ahead for this message: wait for it instead of starting a second.
+    await this.preparing.get(sid);
+    await this.preparing.get(SPARE);
     let proc = this.procs.get(sid);
+    // A new conversation takes the process that was started while its first message was written.
+    let ahead = !!proc && proc.turns === 0;
+    if (!proc && !session.meta.claudeSessionId && this.procs.get(SPARE)?.key === launchKey(spec) && this.procs.adopt(SPARE, sid)) {
+      proc = this.procs.get(sid)!;
+      const bridge = this.bridges.get(SPARE)!;
+      this.bridges.delete(SPARE);
+      this.bridges.set(sid, bridge);
+      // What the user always allows in this conversation is collected in the set the process already has.
+      this.alwaysAllowed.set(sid, this.alwaysAllowed.get(SPARE) ?? new Set());
+      this.alwaysAllowed.delete(SPARE);
+      ahead = true;
+    }
+    // A spare that was started for other settings (the model was changed since) is of no use to anyone.
+    else if (!proc && !session.meta.claudeSessionId && this.procs.get(SPARE)) await this.procs.stop(SPARE);
     // A reply that was stopped a moment ago may still be winding down in it.
     await proc?.settled();
     const why = proc ? restartReason({ key: proc.key, alive: proc.alive, cliSessionId: proc.cliSessionId }, { key: launchKey(spec), cliSessionId: session.meta.claudeSessionId as string | undefined, forkPending: !!session.meta.forkPending }) : undefined;
@@ -481,26 +500,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const resume = session.meta.claudeSessionId as string | undefined;
     const fresh = !proc;
     const started = Date.now();
-    if (!proc) {
-      const approver = await this.approver.open(this.alwaysFor(sid));
-      // A file per process: the one of the process before is removed when that has gone, which may be later than this.
-      const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${sid}-${++this.launches}.json`);
-      await fs.mkdir(this.ctx.storageDir, { recursive: true });
-      await fs.writeFile(mcpFile, JSON.stringify({ mcpServers: { ...servers, [APPROVER_SERVER]: approver.server } }), 'utf8');
-      const mine: { proc?: ClaudeProcess } = {};
-      proc = await this.procs.start(sid, {
-        spec,
-        args: [...spec.args, ...this.resumeArgs(session), '--mcp-config', mcpFile],
-        onText: (text) => this.ctx.log.debug(`[claude] ${text}`),
-        onExit: () => {
-          approver.close();
-          if (mine.proc && this.bridges.get(sid)?.proc === mine.proc) this.bridges.delete(sid);
-          void fs.rm(mcpFile, { force: true }).catch(() => undefined);
-        },
-      });
-      mine.proc = proc;
-      this.bridges.set(sid, { proc, approver });
-    }
+    if (!proc) proc = await this.startProcess(sid, spec, servers, this.resumeArgs(session));
     const bridge = this.bridges.get(sid);
     if (!bridge || bridge.proc !== proc) throw new Error('Claude Code ended before the message could be handed over. Send it again.');
     // What the conversation had cost before this reply. A process that is kept open counts on
@@ -516,7 +516,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     let readyMs: number | undefined;
     try {
       const outcome = await proc.turn(line, signal, (ev) => {
-        if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, readyMs: (readyMs = Date.now() - started) });
+        if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, ahead, readyMs: (readyMs = Date.now() - started) });
         this.onTurnEvent(turn, translator, ev, resumeAt);
       });
       if (signal.aborted) {
@@ -535,6 +535,64 @@ export class ClaudeCodeEngine extends LocalEngine {
     } finally {
       bridge.approver.release();
       this.procs.rest(sid);
+    }
+  }
+
+  /** Start the process kept under `sid`, with its approval bridge and its MCP file. */
+  private async startProcess(sid: string, spec: LaunchSpec, servers: McpDefs, resume: string[]): Promise<ClaudeProcess> {
+    const approver = await this.approver.open(this.alwaysFor(sid));
+    // A file per process: the one of the process before is removed when that has gone, which may be later than this.
+    const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${sid}-${++this.launches}.json`);
+    await fs.mkdir(this.ctx.storageDir, { recursive: true });
+    await fs.writeFile(mcpFile, JSON.stringify({ mcpServers: { ...servers, [APPROVER_SERVER]: approver.server } }), 'utf8');
+    const mine: { proc?: ClaudeProcess } = {};
+    const proc = await this.procs.start(sid, {
+      spec,
+      resumes: resume[0] === '--resume' && !resume.includes('--fork-session') ? resume[1] : undefined,
+      args: [...spec.args, ...resume, '--mcp-config', mcpFile],
+      onText: (text) => this.ctx.log.debug(`[claude] ${text}`),
+      onExit: () => {
+        approver.close();
+        for (const [id, b] of [...this.bridges]) if (mine.proc && b.proc === mine.proc) this.bridges.delete(id);
+        void fs.rm(mcpFile, { force: true }).catch(() => undefined);
+      },
+    });
+    mine.proc = proc;
+    this.bridges.set(sid, { proc, approver });
+    return proc;
+  }
+
+  /**
+   * The user is writing a message: start the process it will go to, so the CLI and its MCP
+   * servers are up by the time it is sent. Nothing is sent to the model. For a conversation
+   * that does not exist yet the process is kept as a spare and taken over by the first message.
+   */
+  async prepare(sessionId: string | undefined, input: Pick<PromptInput, 'model' | 'effort'>): Promise<void> {
+    if (!this.exe || this.closing || !this.keepsProcess()) return;
+    const id = sessionId ?? SPARE;
+    if (this.preparing.has(id) || this.isRunning(id)) return;
+    const work = (async () => {
+      try {
+        const session = sessionId ? await this.store.get(sessionId) : undefined;
+        if (sessionId && (!session || session.meta.forkPending)) return;
+        const { spec, servers } = await this.launchSpec(input);
+        const kept = this.procs.get(id);
+        if (kept?.alive && kept.key === launchKey(spec)) return;
+        // Not for a reply that is winding down, and never under a reply that has begun meanwhile.
+        if (kept?.busy || this.windingDown.has(id) || this.closing) return;
+        const proc = await this.startProcess(id, spec, servers, session ? this.resumeArgs(session) : []);
+        this.ctx.log.info(`Claude Code: started the process for ${sessionId ? 'this conversation' : 'a new conversation'} while the message is being written.`);
+        // Not used after all (the message was never sent): it stops like any idle process.
+        if (!proc.busy) this.procs.rest(id);
+      } catch (err) {
+        this.ctx.log.debug(`Claude Code: could not start a process ahead of the message: ${String(err)}`);
+      }
+    })();
+    this.preparing.set(id, work);
+    try {
+      await work;
+    } finally {
+      this.preparing.delete(id);
     }
   }
 
@@ -600,7 +658,9 @@ export class ClaudeCodeEngine extends LocalEngine {
   /** The approval bridge of each kept process: it lives as long as the process, and each reply plugs into it. */
   private bridges = new Map<string, { proc: ClaudeProcess; approver: ApproverHandle }>();
   /** How the latest reply of each session started, for the timing line in the log. */
-  private starts = new Map<string, { fresh: boolean; readyMs: number }>();
+  private starts = new Map<string, { fresh: boolean; ahead?: boolean; readyMs: number }>();
+  /** Starts made ahead of a message that are still under way, by session (or the spare). */
+  private preparing = new Map<string, Promise<void>>();
   private closing = false;
   private launches = 0;
 
@@ -618,7 +678,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   turnNote(sessionId: string): string | undefined {
     const s = this.starts.get(sessionId);
     if (!s) return undefined;
-    return s.fresh ? `new process; CLI ready after ${s.readyMs} ms` : `process reused; CLI ready after ${s.readyMs} ms`;
+    return s.fresh ? `new process; CLI ready after ${s.readyMs} ms` : `${s.ahead ? 'process started while you wrote' : 'process reused'}; CLI ready after ${s.readyMs} ms`;
   }
 
   private windingDown = new Set<string>();

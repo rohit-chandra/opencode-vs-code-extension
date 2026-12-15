@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -510,7 +510,7 @@
         "opencodeHub.claudeCode.keepProcess": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers to start. The process is restarted when you change the model, effort, permission mode, MCP servers or account, and stopped after 10 minutes without a message (at most 3 are kept). Turn this off to start a new process for every message, as earlier versions did."
+          "markdownDescription": "Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers to start, and start it while you write that first message. The process is restarted when you change the model, effort, permission mode, MCP servers or account, and stopped after 10 minutes without a message (at most 3 are kept). Turn this off to start a new process for every message, as earlier versions did."
         },
         "opencodeHub.claudeCode.models": {
           "type": "array",

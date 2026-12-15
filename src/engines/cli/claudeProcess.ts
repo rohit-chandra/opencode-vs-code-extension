@@ -130,6 +130,8 @@ export interface TurnOutcome {
 }
 
 export interface ProcessStart {
+  /** The CLI's id of the conversation the process resumes as it is (not as a fork), when it resumes one. */
+  resumes?: string;
   spec: LaunchSpec;
   /** `spec.args` plus the arguments for this conversation. */
   args: string[];
@@ -168,6 +170,8 @@ export class ClaudeProcess {
 
   constructor(start: ProcessStart) {
     this.key = launchKey(start.spec);
+    // Known before the CLI says anything: a process started ahead of its first message has said nothing yet.
+    this.cliSessionId = start.resumes;
     // The CLI then says when it is idle, which is what ends a reply here (see TurnEndTracker).
     const env = { ...start.spec.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' };
     this.child = spawnCli(start.spec.exe, start.args, { cwd: start.spec.cwd, env });
@@ -350,6 +354,8 @@ export function overLimit<T extends { lastUsed: number; busy: boolean }>(kept: T
 export class ClaudeProcessPool {
   private procs = new Map<string, ClaudeProcess>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The id each process is kept under now (it changes when a process is adopted). */
+  private owner = new WeakMap<ClaudeProcess, string>();
   idleMs = IDLE_MS;
   max = MAX_KEPT;
 
@@ -381,13 +387,28 @@ export class ClaudeProcessPool {
     const proc: ClaudeProcess = new ClaudeProcess({
       ...start,
       onExit: (how) => {
-        this.forget(sessionId, proc);
+        this.forget(this.owner.get(proc) ?? sessionId, proc);
         if (!how.asked) this.log(`Claude Code: the process kept for a session ended by itself (code ${how.code ?? '?'}). The next message starts a new one.${how.stderr.trim() ? ' ' + how.stderr.trim().slice(-300) : ''}`);
         onExit?.(how);
       },
     });
     this.procs.set(sessionId, proc);
+    this.owner.set(proc, sessionId);
     return proc;
+  }
+
+  /**
+   * Give the process kept under one id to another (a process started ahead for "the next new
+   * conversation" becomes that conversation's). False when there is none, or it has ended.
+   */
+  adopt(from: string, to: string): boolean {
+    const proc = this.procs.get(from);
+    if (!proc || !proc.alive || this.procs.has(to)) return false;
+    this.procs.delete(from);
+    this.clearTimer(from);
+    this.procs.set(to, proc);
+    this.owner.set(proc, to);
+    return true;
   }
 
   /** A reply ended: the process is stopped when no other follows within `idleMs`. */

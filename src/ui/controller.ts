@@ -2218,6 +2218,11 @@ export class ChatController {
         this.webviewReady = true;
         this.host.post({ type: 'state', state: this.state });
         return;
+      case 'composing':
+        // Lets an engine that starts a process per conversation start it before the message is sent.
+        if (this.state.activity === 'idle' && this.host.workspaceTrusted())
+          void this.engine.prepare?.(this.state.sessionId, { model: this.state.model, effort: resolveEffort(this.state.effort, this.currentModel()) })?.catch(() => undefined);
+        break;
       case 'send':
         return this.send(msg.text);
       case 'schedule':

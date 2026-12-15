@@ -29,7 +29,7 @@ import type {
   SlashCommand,
 } from '../../shared/types';
 import { OpencodeClient } from './client';
-import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage } from './mapping';
+import { mapCommand, mapMcp, mapMessage, mapPart, mapPermission, mapProvider, mapQuestion, mergeProviderLists, mapSession, mapUsage, savedLoginKinds, signInLabel } from './mapping';
 import type { OcApiModel, OcMessageInfo, OcPart, OcProvider, OcSession } from './mapping';
 import { SubAgentTracker, hydrateAgents } from './subagents';
 import { OpencodeV2 } from './v2';
@@ -553,7 +553,17 @@ export class OpencodeEngine implements Engine {
         .then((r) => Object.fromEntries((r?.data ?? []).filter((p) => p?.id).map((p) => [p.id, p.name || p.id])))
         .catch(() => ({}) as Record<string, string>),
     ]);
-    return mergeProviderLists(providers.map((p) => mapProvider(p, true)), models, names);
+    // How each provider is signed in, for the model button's card: the kinds of saved logins only.
+    const saved = savedLoginKinds(await fs.readFile(this.credentialsFile(), 'utf8').catch(() => '{}'));
+    return mergeProviderLists(
+      providers.map((p) => ({
+        ...mapProvider(p, true),
+        // opencode's own provider runs its free models with no login at all.
+        signIn: p.id === 'opencode' && !saved[p.id] && p.source !== 'env' && p.source !== 'config' ? 'Free models, no sign-in' : signInLabel(saved[p.id], p.source),
+      })),
+      models,
+      names,
+    );
   }
 
   /** Every provider opencode knows (connected or not) with the ways to sign in. Used by the connect flow. */

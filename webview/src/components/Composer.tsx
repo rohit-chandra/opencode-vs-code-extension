@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
-import { providerBrand } from '../../../src/shared/providerColors';
+import { modelSource } from '../../../src/shared/modelSource';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
@@ -62,7 +62,6 @@ type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | un
  * `openModels` is bumped by the host's `/model`.
  */
 export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
-  const brand = s.providerColors ? providerBrand(s.engine, s.model) : undefined;
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
   const activeLabel = af ? `${af.name.split('/').pop()}${af.selection ? `:${af.selection.startLine}-${af.selection.endLine}` : ''}` : '';
@@ -282,6 +281,17 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   // Thinking effort: shown only for models whose engine has such a setting.
   const efforts = modelInfo?.efforts ?? [];
   const effortId = s.effort ?? modelInfo?.defaultEffort;
+  const providerInfo = s.model ? s.providers.find((p) => p.id === s.model!.providerId) : undefined;
+  // Which engine, and which provider for engines that reach several, the model runs through.
+  const source = s.model ? modelSource(s.engine, providerInfo?.name ?? s.model.providerId) : undefined;
+  // Claude Code and Codex list themselves as the provider; the card names the company behind them.
+  const providerLabel = s.engine === 'claude-code' ? 'Anthropic' : s.engine === 'codex' ? 'OpenAI' : providerInfo?.name ?? s.model?.providerId ?? '';
+  // The account the requests go to: the CLI's own sign-in (Claude Code, Codex), else the provider's stored login.
+  const ownAuth = s.auth?.engine === s.engine ? s.auth : undefined;
+  const billedBy = ownAuth ? ((ownAuth.billing ?? ownAuth.mode) === 'apiKey' ? 'API key' : 'Subscription sign-in') : undefined;
+  const account = ownAuth
+    ? [billedBy, ownAuth.label].filter(Boolean).join(' · ')
+    : [providerInfo?.signIn, providerInfo?.account].filter(Boolean).join(' · ') || (providerInfo?.connected ? 'Connected (the engine does not say how)' : undefined);
   const modelName = modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model');
   const attention = menuNeedsAttention(s);
 
@@ -417,13 +427,56 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             class={`model-chip ${menu === 'model' ? 'on' : ''} ${s.effort && isCostlyEffort(s.effort) ? 'costly' : ''}`}
             aria-haspopup="dialog"
             aria-expanded={menu === 'model'}
-            aria-label={`Model: ${modelName}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
-            title={s.model ? `${ENGINE_LABELS[s.engine]}${engineStatus?.detail ? ` (${engineStatus.detail})` : ''} · ${s.model.providerId}/${s.model.modelId}${brand ? ` · ${brand.label}` : ''}${effortId ? ` · Effort: ${effortLabel(effortId)}` : ''}` : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'}
+            aria-label={`Model: ${modelName}${source?.provider ? ` from ${source.provider}` : ''}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
+            aria-describedby={source ? 'model-card' : undefined}
+            title={s.model ? undefined : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'}
             onClick={() => toggleMenu('model')}
           >
             <span class={`dot ${engineStatus?.state ?? 'idle'}`} />
+            {source && (
+              <span class="chip-source">
+                {source.engine}
+                {source.provider && (
+                  <span class="chip-provider">
+                    <span class="chip-sep"> · </span>
+                    {source.provider}
+                  </span>
+                )}
+                <span class="chip-sep"> /</span>
+              </span>
+            )}
             <span class="chip-name">{modelName}</span>
             {efforts.length > 0 && effortId && <span class="chip-effort">{effortShortLabel(effortId)}</span>}
+            {source && s.model && (
+              <span class="model-card" id="model-card" role="tooltip">
+                <span class="card-row">
+                  <span>Engine</span>
+                  <span>
+                    {ENGINE_LABELS[s.engine]}
+                    {engineStatus?.version ? ` ${engineStatus.version}` : ''}
+                  </span>
+                </span>
+                <span class="card-row">
+                  <span>Provider</span>
+                  <span>{providerLabel}</span>
+                </span>
+                {account && (
+                  <span class="card-row">
+                    <span>Signed in with</span>
+                    <span>{account}</span>
+                  </span>
+                )}
+                <span class="card-row">
+                  <span>Model</span>
+                  <span>
+                    {modelName}
+                    {effortId ? ` · ${effortLabel(effortId)}` : ''}
+                  </span>
+                </span>
+                {engineStatus?.detail && <span class="card-note">{engineStatus.detail}</span>}
+                <span class="card-hint">Click to change the model or provider</span>
+              </span>
+            )}
           </button>
           {s.agents.length > 0 && (
             <span class="menu-anchor agent-anchor">

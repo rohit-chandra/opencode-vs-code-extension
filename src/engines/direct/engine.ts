@@ -165,7 +165,7 @@ export class DirectEngine extends LocalEngine {
             }
           }
         }
-        return { id: p.id, name: p.name, connected, models };
+        return { id: p.id, name: p.name, connected, models, signIn: p.keyless ? 'No key needed' : 'API key' };
       }),
     );
   }

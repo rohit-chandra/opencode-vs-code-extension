@@ -1,12 +1,13 @@
-import { Component, h } from 'preact';
+import { Component, Fragment, h } from 'preact';
 import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ChatMessage, Part } from '../../../src/shared/types';
+import type { ChatMessage, ModelRef, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
 import { agentTurn } from '../../../src/shared/subagents';
+import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
@@ -835,10 +836,52 @@ const Turn = memo(function Turn({ replies, liveId }: { replies: ChatMessage[]; l
   );
 });
 
-const MessageChunk = memo(function MessageChunk({ rows, liveId }: { rows: ChatMessage[][]; liveId: string | undefined }) {
+/** The wavy line with a note: the date over the first message of a session and of each new day, or a model switch. */
+function DayLine({ label }: { label: string }) {
+  return (
+    <div class="day-line" role="separator" aria-label={label}>
+      <span class="day-wave" aria-hidden="true" />
+      <span class="day-text">{label}</span>
+      <span class="day-wave" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** A model as the model list names it ("Opus 5.5"), else its id. */
+function modelLabel(ref: ModelRef): { name: string; provider: string } {
+  const provider = store.state.providers.find((p) => p.id === ref.providerId);
+  return { name: provider?.models.find((m) => m.modelId === ref.modelId)?.name ?? ref.modelId, provider: provider?.name ?? ref.providerId };
+}
+
+/** "Switched to Opus 5.5" where the session's model changed; with the provider when only the provider did. */
+function switchLabel(to: ModelRef, from: ModelRef): string {
+  const next = modelLabel(to);
+  return to.modelId === from.modelId || next.name === modelLabel(from).name ? `Switched to ${next.name} · ${next.provider}` : `Switched to ${next.name}`;
+}
+
+/**
+ * `before`: when the message ahead of this group was written, so its first row knows its day;
+ * `beforeModel`: the model of the last reply ahead of it, so a switch at its first row shows.
+ */
+const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeModel }: { rows: ChatMessage[][]; liveId: string | undefined; before: number | undefined; beforeModel: ModelRef | undefined }) {
+  const days = dayBreaks(rows, before);
+  const switches = modelSwitches(rows, beforeModel);
   return (
     <div class="messages-chunk">
-      {rows.map((row) => (row[0].role === 'user' || row[0].id.startsWith('local_') ? <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} /> : <Turn key={row[0].id} replies={row} liveId={liveId} />))}
+      {rows.map((row) => {
+        const day = days.get(row[0].id);
+        const sw = switches.get(row[0].id);
+        const item = row[0].role === 'user' || row[0].id.startsWith('local_') ? <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} /> : <Turn key={row[0].id} replies={row} liveId={liveId} />;
+        return day || sw ? (
+          <Fragment key={row[0].id}>
+            {day && <DayLine label={day} />}
+            {sw && <DayLine label={switchLabel(sw.to, sw.from)} />}
+            {item}
+          </Fragment>
+        ) : (
+          item
+        );
+      })}
     </div>
   );
 });
@@ -1017,6 +1060,8 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
   const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
   const chunks = useChunks(useRows(messages));
+  // The model each group starts from, filled in while the groups are drawn.
+  let model: ModelRef | undefined;
   // Before the first paint of a new message, so a sent message never shows a frame out of place.
   // Text added to the reply being written is followed when its size changes (see `useFollowEnd`).
   useLayoutEffect(() => pin(), [messages.length, lastId]);
@@ -1057,9 +1102,11 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
       <FindBar />
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
         <div class="messages-list" ref={content}>
-          {chunks.map((c, i) => (
-            <MessageChunk key={i} rows={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} />
-          ))}
+          {chunks.map((c, i) => {
+            const beforeModel = model;
+            model = lastModel(c) ?? model;
+            return <MessageChunk key={i} rows={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} before={i > 0 ? chunks[i - 1].at(-1)?.at(-1)?.createdAt : undefined} beforeModel={beforeModel} />;
+          })}
           {canRetry && !busy && messages.length > 0 && (
             <div class="retry-row">
               <button type="button" class="btn small retry" title="Send your last message again" onClick={() => send({ type: 'retry' })}>

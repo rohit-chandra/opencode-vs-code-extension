@@ -431,7 +431,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 |---|---|
 | `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), or the file or selection you have open |
 | `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
-| The model's name | Opens the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state |
+| The model's name | Says where the model runs, then the model: "Claude Code / Opus 5.5", or "opencode · GitHub Copilot / Opus 5.5" for engines that reach several providers. Point at it for a card with the engine, the provider, how you are signed in and the model. Click it for the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state. In a narrow side bar the provider, then the engine, give way to the model's name (the card still has them) |
 | The agent | With opencode: **build**, **plan** and your own agents |
 | A pill with a number | Appears while a reply uses [sub-agents](#sub-agents) |
 | The ring | How full the model's context window is; click it for the usage panel |
@@ -499,6 +499,12 @@ What the agent does on the way to its answer is shown as small, dim lines betwee
 - **A long output** shows its first 10 lines and says how many more there are ("141 more lines"); click that to see all of it in place, or **Open in editor** to read it in an editor tab. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
 - **Running** steps show their icon in a ring and say what they are doing ("Reading", "Fetching"). A **failed** step is red, whatever the accent, and always on a line of its own. The other icons take the colour of the model's maker.
 - **A sub-agent's line carries its task**: "Agent  Hydrogen driving costs", not the name of the tool that started it. Opened, it shows what the agent reported back as text, the first 8 lines of it; **Show prompt** shows what it was asked, **Open transcript** opens everything it did in the [agent map](#sub-agents) (for the agents of the latest turn).
+
+#### Your messages, days and model switches
+
+- **Your messages span the chat**, starting at the same left edge as the reply; point at one for its [message actions](#fork-and-rewind) on its top right corner.
+- **A line with the date** stands at the top of a session and over the first message of each new day ("Tue, Dec 15"; the year is added for another year), so you can tell where you picked a conversation up again.
+- **"Switched to Opus 5.5"** marks the first message answered by another model after you changed it in the session; when only the provider changed, the provider is named too.
 
 #### One turn, one answer, one footer
 

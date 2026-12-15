@@ -140,3 +140,32 @@ describe('mergeProviderLists', () => {
     expect(legacy[1].models).toHaveLength(1);
   });
 });
+
+import { savedLoginKinds, signInLabel } from '../../src/engines/opencode/mapping';
+import { v2SignIn } from '../../src/engines/opencode/mappingV2';
+
+describe('how a provider is signed in', () => {
+  it('reads only the kind of each saved login', () => {
+    const kinds = savedLoginKinds(JSON.stringify({ 'github-copilot': { type: 'oauth', refresh: 'secret', access: 'secret' }, anthropic: { type: 'api', key: 'sk-secret' }, bad: 'x' }));
+    expect(kinds).toEqual({ 'github-copilot': 'oauth', anthropic: 'api' });
+    expect(JSON.stringify(kinds)).not.toContain('secret');
+    expect(savedLoginKinds('not json')).toEqual({});
+  });
+
+  it('names a saved login first, then where the credentials came from', () => {
+    expect(signInLabel('oauth')).toBe('Subscription sign-in');
+    expect(signInLabel('api', 'api')).toBe('API key');
+    expect(signInLabel(undefined, 'env')).toBe('API key from an environment variable');
+    expect(signInLabel(undefined, 'config')).toBe('Key in the opencode config');
+    expect(signInLabel(undefined)).toBeUndefined();
+  });
+
+  it('names the method an OpenCode 2 connection was made with', () => {
+    const openai = { id: 'openai', name: 'OpenAI', methods: [{ type: 'key' }, { id: 'chatgpt-token-sharing', type: 'oauth', label: 'Sign in with ChatGPT' }] };
+    expect(v2SignIn({ ...openai, connections: [{ type: 'credential', method: 'chatgpt-token-sharing' }] } as never)).toBe('Subscription sign-in (Sign in with ChatGPT)');
+    expect(v2SignIn({ ...openai, connections: [{ type: 'credential', method: 'key' }] } as never)).toBe('API key');
+    expect(v2SignIn({ ...openai, connections: [] } as never)).toBeUndefined();
+    const claude = { id: 'claude-agent', name: 'Claude Agent', methods: [{ id: 'claude-login', type: 'external', label: 'Claude Code login (claude auth login)' }], connections: [{ type: 'credential', method: 'claude-login' }] };
+    expect(v2SignIn(claude as never)).toBe('Claude Code login (claude auth login)');
+  });
+});

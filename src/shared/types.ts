@@ -134,6 +134,8 @@ export interface ProviderInfo {
   authMethods?: AuthMethod[];
   /** Name of the stored login, when the engine tells. */
   account?: string;
+  /** How the engine reaches this provider, in words for the model button's card ("Subscription sign-in", "API key"). Never the key itself. */
+  signIn?: string;
   /** Why a stored login does not work right now (expired, revoked). */
   problem?: string;
 }

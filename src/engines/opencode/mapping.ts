@@ -199,7 +199,34 @@ export function variantLevels(variants: unknown): EffortLevel[] | undefined {
 export interface OcProvider {
   id: string;
   name?: string;
+  /** Where opencode found the provider's credentials: `env`, `config`, `custom` or `api` (a saved login). */
+  source?: string;
   models?: Record<string, OcModel>;
+}
+
+/**
+ * How a provider is signed in, in words, from what opencode tells: the kind of login saved in
+ * `auth.json` (`oauth`, `api`, `wellknown`; only the kind is read, never the key) and where the
+ * provider's credentials came from (`source`).
+ */
+export function signInLabel(saved: string | undefined, source?: string): string | undefined {
+  if (saved === 'oauth') return 'Subscription sign-in';
+  if (saved === 'api') return 'API key';
+  if (saved === 'wellknown') return 'Organization login';
+  if (source === 'env') return 'API key from an environment variable';
+  if (source === 'config' || source === 'custom') return 'Key in the opencode config';
+  if (source === 'api') return 'Saved login';
+  return undefined;
+}
+
+/** The kind of each saved login in opencode's `auth.json` (`{ "github-copilot": { "type": "oauth", … } }`): the kinds only. */
+export function savedLoginKinds(json: string): Record<string, string> {
+  try {
+    const data = JSON.parse(json) as Record<string, { type?: unknown } | undefined>;
+    return Object.fromEntries(Object.entries(data ?? {}).flatMap(([id, v]) => (v && typeof v.type === 'string' ? [[id, v.type]] : [])));
+  } catch {
+    return {};
+  }
 }
 
 export function mapProvider(p: OcProvider, connected: boolean, authMethods?: { type: 'api' | 'oauth'; label: string }[]): ProviderInfo {
@@ -291,7 +318,8 @@ export function mergeProviderLists(legacy: ProviderInfo[], apiModels: OcApiModel
     if (!m?.id || !m.providerID || m.enabled === false || m.status === 'deprecated') continue;
     let provider = byId.get(m.providerID);
     if (!provider) {
-      provider = { id: m.providerID, name: names[m.providerID] || m.providerID, connected: true, models: [] };
+      // Listed only here: connected through an opencode sign-in (the OpenCode Console account, a newer CLI's login).
+      provider = { id: m.providerID, name: names[m.providerID] || m.providerID, connected: true, models: [], signIn: 'opencode sign-in' };
       byId.set(m.providerID, provider);
     }
     if (provider.models.some((x) => x.modelId === m.id)) continue;

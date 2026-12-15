@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.23.0
+
+Which provider you are on, at a glance, and a conversation that reads in one line from the left.
+
+### Which provider, which account
+
+- **The model's name in the message box now says where the model runs**: "Claude Code / Opus 5.5", or "opencode · GitHub Copilot / Opus 5.5". The provider is named for the engines that reach several (opencode, Direct BYOK), where the same model can come through Anthropic, GitHub Copilot or OpenRouter. In a narrow side bar the provider goes first (under 560 px), then the engine (under 440 px); the model's name always stays.
+- **Point at the model's name** for a card with the engine and its version, the provider, **how you are signed in** (a subscription sign-in, an API key, a key from an environment variable or the opencode config, a login of another tool, your VS Code sign-in) with the account where the engine names it, and the model with its effort. For opencode only the kind of each saved login is read from its `auth.json`, never a key.
+
+### The conversation
+
+- **Your messages span the width of the chat** and start at the same left edge as the work line and the answer, instead of a bubble on the right.
+- **A line with the date** ("Mon, Dec 14", with the year when it is not this year) stands at the top of a session and over the first message of each new day, so a conversation picked up the next morning shows where the day changed.
+- **"Switched to Opus 5.5"** stands over the first message answered by another model when you change the model within a session; when only the provider changed, it names the provider too ("Switched to Opus 5.5 · GitHub Copilot").
+
 ## v0.22.1
 
 ### Fixed

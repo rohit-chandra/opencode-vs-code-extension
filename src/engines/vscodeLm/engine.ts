@@ -68,7 +68,7 @@ export class VscodeLmEngine extends LocalEngine {
   async listProviders(): Promise<ProviderInfo[]> {
     const byVendor = new Map<string, ProviderInfo>();
     for (const m of await this.models()) {
-      const p = byVendor.get(m.vendor) ?? { id: m.vendor, name: m.vendor === 'copilot' ? 'GitHub Copilot' : m.vendor, connected: true, models: [] };
+      const p = byVendor.get(m.vendor) ?? { id: m.vendor, name: m.vendor === 'copilot' ? 'GitHub Copilot' : m.vendor, connected: true, models: [], signIn: 'Your VS Code sign-in' };
       if (!p.models.some((x) => x.modelId === m.id)) p.models.push({ providerId: m.vendor, modelId: m.id, name: m.name || m.id, contextWindow: m.maxInputTokens, supportsTools: true, ...copilotModelDetails(m) });
       byVendor.set(m.vendor, p);
     }

@@ -8,7 +8,7 @@ import { OpencodeClient } from './client';
 import type { OpencodeConnection } from './client';
 import { mergeProviderLists } from './mapping';
 import type { OcApiModel, OcTokens } from './mapping';
-import { connectionsKey, formAnswer, isAbort, mapV2Form, mapV2Integration, mapV2Mcp, mapV2Messages, mapV2Permission, mapV2Session, mapV2Tool, mapV2Usage, reasoningPartId, textPartId, v2ModelRef } from './mappingV2';
+import { connectionsKey, formAnswer, v2SignIn, isAbort, mapV2Form, mapV2Integration, mapV2Mcp, mapV2Messages, mapV2Permission, mapV2Session, mapV2Tool, mapV2Usage, reasoningPartId, textPartId, v2ModelRef } from './mappingV2';
 import type { V2Error, V2File, V2Form, V2Integration, V2Message, V2ModelRef, V2Permission, V2Session, V2ToolContent, V2ToolState, V2ToolTime } from './mappingV2';
 import { SubAgentTracker, callTitle, hydrateAgents } from './subagents';
 
@@ -506,7 +506,14 @@ export class OpencodeV2 {
       this.client.get<{ data?: { id: string; name?: string }[] }>('api/provider', this.where()).catch(() => undefined),
     ]);
     const names = Object.fromEntries((providers?.data ?? []).filter((p) => p?.id).map((p) => [p.id, p.name || p.id]));
-    return mergeProviderLists([], Array.isArray(models?.data) ? models.data : [], names);
+    const list = mergeProviderLists([], Array.isArray(models?.data) ? models.data : [], names);
+    // How each provider is connected, for the model button's card. A provider's integration has its id, or names it.
+    const integrations = await this.integrations().catch(() => [] as V2Integration[]);
+    const via = new Map((providers?.data ?? []).map((p) => [p.id, (p as { integrationID?: string }).integrationID ?? p.id]));
+    return list.map((p) => {
+      const integration = integrations.find((i) => i.id === (via.get(p.id) ?? p.id));
+      return { ...p, signIn: v2SignIn(integration) ?? (p.id === 'opencode' && !integration?.connections?.length ? 'Free models, no sign-in' : 'opencode sign-in') };
+    });
   }
 
   async integrations(): Promise<V2Integration[]> {

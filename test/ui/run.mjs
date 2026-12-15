@@ -174,7 +174,15 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.text('.msg.user .bubble'), 'Why is every request so slow after the auth change?');
   // Ready needs no words: the model chip says who answers, and there is no avatar strip.
   assert.equal(await t.page.$('.stage, .status-line'), null);
-  assert.match(await t.page.$eval('.model-chip', (el) => el.title), /^opencode · anthropic\/claude-sonnet-5-5/);
+  // The model button names where the model runs: the engine, and the provider for opencode.
+  assert.equal(await t.text('.model-chip .chip-source'), 'opencode · Anthropic /');
+  assert.match(await t.page.$eval('#model-card', (el) => [...el.querySelectorAll('.card-row')].map((r) => r.textContent).join('|')), /^Engineopencode.*\|ProviderAnthropic\|Signed in withSubscription sign-in · you@example\.com\|ModelClaude Sonnet 5\.5/);
+  assert.equal(await t.page.$eval('#model-card', (el) => getComputedStyle(el).display), 'none', 'the card waits for the pointer');
+  await t.page.hover('.model-chip');
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('#model-card')).display === 'flex');
+  await sleep(700);
+  await t.shot('02b-model-card');
+  await t.page.mouse.move(0, 0);
   assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
   // A finished turn shows its work as one line above the answer; opening it shows the steps.
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
@@ -844,7 +852,7 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
   let f = await frame();
   assert.equal(f.provider, 'anthropic');
   assert.equal(f.top, 'rgb(217, 119, 87)');
-  assert.match(await t.page.$eval('.model-chip', (el) => el.title), /Anthropic \(Claude\)/);
+  assert.equal(await t.text('.model-chip .chip-source'), 'Claude Code /', 'one provider behind the engine: only the engine is named');
   await t.shot('15-provider-claude');
   await t.host({ type: 'patch', patch: { engine: 'codex', model: { providerId: 'codex', modelId: 'default' } } });
   // The colour fades over a quarter second.
@@ -1371,7 +1379,7 @@ await test('model popup: the five newest, More models with search, the engine sw
   await t.page.waitForSelector('.model-chip');
   // The chip: the engine's state as a dot, the model, and nothing else while the model has no effort setting.
   assert.ok(await t.page.$('.model-chip .dot.ready'));
-  assert.equal(await t.text('.model-chip'), 'Claude Sonnet 5.5');
+  assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
   assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'false');
   await t.clearPosted();
   await modelPopup(t);
@@ -3493,7 +3501,40 @@ await test('step folding: finished steps of one kind become one line, failed and
   await light.page.close();
 });
 
-await test('short messages: a one-word message stays on one line, a long one still wraps', async () => {
+await test('day and model lines: a wavy line with the date on each new day, and one where the model changed', async () => {
+  const t = await open('dark', 520, 760);
+  const day = 24 * 3600 * 1000;
+  const now = Date.now();
+  const m0 = conversation.providers[0].models[0];
+  const other = { ...m0, modelId: 'claude-opus-5-5', name: 'Claude Opus 5.5' };
+  const providers = [{ ...conversation.providers[0], models: [m0, other] }, { id: 'github-copilot', name: 'GitHub Copilot', connected: true, models: [{ ...other, providerId: 'github-copilot' }] }];
+  const user = (id, at, text) => ({ id, sessionId: 'ses_1', role: 'user', createdAt: at, parts: [{ id: `${id}p`, type: 'text', text }] });
+  const reply = (id, at, model, text) => ({ id, sessionId: 'ses_1', role: 'assistant', createdAt: at, completedAt: at + 1000, model, parts: [{ id: `${id}p`, type: 'text', text }] });
+  const first = { providerId: m0.providerId, modelId: m0.modelId };
+  const opus = { providerId: m0.providerId, modelId: 'claude-opus-5-5' };
+  const copilot = { providerId: 'github-copilot', modelId: 'claude-opus-5-5' };
+  const messages = [
+    user('d1', now - day, 'Unpause both jobs.'),
+    reply('d2', now - day + 2000, first, 'Both jobs are unpaused.'),
+    user('d3', now, 'Now add a retry to both.'),
+    reply('d4', now + 2000, opus, 'Added a retry.'),
+    user('d5', now + 5000, 'Check the next run.'),
+    reply('d6', now + 7000, copilot, 'The next run is tonight.'),
+  ];
+  await t.host({ type: 'state', state: { ...conversation, providers, messages } });
+  await t.page.waitForSelector('[data-message-id="d6"]');
+  const lines = await t.page.$$eval('.messages-list > .messages-chunk > *', (els) => els.map((el) => (el.classList.contains('day-line') ? `line:${el.textContent}` : el.dataset.messageId ?? `turn:${el.querySelector('[data-message-id]')?.dataset.messageId}`)));
+  const label = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  assert.deepEqual(lines, [`line:${label(now - day)}`, 'd1', 'turn:d2', `line:${label(now)}`, 'line:Switched to Claude Opus 5.5', 'd3', 'turn:d4', 'line:Switched to Claude Opus 5.5 · GitHub Copilot', 'd5', 'turn:d6']);
+  // The user's message starts at the same left edge as the reply under it.
+  const left = await t.page.evaluate(() => [document.querySelector('[data-message-id="d3"] .bubble'), document.querySelector('[data-message-id="d4"]')].map((el) => Math.round(el.getBoundingClientRect().left)));
+  assert.ok(Math.abs(left[0] - left[1]) <= 1, `same left edge: ${left}`);
+  await t.shot('61-day-and-model-lines');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('user messages: full width from the left edge, short ones on one line, long ones wrap', async () => {
   const t = await open('dark', 420, 620);
   const user = (id, text) => ({ id, sessionId: 'ses_1', role: 'user', createdAt: Date.now(), parts: [{ id: `${id}p`, type: 'text', text }] });
   await t.host({ type: 'state', state: { ...conversation, messages: [user('w1', 'hi'), user('w2', 'how are you?'), user('w3', 'Please read every file under src/middleware and tell me which of them call verify() more than once per request, with line numbers.')] } });
@@ -3511,8 +3552,8 @@ await test('short messages: a one-word message stays on one line, a long one sti
   assert.equal(boxes[0].lines, 1, `"hi" is one line: ${JSON.stringify(boxes[0])}`);
   assert.equal(boxes[1].lines, 1, `"how are you?" is one line: ${JSON.stringify(boxes[1])}`);
   assert.ok(boxes[2].lines > 1, 'a long message wraps');
-  assert.ok(boxes[2].share <= 0.92 + 0.005 && boxes[2].share > 0.85, `a long message takes at most 92% of the column: ${boxes[2].share}`);
-  assert.ok(boxes.every((b) => Math.abs(b.right - b.edge) < 1.5), 'every message is flush with the right edge');
+  assert.ok(boxes.every((b) => b.share > 0.99), `every message spans the column: ${boxes.map((b) => b.share).join(', ')}`);
+  assert.ok(boxes.every((b) => Math.abs(b.right - b.edge) < 1.5), 'every message reaches the right edge');
   await t.shot('60-short-messages');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();

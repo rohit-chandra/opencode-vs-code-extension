@@ -322,13 +322,14 @@ kbd {
    */
   contain: layout;
 }
+/* The user's message spans the width, starting at the same left edge as the work line and the reply. */
 .msg.user {
-  align-items: flex-end;
+  align-items: stretch;
 }
 .bubble {
-  max-width: 92%;
-  padding: 7px 11px;
-  border-radius: 12px 12px 3px 12px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
   background: var(--vscode-input-background, var(--oh-surface));
   border: 1px solid var(--vscode-input-border, var(--oh-border));
   white-space: pre-wrap;
@@ -2891,17 +2892,33 @@ button.agent-node.selected {
   position: relative;
   display: flex;
   align-items: flex-start;
-  justify-content: flex-end;
   gap: 4px;
-  /*
-   * The width limit is on the row, not on the bubble: the row is as wide as its text, and a
-   * percentage of that on the bubble made it narrower than a short message ("hi" broke in two).
-   */
-  max-width: 92%;
 }
 .bubble-row > .bubble {
+  flex: 1;
   max-width: 100%;
   min-width: 0;
+}
+/* Over the first message of a session and of each new day: a wavy rule each side of the date. */
+.day-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+  user-select: none;
+}
+.day-text {
+  flex: none;
+}
+.day-wave {
+  flex: 1;
+  height: 6px;
+  background: currentColor;
+  opacity: 0.45;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
 }
 /* The button sits on the message's top right corner; its menu hangs under it, right edges aligned. */
 .rewind-anchor {
@@ -3335,6 +3352,7 @@ button.agent-node.selected {
 
 /* The model chip: the engine's state, the model and its effort. The name gives way first. */
 .model-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3359,6 +3377,23 @@ button.agent-node.selected {
   flex: none;
   color: var(--oh-muted);
 }
+/* "Claude Code / Opus 5.5", "opencode · GitHub Copilot / Opus 5.5": where the model runs, then the model. */
+/* It gives way before the model name does: the name keeps at least a few words. */
+.chip-source {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--oh-muted);
+}
+.chip-source .chip-sep {
+  opacity: 0.7;
+}
+.chip-name {
+  flex: 0 1 auto;
+  min-width: min(7em, 100%);
+}
 .model-chip.costly .chip-effort {
   color: var(--oh-warn);
 }
@@ -3382,6 +3417,87 @@ button.agent-node.selected {
   bottom: 3px;
   right: 2px;
   box-shadow: 0 0 0 1.5px var(--vscode-input-background, #181818);
+}
+/* Pointing at the model button: which engine, provider and account the model runs through. */
+.model-card {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, 86vw);
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--oh-border));
+  background: var(--vscode-menu-background, var(--oh-surface));
+  color: var(--vscode-menu-foreground, var(--vscode-foreground, inherit));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  font-size: 0.92em;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  /* Not drawn at all until pointed at: a hidden box would still widen the row it sits in. */
+  display: none;
+}
+.model-chip:hover .model-card,
+.model-chip:focus-visible .model-card {
+  display: flex;
+  animation: card-in 0.12s ease-out 0.45s backwards;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Gone while the model list is open, and gone with the rest of the chrome when it is off. */
+.model-chip.on .model-card {
+  display: none;
+}
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.card-row > span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+.card-row > span:first-child,
+.card-note,
+.card-hint {
+  color: var(--oh-muted);
+}
+.card-row > span:last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.card-note,
+.card-hint {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--oh-border));
+  font-size: 0.92em;
+}
+.card-note + .card-hint {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+/* A narrow side bar drops the provider first, then the engine (both stay in the hover card); the model always stays. */
+@media (max-width: 560px) {
+  .chip-provider {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .chip-source {
+    display: none;
+  }
 }
 @media (max-width: 460px) {
   .chip-effort,

@@ -357,7 +357,7 @@ export interface V2Integration {
   id: string;
   name?: string;
   methods?: V2IntegrationMethod[];
-  connections?: { type?: string; label?: string; status?: { status?: string; message?: string } }[];
+  connections?: { type?: string; label?: string; method?: string; status?: { status?: string; message?: string } }[];
 }
 
 function authFields(form: V2FormField[] | undefined): AuthField[] | undefined {
@@ -394,6 +394,22 @@ export function mapV2Integration(i: V2Integration): ProviderInfo {
   const connections = i.connections ?? [];
   const needsAuth = connections.find((c) => c.status?.status === 'needs_auth');
   return { id: i.id, name: i.name || i.id, connected: connections.length > 0 && !needsAuth, models: [], authMethods: methods, account: connections.find((c) => c.type === 'credential')?.label, problem: needsAuth?.status?.message };
+}
+
+/**
+ * How an integration is connected, in words: the method its connection was made with (a
+ * subscription sign-in, another tool's login, an API key, an environment variable).
+ */
+export function v2SignIn(i: V2Integration | undefined): string | undefined {
+  const conn = i?.connections?.find((c) => c.status?.status !== 'needs_auth') as { method?: string; type?: string } | undefined;
+  if (!i || !conn) return undefined;
+  const method = (i.methods ?? []).find((m) => (conn.method !== undefined && (m.id === conn.method || m.type === conn.method)) || m.type === conn.type);
+  const kind = method?.type ?? conn.method ?? conn.type;
+  if (kind === 'oauth') return method?.label ? `Subscription sign-in (${method.label})` : 'Subscription sign-in';
+  if (kind === 'external') return method?.label || 'Existing login';
+  if (kind === 'key') return 'API key';
+  if (kind === 'env') return 'API key from an environment variable';
+  return undefined;
 }
 
 /** The connected integrations as one comparable string, to notice a sign-in made somewhere else. */

@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.22** | 🧹 **A reply reads as one answer**: a finished turn folds its steps into one line ("Worked for 3m 42s · 4 agents, 3 commands"), with one row of icons under the answer instead of one under every step; sub-agents are named by their task; long outputs show 10 lines. 🏷️ **Sessions name themselves** after what the chat is about |
 | **v0.21** | ⚡ **Claude Code answers follow-up messages much sooner**: one process stays open per conversation, so only the first message waits for the CLI and its MCP servers (measured with two slow MCP servers: 1.7 s, then about 15 ms), and that process starts while you write the first message. 🧹 **A quieter chat**: everything is in the message box, behind `+`, `/` and the model's name; tool steps fold into single lines. Agent Smith stands on the message box, strolls, and can be carried |
 | **v0.20** | 🛒 **On the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)**: search *OpenHub* in the Extensions view, and updates arrive by themselves. A new logo, and 💲 **current model prices** again (GPT-6.3 Astra, Gemini 4 Neon and ~90 more), now refreshed weekly from models.dev |
 | **v0.19** | 🏷️ **A new name: OpenHub** (was OpenCode Hub), because it works with every engine, not only opencode. The companion is now **Agent Smith** and types at a laptop while tools run |
 | **v0.18** | 🗂️ **History across all projects**, grouped by folder; a session of another project opens to read or as context. A cleaner reply footer: icons only, details behind **ⓘ** |
-| **v0.17** | 🔁 **One history with your terminal.** Conversations started with `claude` or `codex` in a terminal show up here and continue here, and the other way round |
 
 Full history in the [changelog](CHANGELOG.md).
 

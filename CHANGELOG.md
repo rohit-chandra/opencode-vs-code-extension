@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.22.0
+
+A reply that reads as one answer, whatever the engine: one footer per turn, the turn's work in one line, and sessions that name themselves.
+
+### A cleaner reply
+
+- **One footer per turn.** Copy, Bookmark and **ⓘ** now stand once, under the answer. Before, every reply had its own, and opencode sends a reply for each model call, so one turn could show eight rows of icons, some of them a lone **ⓘ** under a tool call. **ⓘ** adds up the tokens, cost and model calls of the whole turn; Copy takes the answer.
+- **A finished turn folds its work into one line**: "Worked for 3m 42s · 4 agents, 3 commands, 1 search". The answer stands under it. Click the line to see every step again, with what the model wrote on the way in grey between the steps. While the turn runs, the steps show as before. A turn with fewer than three steps and notes, a turn you stopped, and one that failed or ended without an answer are not folded. A failed step marks the line and is counted ("1 failed").
+- **Sub-agents are named by their task**: "Agent  Hydrogen driving costs" instead of "Subagent". Opening one shows what it reported as readable text (the first 8 lines, the rest on request) instead of a box of JSON, with **Show prompt** and **Open transcript**.
+- **Long outputs stay short.** A step's output shows its first 10 lines (it was 200) and says how many more there are; click that for all of it, or **Open in editor** to read it in an editor tab.
+- **No gaps inside a turn.** The steps of one model call and the next stand together.
+- Find-in-chat (`Ctrl+F`) counts what a closed work line holds and opens it; a bookmark on a reply that is now inside a work line goes to its turn; **Show in chat** in the agent map opens the work line first.
+
+### Agent Smith
+
+- **His switch is the first row of the `/` menu.** He is on by default, as before; the switch remembers your choice.
+
 ## v0.21.2
 
 ### Changed

@@ -3,7 +3,7 @@ import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { EngineAccount, EngineContext } from '../../core/engine';
+import type { EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { ForkCut, Turn } from '../../core/localEngine';
@@ -362,6 +362,39 @@ export class ClaudeCodeEngine extends LocalEngine {
     }
     const skipped = /skipped \d+ files?/i.exec(said)?.[0];
     return skipped ? { note: `Claude Code ${skipped} (links are left alone).` } : {};
+  }
+
+  /* ----------------------------------------------------------------- title */
+
+  /**
+   * A name for a session: one `claude -p` run of its own with the session's model, apart from the
+   * conversation and its process. `--no-session-persistence` keeps it out of `~/.claude/projects`
+   * (so out of this history and the terminal's), and `--safe-mode` with no tools, no MCP servers
+   * and no commands makes it start at once and run none of the user's hooks. A CLI too old to
+   * know these flags fails the run, and the session is named after the user's own words.
+   */
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    if (!this.exe) return undefined;
+    // Plain words only: the CLI is a .cmd shim on some Windows installs, where arguments pass through cmd.exe.
+    const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--tools', '', '--system-prompt', TITLE_SYSTEM_PROMPT];
+    if (request.model && request.model.modelId !== 'default') args.push('--model', request.model.modelId);
+    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: 60_000, stop: signal });
+    if (signal?.aborted) return undefined;
+    const start = res.stdout.indexOf('{');
+    let out: ClaudeResult | undefined;
+    try {
+      out = start >= 0 ? (JSON.parse(res.stdout.slice(start)) as ClaudeResult) : undefined;
+    } catch {
+      out = undefined;
+    }
+    if (res.code !== 0 || !out || out.is_error || typeof out.result !== 'string') {
+      const said = (typeof out?.result === 'string' && out.result) || res.stderr.trim() || res.stdout.trim();
+      throw new EngineError(`claude exited with code ${res.code ?? '?'}${said ? `: ${said.slice(-300)}` : ''}`);
+    }
+    const u = out.usage;
+    const usage = u ? { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, reasoning: 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, cost: typeof out.total_cost_usd === 'number' && out.total_cost_usd > 0 ? out.total_cost_usd : 0 } : undefined;
+    const ran = out.modelUsage && typeof out.modelUsage === 'object' ? Object.keys(out.modelUsage)[0] : undefined;
+    return { text: out.result, usage: usage && usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 ? usage : undefined, model: ran ? { providerId: 'claude-code', modelId: ran } : undefined };
   }
 
   /* ------------------------------------------------------------------ turn */
@@ -763,3 +796,15 @@ async function userLine(input: PromptInput): Promise<string> {
   }
   return JSON.stringify({ type: 'user', message: { role: 'user', content } });
 }
+
+/** What `claude -p --output-format json` prints when it is done. */
+interface ClaudeResult {
+  result?: unknown;
+  is_error?: boolean;
+  total_cost_usd?: number;
+  usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
+  modelUsage?: Record<string, unknown>;
+}
+
+/** The system prompt of a title request, in place of Claude Code's own. The request text carries the full instruction. */
+const TITLE_SYSTEM_PROMPT = 'You name conversations. Reply with a short title on one line and nothing else.';

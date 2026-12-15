@@ -177,28 +177,36 @@ export function killTree(child: ChildProcessWithoutNullStreams): void {
 }
 
 /** Run a command to completion and capture its output. */
-export function runCapture(file: string, args: string[], options: SpawnOptionsWithoutStdio & { timeoutMs?: number; input?: string } = {}): Promise<{ code: number | null; stdout: string; stderr: string }> {
+export function runCapture(file: string, args: string[], options: SpawnOptionsWithoutStdio & { timeoutMs?: number; input?: string; stop?: AbortSignal } = {}): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let child: ChildProcessWithoutNullStreams;
+    // `stop` ends the process with its children (`killTree`); Node's own `signal` option would leave a shim's child running on Windows.
+    const { stop, timeoutMs, input, ...spawnOptions } = options;
+    if (stop?.aborted) return resolve({ code: null, stdout: '', stderr: '' });
     try {
-      child = spawnCli(file, args, options);
+      child = spawnCli(file, args, spawnOptions);
     } catch (err) {
       resolve({ code: -1, stdout: '', stderr: String(err) });
       return;
     }
-    const timer = options.timeoutMs ? setTimeout(() => killTree(child), options.timeoutMs) : undefined;
+    const timer = timeoutMs ? setTimeout(() => killTree(child), timeoutMs) : undefined;
+    const onStop = () => killTree(child);
+    stop?.addEventListener('abort', onStop, { once: true });
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
     child.on('error', (err) => {
       if (timer) clearTimeout(timer);
+      stop?.removeEventListener('abort', onStop);
       resolve({ code: -1, stdout, stderr: stderr + String(err) });
     });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
+      stop?.removeEventListener('abort', onStop);
       resolve({ code, stdout, stderr });
     });
-    child.stdin.end(options.input ?? '');
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(input ?? '');
   });
 }

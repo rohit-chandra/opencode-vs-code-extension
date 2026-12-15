@@ -10,6 +10,7 @@ import { errorMessage, withoutStack } from '../core/engine';
 import { newestFirst } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
+import { SessionNamer } from '../core/sessionNamer';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
@@ -133,9 +134,21 @@ export class ChatController {
   catalogRetryScale = 1;
   /** Renderer the webview's companion is using, once it has mounted. */
   avatarRenderer: 'webgl' | '2d' | undefined;
+  /** Names a new session once, after a reply (see `SessionNamer`; the tests shorten its waits). */
+  readonly namer: SessionNamer;
 
   constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
+    this.namer = new SessionNamer({
+      log: host.log,
+      enabled: () => host.config<boolean>('sessions.autoName', true) !== false,
+      store: host.state,
+      engine: (id) => engines.get(id),
+      messages: async (id, sessionId) => (id === this.state.engine && sessionId === this.state.sessionId ? this.state.messages.filter((m) => !m.id.startsWith('local_')) : ((await engines.get(id)?.getMessages(sessionId)) ?? [])),
+      title: (id, sessionId) => (id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined),
+      // One entry per session in the ledger, whatever the request used: it is asked for once.
+      recordUsage: (id, sessionId, model, usage) => this.ledger.record({ engine: id, sessionId, messageId: `title_${sessionId}`, model, usage, sessionTitle: id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined }),
+    });
     const configured = host.config<EngineId>('defaultEngine', 'opencode');
     const saved = host.state.get<EngineId>('engine');
     const engine = saved && engines.has(saved) ? saved : engines.has(configured) ? configured : 'opencode';
@@ -270,6 +283,7 @@ export class ChatController {
     if (this.scheduleTimer) clearTimeout(this.scheduleTimer);
     this.scheduleTimer = undefined;
     this.disposed = true;
+    this.namer.dispose();
     this.stopSignInWait();
     this.cancelProviderSignIn();
   }
@@ -443,6 +457,8 @@ export class ChatController {
     const copy = await this.guard('Could not rewind the session', () => engine.forkSession!(id, messageId));
     if (!copy || engine !== this.engine) return;
     const kept = `${title} (before rewind)`;
+    // The original is now the kept copy of a rewind, with a name that says so: it is not named again.
+    this.namer.userRenamed(engine.id, id);
     // The titles are a convenience: the rewind has happened even if a rename fails.
     await engine.renameSession(id, kept).catch((err) => this.host.log.warn(`Could not rename the original session: ${errorMessage(err)}`));
     await engine.renameSession(copy.id, title).catch((err) => this.host.log.warn(`Could not rename the rewound session: ${errorMessage(err)}`));
@@ -763,6 +779,10 @@ export class ChatController {
       return;
     }
     if (event.type === 'session.updated') this.ledger.setSessionTitle(engineId, event.session.id, event.session.title);
+    // Naming a new session follows its engine's events whichever session is on screen.
+    if (event.type === 'session.updated') this.namer.sessionUpdated(engineId, event.session);
+    else if (event.type === 'session.deleted') this.namer.sessionDeleted(engineId, event.sessionId);
+    else if (event.type === 'session.status') this.namer.sessionStatus(engineId, event.sessionId, event.activity);
     if ((event.type === 'session.updated' || event.type === 'session.deleted') && engineId !== this.state.engine) this.debounce('otherSessions', 500, () => void this.refreshOtherSessions());
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
     if (event.type === 'permission.asked' && this.state.approvals === 'auto') {
@@ -1158,8 +1178,12 @@ export class ChatController {
     if (!this.state.model) {
       return { level: 'warn', text: engine.id === 'direct' || engine.id === 'opencode' ? 'No model available. Use /providers to sign in with a subscription (or add an API key), then pick a model.' : 'No model available for this engine.' };
     }
+    const fresh = !this.state.sessionId;
     const sessionId = await this.ensureSession();
     if (!sessionId) return { level: 'error', text: 'Could not create a session.' };
+    // Only a session that starts here, with this message, may be named automatically (once).
+    const created = fresh ? this.state.sessions.find((s) => s.id === sessionId) : undefined;
+    if (created) this.namer.watch(engine.id, created);
     const input: PromptInput = { text, attachments: this.state.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
     this.stopRequested = false;
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
@@ -1573,7 +1597,11 @@ export class ChatController {
         const id = needSession();
         if (!id) return;
         const title = args || (await this.host.input({ title: 'Rename session', value: this.state.sessions.find((s) => s.id === id)?.title }));
-        if (title) await this.guard('Could not rename', () => engine.renameSession(id, title));
+        if (title) {
+          // The user's name stands: the session is never named automatically after this.
+          this.namer.userRenamed(engine.id, id);
+          await this.guard('Could not rename', () => engine.renameSession(id, title));
+        }
         return;
       }
       case 'export':
@@ -2267,6 +2295,7 @@ export class ChatController {
       case 'openSessionFolder':
         return this.openSessionFolder(msg.engine, msg.sessionId);
       case 'renameSession':
+        this.namer.userRenamed(this.state.engine, msg.sessionId);
         await this.guard('Could not rename', () => this.engine.renameSession(msg.sessionId, msg.title));
         return this.refreshSessions();
       case 'setEngine':

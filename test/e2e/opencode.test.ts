@@ -5,6 +5,7 @@ import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
+import { titleRequest } from '../../src/shared/sessionTitle';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { ToolPart } from '../../src/shared/types';
 // @ts-expect-error plain ESM fixture without types
@@ -230,6 +231,63 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     await rec.waitIdle(session.id);
     const tool = rec.messages(session.id).filter((m) => m.role === 'assistant').flatMap((m) => m.parts).find((p) => p.type === 'tool')!;
     expect(tool).toMatchObject({ tool: 'bash', status: 'error' });
+  });
+
+  it('asks the model for a session name in a throw-away session, and leaves nothing of it behind', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'research hydrogen cars', attachments: [], model: MODEL });
+    await rec.waitIdle(session.id);
+    // opencode's own naming has finished before anything is compared.
+    await rec.waitFor('session.updated', (e) => e.session.id === session.id && e.session.title === 'Mock session title', 20_000).catch(() => undefined);
+    await sleep(500);
+    const api = (engine as unknown as { client: { get<T>(p: string, q?: Record<string, unknown>): Promise<T> } }).client;
+    const snapshot = async () => ({
+      listed: (await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort(),
+      all: ((await engine.listAllSessions()) ?? []).map((s) => s.id).sort(),
+      // Every session the server has for the project, children included.
+      server: (await api.get<{ id: string }[]>('session', { limit: 1000 })).map((s) => s.id).sort(),
+      children: (await api.get<{ id: string }[]>(`session/${session.id}/children`)).map((s) => s.id),
+      messages: (await engine.getMessages(session.id)).map((m) => `${m.role} ${m.id}`),
+    });
+    const before = await snapshot();
+    expect(before.children).toEqual([]);
+    const events = rec.events.length;
+    const requests = mock.log.length;
+
+    const text = titleRequest(['research hydrogen cars'], 'MOCK[mock-small]: research hydrogen cars');
+    const suggestion = await engine.suggestTitle(session.id, { model: { providerId: 'mock', modelId: 'mock-large' }, text });
+    expect(suggestion).toMatchObject({ text: 'Mock session title', model: { providerId: 'mock', modelId: 'mock-large' }, usage: { input: 100, output: 30, cacheRead: 20 } });
+
+    // One model call, to the model that was asked for, with opencode's naming prompt and our request.
+    const sent = mock.log.slice(requests).filter((l) => l.path === '/chat/completions') as unknown as { body: { model: string; messages: { role: string; content: unknown }[] } }[];
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.model).toBe('mock-large');
+    expect(JSON.stringify(sent[0].body.messages[0])).toContain('title generator');
+    expect(JSON.stringify(sent[0].body.messages)).toContain('User: research hydrogen cars');
+    expect(JSON.stringify(sent[0].body.messages)).not.toContain('You are opencode');
+
+    // The throw-away session never shows: no event of it reached the chat, and it is gone from the server.
+    await sleep(800);
+    const seen = rec.events.slice(events);
+    expect(seen.filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect(await snapshot()).toEqual(before);
+
+    // Stopped half-way (a new turn started, or the wait ran out): still nothing left behind.
+    const titles = (mock as unknown as { titles: { delayMs: number } }).titles;
+    titles.delayMs = 3000;
+    try {
+      const stop = new AbortController();
+      const asked = engine.suggestTitle(session.id, { model: MODEL, text }, stop.signal);
+      await sleep(700);
+      stop.abort();
+      await expect(asked).rejects.toThrow();
+    } finally {
+      titles.delayMs = 0;
+    }
+    await sleep(800);
+    expect(rec.events.slice(events).filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect(await snapshot()).toEqual(before);
   });
 
   it('renames, forks, undoes and deletes sessions', async () => {

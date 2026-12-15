@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { EngineError } from '../../core/engine';
-import type { Logger } from '../../core/engine';
+import type { Logger, TitleSuggestion } from '../../core/engine';
 import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
 import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
@@ -443,6 +443,17 @@ export class OpencodeV2 {
 
   async renameSession(sessionId: string, title: string): Promise<void> {
     await this.client.request('PATCH', `api/session/${sessionId}`, { body: { title } });
+  }
+
+  /**
+   * A name for a session. `session.generate` answers one prompt from the session's context with
+   * the session's model and changes nothing: no message is added and no event is sent. The server
+   * counts the tokens toward the session's own totals, and reports them here.
+   */
+  async suggestTitle(sessionId: string, request: { text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    const res = await this.client.post<{ data?: { text?: string; tokens?: OcTokens; cost?: number } }>(`api/session/${sessionId}/generate`, { prompt: request.text }, { timeoutMs: 60_000, signal });
+    const model = this.selections.get(sessionId)?.model;
+    return { text: res?.data?.text ?? '', usage: mapV2Usage(res?.data?.tokens, res?.data?.cost), model: model ? { providerId: model.providerID, modelId: model.id } : undefined };
   }
 
   private async rawMessages(sessionId: string): Promise<V2Message[]> {

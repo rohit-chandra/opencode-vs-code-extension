@@ -17,6 +17,7 @@ import type {
   SignInAttempt,
   SessionInfo,
   SlashCommand,
+  TokenUsage,
 } from '../shared/types';
 import type { Disposable } from './emitter';
 
@@ -47,6 +48,14 @@ export interface EngineContext {
   env?: NodeJS.ProcessEnv;
 }
 
+/** A model's answer to a title request, as it came, with what the call used when the engine can tell. */
+export interface TitleSuggestion {
+  text: string;
+  usage?: TokenUsage;
+  /** The model that answered, when it is not the one that was asked for by name. */
+  model?: ModelRef;
+}
+
 export interface Engine {
   readonly id: EngineId;
   readonly capabilities: EngineCapabilities;
@@ -62,6 +71,16 @@ export interface Engine {
   deleteSession(sessionId: string): Promise<void>;
   renameSession(sessionId: string, title: string): Promise<void>;
   getMessages(sessionId: string): Promise<ChatMessage[]>;
+  /**
+   * Ask the session's model for a name for the session: one small model call with `request.text`
+   * (see `titleRequest` in `src/shared/sessionTitle.ts`). The call is not part of the
+   * conversation: it adds no message to the session, shows up in no history list, emits no
+   * events and leaves no session behind in the backend's own store. Returns the model's answer
+   * as it came (the caller tidies it); rejects, or resolves to undefined, when it cannot be asked.
+   * Engines that cannot do this cleanly leave the method out, and the session is named after
+   * the user's own words instead.
+   */
+  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
   /**
    * The sessions of every project in the engine's store, each with its `directory`. The history
    * is per project; this is for the "All projects" view, to find a conversation without knowing

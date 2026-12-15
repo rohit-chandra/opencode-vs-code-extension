@@ -96,6 +96,39 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     ctx.cleanup();
   });
 
+  it('asks the model for a session name in a request of its own, without tools, and keeps nothing of it', async () => {
+    const model = fakeModel(() => [new TextPart('Hydrogen cars '), new TextPart('research')]);
+    const { engine, ctx } = makeEngine([model], [{ name: 'srv__lookup', server: 'srv', tool: 'lookup', description: 'Look up', inputSchema: { type: 'object' } }]);
+    await engine.start();
+    const session = await engine.createSession();
+    const rec = record(engine);
+    const suggestion = await engine.suggestTitle(session.id, { model: { providerId: 'copilot', modelId: 'gpt-x' }, text: 'You name conversations. Title for: hydrogen cars' });
+    // No usage in the response: nothing is counted for a request this small.
+    expect(suggestion).toEqual({ text: 'Hydrogen cars research', usage: undefined });
+    expect(model.requests).toHaveLength(1);
+    expect(model.requests[0].messages).toEqual([{ role: 'user', content: 'You name conversations. Title for: hydrogen cars' }]);
+    expect(model.requests[0].options.tools).toBeUndefined();
+    expect(model.requests[0].options.justification).toMatch(/name for this chat session/);
+    expect(rec.events).toEqual([]);
+    expect(await engine.getMessages(session.id)).toEqual([]);
+    expect((await engine.listSessions()).map((s) => s.title)).toEqual(['New session']);
+    // A model that is gone, or none at all, cannot be asked.
+    expect(await engine.suggestTitle(session.id, { model: { providerId: 'copilot', modelId: 'gone' }, text: 'x' })).toBeUndefined();
+    expect(await engine.suggestTitle(session.id, { text: 'x' })).toBeUndefined();
+    ctx.cleanup();
+  });
+
+  it('counts what Copilot reports for a title request', async () => {
+    const usage = { mimeType: 'usage', data: new TextEncoder().encode(JSON.stringify({ prompt_tokens: 90, completion_tokens: 8, prompt_tokens_details: { cached_tokens: 10 }, copilot_usage: { total_nano_aiu: 2_000_000 } })) };
+    const { engine, ctx } = makeEngine([fakeModel(() => [new TextPart('Hydrogen cars'), usage])]);
+    await engine.start();
+    const suggestion = await engine.suggestTitle('any', { model: { providerId: 'copilot', modelId: 'gpt-x' }, text: 'x' });
+    expect(suggestion!.text).toBe('Hydrogen cars');
+    expect(suggestion!.usage).toMatchObject({ input: 80, output: 8, cacheRead: 10 });
+    expect(suggestion!.usage!.cost).toBeGreaterThan(0);
+    ctx.cleanup();
+  });
+
   it('lists models grouped by vendor', async () => {
     const { engine, ctx } = makeEngine([fakeModel(() => []), { ...fakeModel(() => []), vendor: 'opencodego', id: 'kimi', name: 'Kimi' }]);
     expect((await engine.start()).state).toBe('ready');

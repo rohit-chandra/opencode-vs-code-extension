@@ -1,4 +1,4 @@
-import type { EngineContext } from '../../core/engine';
+import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
 import { catalogProviderFor, listPrice, listPriceInfo } from '../../core/listPrices';
 import type { Pricing } from '../../core/listPrices';
@@ -191,6 +191,32 @@ export class DirectEngine extends LocalEngine {
     const p = this.providers().find((x) => x.id === model.providerId);
     if (!p || p.keyless) return undefined;
     return p.pricing?.[model.modelId] ?? listPrice(catalogProviderFor(p.baseUrl), model.modelId);
+  }
+
+  /**
+   * A name for a session: one request to the session's model with nothing but the title request
+   * in it. No tools, no effort level, and nothing of it is kept: the session's own transcript
+   * (`meta.wire`) is neither read nor written.
+   */
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    const model = request.model;
+    if (!model) return undefined;
+    const provider = this.providers().find((p) => p.id === model.providerId);
+    if (!provider) return undefined;
+    const apiKey = await this.apiKey(provider);
+    if (!apiKey && !provider.keyless) return undefined;
+    const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
+    const result = await stream(
+      // The request text carries its own instruction, so there is no system prompt. A name needs few tokens.
+      { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text: request.text }] }], maxTokens: 256, signal },
+      { onText: () => undefined, onReasoning: () => undefined },
+    );
+    const usage = result.usage;
+    if (totalTokens(usage) === 0) return { text: result.text };
+    // Priced the way a reply is: the provider's own figure, the prices in settings, then the list price.
+    let cost = usage.cost || estimateCost(usage, provider.pricing?.[model.modelId]);
+    if (!cost && this.ctx.config<boolean>('usage.estimateCost', true)) cost = estimateCost(usage, this.listPricing(model));
+    return { text: result.text, usage: { ...usage, cost } };
   }
 
   protected async runTurn(turn: Turn): Promise<void> {

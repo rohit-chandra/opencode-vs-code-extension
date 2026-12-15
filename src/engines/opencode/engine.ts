@@ -4,8 +4,9 @@ import { promises as fs } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Emitter } from '../../core/emitter';
 import type { Disposable } from '../../core/emitter';
-import type { Engine, EngineContext } from '../../core/engine';
+import type { Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
+import { newId } from '../../core/ids';
 import { readSse } from '../../core/sse';
 import { fileUrlFor, hostOs, inlineAttachment, osOfExe, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
@@ -74,6 +75,9 @@ export class OpencodeEngine implements Engine {
   private credentialWatch: ReturnType<typeof setInterval> | undefined;
   /** Follows the child sessions sub-agents run in (OpenCode 1; `OpencodeV2` has its own). */
   private subagents = new SubAgentTracker((event) => this.emitter.fire(event));
+  /** Throw-away sessions a title request runs in (`suggestTitle`): by the title they are created with, then by id. Nothing about them is passed on. */
+  private scratchTitles = new Set<string>();
+  private scratchSessions = new Set<string>();
 
   /** How long the server gets to start, and after how long the chat says it is slow (the tests shorten both). */
   startTimeoutMs: number | undefined;
@@ -305,6 +309,14 @@ export class OpencodeEngine implements Engine {
 
   private handleEvent(event: OcEvent): void {
     const p = event.properties ?? {};
+    if (this.scratchTitles.size > 0 || this.scratchSessions.size > 0) {
+      const info = p.info as { id?: string; sessionID?: string; title?: string } | undefined;
+      const isSession = event.type.startsWith('session.') && !!info?.id;
+      // The event that announces a throw-away session carries the title it was created with.
+      if (isSession && info!.title && this.scratchTitles.has(info!.title)) this.scratchSessions.add(info!.id!);
+      const sessionId = (isSession ? info!.id : undefined) ?? info?.sessionID ?? (p.part as { sessionID?: string } | undefined)?.sessionID ?? (p.sessionID as string | undefined);
+      if (sessionId && this.scratchSessions.has(sessionId)) return;
+    }
     switch (event.type) {
       case 'session.created':
       case 'session.updated': {
@@ -445,6 +457,47 @@ export class OpencodeEngine implements Engine {
   async renameSession(sessionId: string, title: string): Promise<void> {
     if (this.v2) return this.v2.renameSession(sessionId, title);
     await this.api().request('PATCH', `session/${sessionId}`, { body: { title } });
+  }
+
+  /**
+   * A name for a session, from the session's model. OpenCode 2 has a call for exactly this
+   * (`OpencodeV2.suggestTitle`). OpenCode 1 can only answer inside a session, so the request runs
+   * in a throw-away child session with opencode's own `title` agent (its naming prompt, no tools):
+   * a child is in no history list and is not named by opencode itself, its events are dropped
+   * here, and it is deleted as soon as the answer is read. The session being named is not touched.
+   */
+  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
+    const api = this.api();
+    if (signal?.aborted) return undefined;
+    const marker = `OpenHub title request ${newId('tmp')}`;
+    this.scratchTitles.add(marker);
+    let scratch: string | undefined;
+    try {
+      scratch = (await api.post<OcSession>('session', { parentID: sessionId, title: marker })).id;
+      this.scratchSessions.add(scratch);
+      const reply = await api.post<{ info?: OcMessageInfo; parts?: OcPart[] }>(
+        `session/${scratch}/message`,
+        { parts: [{ type: 'text', text: request.text }], agent: 'title', model: request.model ? { providerID: request.model.providerId, modelID: request.model.modelId } : undefined },
+        { timeoutMs: 60_000, signal },
+      );
+      const text = (reply?.parts ?? []).map((part) => (part.type === 'text' && !part.synthetic && typeof part.text === 'string' ? part.text : '')).join('');
+      const info = reply?.info;
+      return { text, usage: mapUsage(info?.tokens, info?.cost), model: info?.providerID && info.modelID ? { providerId: info.providerID, modelId: info.modelID } : undefined };
+    } finally {
+      // Whatever happened, the throw-away session goes: found by its title when the call that made it never answered.
+      try {
+        const leftovers = scratch ? [scratch] : (await api.get<OcSession[]>(`session/${sessionId}/children`).catch(() => [] as OcSession[])).filter((c) => c.title === marker).map((c) => c.id);
+        for (const id of leftovers) {
+          this.scratchSessions.add(id);
+          if (signal?.aborted) await api.post(`session/${id}/abort`).catch(() => undefined);
+          await api.request('DELETE', `session/${id}`);
+        }
+      } catch (err) {
+        this.ctx.log.warn(`Could not remove the session used for a title request: ${errorMessage(err)}`);
+      }
+      this.scratchTitles.delete(marker);
+    }
   }
 
   async getMessages(sessionId: string): Promise<ChatMessage[]> {

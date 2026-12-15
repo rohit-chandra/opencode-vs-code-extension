@@ -5,6 +5,7 @@ import type { Engine } from '../../src/core/engine';
 import { spawnCli } from '../../src/core/process';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
+import { titleRequest } from '../../src/shared/sessionTitle';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, Part, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
@@ -338,6 +339,62 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     const text = rec.messages(session.id).filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').pop() as { text: string };
     expect(text.text).toContain('"Which colour?"="Blue"');
     expect(text.text).toContain('"Toppings?"="A, B"');
+  });
+
+  it('asks the model for a session name without touching the session', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'research hydrogen cars', attachments: [], model: MODEL });
+    await rec.waitIdle(session.id);
+    await rec.waitFor('session.updated', (e) => e.session.id === session.id && e.session.title === 'Mock session title', 20_000).catch(() => undefined);
+    await sleep(500);
+    const api = (engine as unknown as { v2: { client: { get<T>(p: string, q?: Record<string, unknown>): Promise<T> } } }).v2.client;
+    const snapshot = async () => ({
+      listed: (await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort(),
+      all: ((await engine.listAllSessions()) ?? []).map((s) => s.id).sort(),
+      // Every session the server has, children included.
+      server: ((await api.get<{ data: { id: string }[] }>('api/session', { limit: 200 })).data ?? []).map((s) => s.id).sort(),
+      messages: (await engine.getMessages(session.id)).map((m) => `${m.role} ${m.id}`),
+    });
+    const before = await snapshot();
+    const events = rec.events.length;
+    const sentBefore = mock.log.length;
+
+    const text = titleRequest(['research hydrogen cars'], 'MOCK[mock-small]: research hydrogen cars');
+    const suggestion = await engine.suggestTitle(session.id, { model: MODEL, text });
+    expect(suggestion).toMatchObject({ text: 'Mock session title', model: MODEL, usage: { input: 100, output: 30, cacheRead: 20 } });
+
+    // One model call with the session's model, in the session's context, ending with our request.
+    const sent = mock.log.slice(sentBefore).filter((l) => l.path === '/chat/completions');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.model).toBe('mock-small');
+    expect(String(sent[0].body.messages!.at(-1)!.content)).toContain('You name conversations');
+
+    // Nothing was added, announced or left behind.
+    await sleep(800);
+    expect(rec.events.slice(events).filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect(await snapshot()).toEqual(before);
+
+    // Stopped half-way: the same.
+    const titles = (mock as unknown as { titles: { delayMs: number } }).titles;
+    titles.delayMs = 3000;
+    try {
+      const stop = new AbortController();
+      const asked = engine.suggestTitle(session.id, { model: MODEL, text }, stop.signal);
+      await sleep(700);
+      stop.abort();
+      await expect(asked).rejects.toThrow();
+    } finally {
+      titles.delayMs = 0;
+    }
+    await sleep(800);
+    expect(rec.events.slice(events).filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect(await snapshot()).toEqual(before);
+    // The session answers the next message as if nothing had happened.
+    await engine.sendPrompt(session.id, { text: 'and trucks?', attachments: [], model: MODEL });
+    await rec.waitIdle(session.id);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(JSON.stringify(requests('and trucks?').pop()!.body.messages)).not.toContain('You name conversations');
   });
 
   it('renames, forks, undoes, redoes and deletes sessions', async () => {

@@ -1,11 +1,11 @@
 import type * as vscode from 'vscode';
-import type { EngineContext } from '../../core/engine';
+import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import type { McpManager, McpTool } from '../../mcp/manager';
 import { ASK_USER_TOOL } from '../../shared/questions';
-import type { EngineCapabilities, McpServerInfo, ProviderInfo } from '../../shared/types';
+import type { EngineCapabilities, McpServerInfo, ModelRef, ProviderInfo } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
 import { callCost, copilotModelDetails, readUsagePart } from './copilot';
 import type { ReportedUsage } from './copilot';
@@ -99,6 +99,36 @@ export class VscodeLmEngine extends LocalEngine {
       out.push(m.role === 'assistant' ? Msg.Assistant(parts as (vscode.LanguageModelTextPart | vscode.LanguageModelToolCallPart)[]) : Msg.User(parts as (vscode.LanguageModelTextPart | vscode.LanguageModelToolResultPart)[]));
     }
     return out;
+  }
+
+  /**
+   * A name for a session: one request to the session's model with nothing but the title request
+   * in it and no tools. Nothing of it is kept; the session's transcript is neither read nor written.
+   */
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    if (!request.model) return undefined;
+    const [model] = await this.vs.lm.selectChatModels({ vendor: request.model.providerId, id: request.model.modelId });
+    if (!model) return undefined;
+    const cts = new this.vs.CancellationTokenSource();
+    const onAbort = () => cts.cancel();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      if (signal?.aborted) return undefined;
+      const response = await model.sendRequest([this.vs.LanguageModelChatMessage.User(request.text)], { justification: 'OpenHub asks the model you selected for a short name for this chat session.' }, cts.token);
+      let text = '';
+      let reported: ReportedUsage | undefined;
+      for await (const part of response.stream) {
+        if (part instanceof this.vs.LanguageModelTextPart) text += part.value;
+        else if (!(part instanceof this.vs.LanguageModelToolCallPart)) reported = readUsagePart(part) ?? reported;
+      }
+      if (signal?.aborted) return undefined;
+      // Only what the response itself reports is counted: a request this small is not worth an estimate.
+      const pricing = this.ctx.config<boolean>('usage.estimateCost', true) ? copilotModelDetails(model).pricing : undefined;
+      return { text, usage: reported ? { ...reported.usage, cost: callCost(reported.usage, pricing, reported.credits) } : undefined };
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      cts.dispose();
+    }
   }
 
   protected async runTurn(turn: Turn): Promise<void> {

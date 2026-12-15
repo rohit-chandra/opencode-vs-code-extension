@@ -2,12 +2,13 @@ import { codexAllSessions, codexSessions, readCodexSession } from './cliHistory'
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import type { EngineAccount, EngineContext } from '../../core/engine';
+import type { EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import { listPrice, listPriceInfo } from '../../core/listPrices';
 import type { Pricing } from '../../core/listPrices';
+import { estimateCost } from '../../core/usageLedger';
 import { findExecutable, runCapture, terminalCommand } from '../../core/process';
 import type { StoredSession } from '../../core/localSessions';
 import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, ProviderInfo } from '../../shared/types';
@@ -16,7 +17,7 @@ import { apiKeySecret, authMode, codexEnv, parseCodexLoginStatus, shellExe } fro
 import { CodexStreamTranslator } from './codexStream';
 import { StateFile, imageBase64, promptForAgent, runJsonl } from './common';
 import { FreshList } from './freshList';
-import { repairCodexUsage } from './usageRepair';
+import { codexTotals, codexTurnUsage, repairCodexUsage } from './usageRepair';
 import type { CodexTotals } from './usageRepair';
 
 interface CodexState {
@@ -242,6 +243,48 @@ export class CodexEngine extends LocalEngine {
       await this.store.persist(sessionId).catch(() => undefined);
     }
     return session.messages;
+  }
+
+  /**
+   * A name for a session: one `codex exec --ephemeral` run of its own with the session's model.
+   * `--ephemeral` writes no session file, so the run is in neither this history nor Codex's own.
+   * It runs outside the project (in the extension's storage folder) with a read-only sandbox and
+   * every MCP server off: Codex cannot be started without its tools, so it gets nothing to use them on.
+   */
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+    if (!this.exe) return undefined;
+    const args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-c', 'sandbox_mode=read-only'];
+    if (request.model && request.model.modelId !== 'default') args.push('-m', request.model.modelId);
+    for (const s of await this.listMcp().catch(() => [])) {
+      if (/^[A-Za-z0-9_-]+$/.test(s.name)) args.push('-c', `mcp_servers.${s.name}.enabled=false`);
+    }
+    args.push('-');
+    const cwd = path.join(this.ctx.storageDir, 'tmp');
+    await fs.mkdir(cwd, { recursive: true });
+    let text = '';
+    let failed: string | undefined;
+    let usage: TitleSuggestion['usage'];
+    const { code, stderr } = await runJsonl({
+      file: this.exe,
+      args,
+      cwd,
+      env: await this.runEnv(),
+      stdin: request.text,
+      signal: signal ?? new AbortController().signal,
+      onEvent: (ev) => {
+        const item = ev.item as { type?: string; text?: string } | undefined;
+        if (ev.type === 'item.completed' && item?.type === 'agent_message' && typeof item.text === 'string') text = item.text;
+        else if (ev.type === 'turn.completed' && ev.usage) usage = codexTurnUsage(codexTotals(ev.usage as Parameters<typeof codexTotals>[0]), undefined);
+        else if (ev.type === 'turn.failed') failed = (ev.error as { message?: string } | undefined)?.message ?? 'Codex turn failed';
+      },
+    });
+    if (signal?.aborted) return undefined;
+    if (failed || (!text && code !== 0)) throw new EngineError(failed ?? `codex exited with code ${code ?? '?'}${stderr.trim() ? `: ${stderr.trim().slice(-300)}` : ''}`);
+    if (usage && request.model && this.ctx.config<boolean>('usage.estimateCost', true)) {
+      const cost = estimateCost(usage, await Promise.resolve(this.listPricing(request.model)).catch(() => undefined));
+      if (cost > 0) usage = { ...usage, cost };
+    }
+    return { text, usage };
   }
 
   protected async runTurn(turn: Turn): Promise<void> {

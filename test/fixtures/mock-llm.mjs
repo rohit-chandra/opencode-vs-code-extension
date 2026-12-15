@@ -15,6 +15,8 @@
 //   - If the last user text contains `[[slow]]` the chat-completions and Anthropic messages streams pause 150 ms per text chunk.
 //   - A model whose name contains `-notools` rejects requests that carry tools, and one whose name
 //     contains `-noeffort` rejects a reasoning effort, both with HTTP 400.
+//   - A request for a session's name (an engine's own, or the extension's `titleRequest`) is answered
+//     with "Mock session title"; `titles` on the returned object changes that per test.
 //   - A model named `<anything>-ctx<N>` has a context window of N tokens (4 characters each):
 //     larger requests get HTTP 400 with the provider's usual "too long" error.
 import http from 'node:http';
@@ -98,8 +100,10 @@ function plan(body, messages, toolNames) {
   // Several markers in one message become several tool calls in one reply.
   const calls = toolMarkers(text).filter((c) => c.forced || toolNames.includes(c.name)).map((c, i) => ({ name: c.name, args: c.args, n: i + 1, id: `mock${++callSeq}` }));
   if (calls.length) return { kind: 'tool', name: calls[0].name, args: calls[0].args, calls };
-  const isTitle = /title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator|You name conversations/i.test(JSON.stringify(body).slice(0, 3000));
-  if (isTitle) return { kind: 'text', text: 'Mock session title' };
+  // A request for a session's name: an engine's own (opencode names its sessions), or the extension's (`titleRequest`).
+  const ownTitle = /^\s*You name conversations\. Write a title for the conversation below/.test(text);
+  const isTitle = ownTitle || (/title/i.test(JSON.stringify(body.messages?.[0] ?? body.system ?? '').slice(0, 400)) && text.length < 2000 && /generate a (brief |short )?title|title generator|You name conversations/i.test(JSON.stringify(body).slice(0, 3000)));
+  if (isTitle) return { kind: 'text', text: 'Mock session title', title: ownTitle ? 'own' : 'engine' };
   return { kind: 'text', text: `MOCK[${body.model}]: ${text.replace(/\[\[\w+\]\]/g, '').trim()}`, think: text.includes('[[think]]') };
 }
 
@@ -134,6 +138,28 @@ export function createMockLlm({ delayMs = 2 } = {}) {
   const log = [];
   /** What `GET /models` lists. Tests add and remove ids to play a provider releasing or retiring a model. */
   const models = ['mock-small', 'mock-large'];
+  /**
+   * What requests for a session's name are answered with. `own` is for the extension's requests
+   * (`titleRequest`), `engine` for an engine's own (opencode names its sessions): a string, or a
+   * function of `{ text, model }` that returns one. The extension's can also be made slow
+   * (`delayMs`) or to fail with HTTP 500 (`fail`). Every such request is listed in `requests`.
+   */
+  const titles = { own: undefined, engine: undefined, delayMs: 0, fail: false, requests: [] };
+  /** Applies `titles` to a planned reply. True when the request was answered here (it failed). */
+  async function titleReply(pl, messages, body, res) {
+    if (!pl.title) return false;
+    const info = { text: lastUserText(messages), model: body.model };
+    titles.requests.push({ kind: pl.title, ...info });
+    const set = pl.title === 'own' ? titles.own : titles.engine;
+    const custom = typeof set === 'function' ? set(info) : set;
+    if (typeof custom === 'string') pl.text = custom;
+    if (pl.title !== 'own') return false;
+    if (titles.delayMs) await sleep(titles.delayMs);
+    if (!titles.fail) return false;
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ type: 'error', error: { message: 'mock title failure', type: 'server_error' } }));
+    return true;
+  }
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname.replace(/^\/v1/, '');
@@ -167,6 +193,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       if (over) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: `This model's maximum context length is ${over.limit} tokens. However, your messages resulted in ${over.tokens} tokens. Please reduce the length of the messages.`, type: 'invalid_request_error', code: 'context_length_exceeded' } })); return; }
       const slow = lastUserText(messages).includes('[[slow]]'); // stream slowly enough to be stopped
       const pl = plan(body, messages, (body.tools || []).map((t) => t.function?.name));
+      if (await titleReply(pl, messages, body, res)) return;
       const usage = { prompt_tokens: USAGE.prompt, completion_tokens: USAGE.completion, total_tokens: USAGE.prompt + USAGE.completion, prompt_tokens_details: { cached_tokens: USAGE.cached }, completion_tokens_details: { reasoning_tokens: pl.think ? USAGE.reasoning : 0 } };
       const id = 'chatcmpl-mock' + Date.now();
       if (!body.stream) {
@@ -204,6 +231,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const over = overflow(body);
       if (over) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `prompt is too long: ${over.tokens} tokens > ${over.limit} maximum` } })); return; }
       const pl = plan(body, messages, (body.tools || []).map((t) => t.name));
+      if (await titleReply(pl, messages, body, res)) return;
       const slowly = lastUserText(messages).includes('[[slow]]'); // stream slowly enough to be stopped
       const usage = { input_tokens: USAGE.prompt - USAGE.cached, output_tokens: USAGE.completion, cache_read_input_tokens: USAGE.cached, cache_creation_input_tokens: 0 };
       const id = 'msg_mock' + Date.now();
@@ -247,6 +275,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
       const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: String(body.input ?? '') }];
       // A namespace tool groups functions (`multi_agent_v1` holds `spawn_agent`): `[[tool:multi_agent_v1.spawn_agent {...}]]` calls one.
       const pl = plan(body, input, (body.tools || []).flatMap((t) => (t.type === 'namespace' ? (t.tools || []).map((f) => `${t.name}.${f.name}`) : [t.name])));
+      if (await titleReply(pl, input, body, res)) return;
       const usage = { input_tokens: USAGE.prompt, input_tokens_details: { cached_tokens: USAGE.cached }, output_tokens: USAGE.completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: USAGE.prompt + USAGE.completion };
       const id = 'resp_mock' + Date.now();
       const base = { id, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model, status: 'in_progress', output: [] };
@@ -283,6 +312,7 @@ export function createMockLlm({ delayMs = 2 } = {}) {
     server,
     log,
     models,
+    titles,
     listen: (port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),
   };

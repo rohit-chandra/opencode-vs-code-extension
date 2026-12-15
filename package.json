@@ -478,6 +478,11 @@
           "scope": "application",
           "markdownDescription": "Delete saved chat sessions that have not been used for this many days (checked when VS Code starts). `0` keeps them forever. The default, 30, matches Claude Code. Applies to Claude Code, Codex, Direct BYOK and Copilot sessions, which the extension stores in your VS Code profile on this computer; opencode keeps its own session history."
         },
+        "opencodeHub.sessions.autoName": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Give a new chat session a short name of its own, once, after its first reply: the session's model is asked for a title of a few words (one small extra request), and when it cannot be asked the name is your first message, tidied up. A session that says nothing yet (\"hi\") is named after a later reply. Sessions that already exist, sessions an engine has named itself, and sessions you have renamed are never renamed. Turn this off to keep the name as the first message, as before."
+        },
         "opencodeHub.claudeCode.path": {
           "type": "string",
           "default": "",

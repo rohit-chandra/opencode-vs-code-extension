@@ -5,6 +5,7 @@ import { DirectEngine } from '../../src/engines/direct/engine';
 import { secretKeyFor } from '../../src/engines/direct/presets';
 import { McpManager } from '../../src/mcp/manager';
 import type { McpServerConfig } from '../../src/mcp/manager';
+import { titleRequest } from '../../src/shared/sessionTitle';
 import { multiAttachments } from '../helpers/attachments';
 import { makeContext, record } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
@@ -96,6 +97,52 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
     const stored = (await engine.listSessions()).find((s) => s.id === session.id)!;
     expect(stored.title).toBe('hello there [[think]]');
     expect(await engine.getMessages(session.id)).toHaveLength(2);
+  });
+
+  it('asks the model for a session name in one small request that is no part of the conversation', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'research hydrogen cars', attachments: [], model: { providerId: 'mockoai', modelId: 'mock-small' } });
+    await rec.waitIdle(session.id);
+    const sessions = (await engine.listSessions()).map((s) => `${s.id} ${s.title}`);
+    const events = rec.events.length;
+
+    for (const [model, route] of [
+      [{ providerId: 'mockoai', modelId: 'mock-small' }, '/chat/completions'],
+      [{ providerId: 'mockant', modelId: 'claude-mock' }, '/messages'],
+    ] as const) {
+      const before = mock.log.length;
+      const suggestion = await engine.suggestTitle(session.id, { model, text: titleRequest(['research hydrogen cars'], 'MOCK[mock-small]: research hydrogen cars') });
+      expect(suggestion).toMatchObject({ text: 'Mock session title', usage: { input: 100, output: 30, cacheRead: 20 } });
+      const sent = mock.log.slice(before);
+      expect(sent.map((l) => l.path)).toEqual([route]);
+      // The request text alone: no tools, no system prompt, nothing of the conversation's transcript.
+      expect(sent[0].body.model).toBe(model.modelId);
+      expect(sent[0].body.tools).toBeUndefined();
+      expect(sent[0].body.system).toBeUndefined();
+      expect(sent[0].body.messages as unknown[]).toHaveLength(1);
+      expect(JSON.stringify(sent[0].body.messages)).toContain('User: research hydrogen cars');
+    }
+    // Priced like a reply: from the prices in settings.
+    const priced = await engine.suggestTitle(session.id, { model: { providerId: 'mockoai', modelId: 'mock-small' }, text: titleRequest(['research hydrogen cars'], '') });
+    expect(priced!.usage!.cost).toBeCloseTo((100 * 1 + 30 * 2 + 20 * 1) / 1_000_000, 10);
+
+    // Nothing was added, announced or left behind.
+    expect(rec.events.length).toBe(events);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect((await engine.listSessions()).map((s) => `${s.id} ${s.title}`)).toEqual(sessions);
+    await engine.sendPrompt(session.id, { text: 'and trucks?', attachments: [], model: { providerId: 'mockoai', modelId: 'mock-small' } });
+    await rec.waitIdle(session.id);
+    const next = mock.log.filter((l) => l.path === '/chat/completions').pop()!;
+    expect((next.body.messages as { role: string }[]).map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(JSON.stringify(next.body.messages)).not.toContain('You name conversations');
+
+    // A model that cannot be asked is no error: the caller names the session another way.
+    expect(await engine.suggestTitle(session.id, { model: { providerId: 'nope', modelId: 'x' }, text: 'x' })).toBeUndefined();
+    expect(await engine.suggestTitle(session.id, { text: 'x' })).toBeUndefined();
+    const stopped = new AbortController();
+    stopped.abort();
+    await expect(engine.suggestTitle(session.id, { model: { providerId: 'mockoai', modelId: 'mock-small' }, text: 'x' }, stopped.signal)).rejects.toThrow();
   });
 
   it('keeps conversation history across turns', async () => {

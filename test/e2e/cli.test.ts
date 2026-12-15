@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { UsageLedger } from '../../src/core/usageLedger';
 import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
 import { filesChangedFrom } from '../../src/shared/rewind';
+import { titleRequest } from '../../src/shared/sessionTitle';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
@@ -33,6 +34,15 @@ function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const k of Object.keys(env)) if (/^(CLAUDE|ANTHROPIC_|OPENAI_|CODEX_)/.test(k)) delete env[k];
   return { ...env, ...extra };
+}
+
+/** Every file under a folder, as paths relative to it (empty when the folder is not there). */
+function filesUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return (readdirSync(dir, { recursive: true, withFileTypes: true }) as unknown as { name: string; parentPath?: string; path?: string; isFile(): boolean }[])
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath ?? e.path ?? dir, e.name)).replace(/\\/g, '/'))
+    .sort();
 }
 
 describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthropic API)', () => {
@@ -540,6 +550,60 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     } finally {
       await ctx.secrets.delete(engine.account.secretKey);
     }
+  });
+
+  it('asks the model for a session name in a run of its own that Claude Code does not save', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'research hydrogen cars', attachments: [], model: { providerId: 'claude-code', modelId: 'sonnet' } });
+    await rec.waitIdle(session.id, 100_000);
+    expect(rec.messages(session.id)[1].error).toBeUndefined();
+    // The process kept for the conversation is stopped first, so that nothing else writes while the folders are compared.
+    await (engine as unknown as { procs: { stopAll(now: boolean): Promise<void> } }).procs.stopAll(true);
+    const home = ctx.env!.HOME!;
+    const projects = path.join(home, '.claude', 'projects');
+    const saved = filesUnder(projects);
+    expect(saved.length).toBeGreaterThan(0);
+    const listed = (await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort();
+    const events = rec.events.length;
+    const before = mock.log.length;
+
+    const suggestion = await engine.suggestTitle(session.id, { model: { providerId: 'claude-code', modelId: 'sonnet' }, text: titleRequest(['research hydrogen cars'], 'MOCK: research hydrogen cars') });
+    expect(suggestion!.text).toBe('Mock session title');
+    expect(suggestion!.usage).toMatchObject({ input: 100, output: 30, cacheRead: 20 });
+    expect(suggestion!.usage!.cost).toBeGreaterThan(0);
+    expect(suggestion!.model).toMatchObject({ providerId: 'claude-code', modelId: expect.stringMatching(/^claude-sonnet-\d/) });
+
+    // One model call with the session's model: no tools, a system prompt of one line, only our request.
+    const sent = mock.log.slice(before).filter((l) => l.path === '/messages');
+    expect(sent).toHaveLength(1);
+    expect(String(sent[0].body.model)).toMatch(/^claude-sonnet-\d/);
+    expect(sent[0].body.tools ?? []).toEqual([]);
+    expect(JSON.stringify(sent[0].body.system)).toContain('You name conversations');
+    expect(JSON.stringify(sent[0].body.system)).not.toContain('mockmcp');
+    expect(JSON.stringify(sent[0].body.messages)).toContain('User: research hydrogen cars');
+    expect(JSON.stringify(sent[0].body).length).toBeLessThan(8000);
+
+    // Nothing is left behind: not in Claude Code's own files, not in the history, not in the conversation.
+    expect(filesUnder(projects)).toEqual(saved);
+    expect(rec.events.length).toBe(events);
+    (engine as unknown as { cliListed: unknown }).cliListed = undefined;
+    expect((await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort()).toEqual(listed);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant']);
+
+    // Stopped half-way, the same holds, and no process stays.
+    const titles = (mock as unknown as { titles: { delayMs: number } }).titles;
+    titles.delayMs = 4000;
+    try {
+      const stop = new AbortController();
+      const asked = engine.suggestTitle(session.id, { model: { providerId: 'claude-code', modelId: 'sonnet' }, text: titleRequest(['research hydrogen cars'], '') }, stop.signal);
+      await new Promise((r) => setTimeout(r, 1500));
+      stop.abort();
+      expect(await asked).toBeUndefined();
+    } finally {
+      titles.delayMs = 0;
+    }
+    expect(filesUnder(projects)).toEqual(saved);
   });
 
   it('reports a failing API as an error on the message', async () => {
@@ -1232,6 +1296,42 @@ describe.skipIf(!codexBin)('Codex engine (real `codex` CLI + mock Responses API)
     expect(await engine.listMcp()).toMatchObject([{ name: 'mockmcp', enabled: false, status: 'disabled' }]);
     await engine.setMcpEnabled('mockmcp', true);
     expect(await engine.listMcp()).toMatchObject([{ name: 'mockmcp', enabled: true }]);
+  });
+
+  it('asks the model for a session name in an ephemeral run that Codex does not save', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'research hydrogen cars', attachments: [], model: { providerId: 'codex', modelId: 'default' } });
+    await rec.waitIdle(session.id, 100_000);
+    expect(rec.messages(session.id)[1].error).toBeUndefined();
+    const sessions = path.join(ctx.env!.CODEX_HOME!, 'sessions');
+    const saved = filesUnder(sessions);
+    expect(saved.length).toBeGreaterThan(0);
+    const listed = (await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort();
+    const events = rec.events.length;
+    const before = mock.log.length;
+
+    const suggestion = await engine.suggestTitle(session.id, { model: { providerId: 'codex', modelId: 'mock-large' }, text: titleRequest(['research hydrogen cars'], 'MOCK: research hydrogen cars') });
+    expect(suggestion!.text).toBe('Mock session title');
+    expect(suggestion!.usage).toMatchObject({ input: 100, output: 30, cacheRead: 20 });
+
+    // One model call, with the model that was asked for and no MCP tools.
+    const sent = mock.log.slice(before).filter((l) => l.path === '/responses');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.model).toBe('mock-large');
+    expect(JSON.stringify(sent[0].body.tools ?? [])).not.toContain('mockmcp');
+    expect(JSON.stringify(sent[0].body.input)).toContain('User: research hydrogen cars');
+
+    // Nothing is left behind: no session file of Codex's, nothing in the history or the conversation.
+    expect(filesUnder(sessions)).toEqual(saved);
+    expect(rec.events.length).toBe(events);
+    (engine as unknown as { cliListed: unknown }).cliListed = undefined;
+    expect((await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort()).toEqual(listed);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant']);
+    // The conversation goes on in its own thread, which the title request was no part of.
+    await engine.sendPrompt(session.id, { text: 'and trucks?', attachments: [], model: { providerId: 'codex', modelId: 'default' } });
+    await rec.waitIdle(session.id, 100_000);
+    expect(JSON.stringify(mock.log.filter((l) => l.path === '/responses').pop()!.body.input)).not.toContain('You name conversations');
   });
 
   it('reports a failed turn', async () => {

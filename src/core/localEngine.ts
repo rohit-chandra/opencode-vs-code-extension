@@ -6,6 +6,7 @@ import { newId } from './ids';
 import type { Pricing } from './listPrices';
 import { LocalSessionStore } from './localSessions';
 import type { StoredSession } from './localSessions';
+import { cleanMessageText } from '../shared/sessionTitle';
 import { clipOutput } from '../shared/steps';
 import { truncate } from './slashCommands';
 import { estimateCost } from './usageLedger';
@@ -511,7 +512,10 @@ export abstract class LocalEngine implements Engine {
     const assistantMessage: ChatMessage = { id: newId('msg'), sessionId, role: 'assistant', createdAt: now + 1, parts: [], model: input.model, agent: input.agent };
     session.messages.push(user, assistantMessage);
     if (!session.meta.titled && session.messages.length <= 2 && input.text) {
-      session.info = { ...session.info, title: truncate(input.text, 60) };
+      // Until the session gets its name (see `SessionNamer`) it goes by what the user wrote, without
+      // what tools put around it. With automatic names switched off it is the message as it was sent.
+      const said = this.ctx.config<boolean>('sessions.autoName', true) !== false ? cleanMessageText(input.text) : '';
+      session.info = { ...session.info, title: truncate(said || input.text, 60) };
     }
     session.info = { ...session.info, updatedAt: now };
     this.emit({ type: 'session.updated', session: session.info });

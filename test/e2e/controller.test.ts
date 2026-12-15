@@ -701,6 +701,9 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     // Saving a preview goes through the host's save dialog.
     await controller.handleMessage({ type: 'saveHtml', html: '<!DOCTYPE html><p>x</p>' });
     expect(host.saved.at(-1)).toEqual({ name: 'preview.html', content: '<!DOCTYPE html><p>x</p>' });
+    // "Open in editor" on a long step output shows the whole text in an editor tab.
+    await controller.handleMessage({ type: 'openText', text: 'line 1\nline 2' });
+    expect(host.texts).toEqual(['line 1\nline 2']);
   });
 
   it('remembers recently used models, newest first', async () => {

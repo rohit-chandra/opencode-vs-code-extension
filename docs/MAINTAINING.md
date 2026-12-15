@@ -32,7 +32,7 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | Picture | Where it comes from |
 |---|---|
 | `docs/images/readme/*.png` (the tour) | UI test screenshots, framed as cards: scaled to 720 px wide (1600 for `editor-tab` and `agent-map-wide`), corners rounded by 24 px, a soft shadow, 40 px of transparent margin. A card is 1008 px tall where the screenshot allows it. The framing script is not in the repository |
-| `steps`, `welcome`, `usage`, `models`, `agent-map`, `slash-menu` in that folder | The same states as the UI tests (`foldState`, `base`, `usageSummary`, `nestedAgentsState` in `test/ui/fixtures.mjs`), taken in a 400 × 560 window so the card needs no cropping. A screenshot taken right after a panel opens catches its 0.14 s fade: wait half a second first |
+| `steps`, `welcome`, `usage`, `models`, `agent-map`, `slash-menu`, `turn` in that folder | The same states as the UI tests (`foldState`, `base`, `usageSummary`, `nestedAgentsState`, `turnState` in `test/ui/fixtures.mjs`), taken in a 400 × 560 window so the card needs no cropping (`slash-menu`: 400 × 650, the menu open over `conversation`). A screenshot taken right after a panel opens catches its 0.14 s fade: wait half a second first |
 | `readme/hero.png`, `install.png`, `guide.png` | Drawn banners. The two screenshots in the hero are pasted in at 1200 × 800 (the wide editor tab) and 400 × 650 (the agent map) |
 | `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
 | `commands.png`, `excited.png`, `sad.png` and the other 800 px wide pictures in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`, …) |

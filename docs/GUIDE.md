@@ -420,7 +420,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
 
-![The / menu over the message box: Context, Session, Model and Customize, with a red dot on MCP servers](images/readme/slash-menu.png)
+![The / menu over the message box: the Agent Smith switch first, then the sections Context and Session](images/readme/slash-menu.png)
 
 The `/` menu has everything that is not the message itself. Type to filter it; the filter also finds slash commands. The arrow keys move, `Enter` chooses and `Esc` closes.
 

@@ -4134,3 +4134,10 @@ button.agent-node.selected {
   margin-left: auto;
   color: var(--oh-muted);
 }
+/* A failed step inside marks the line (its icon, and "1 failed" in the summary) without painting the whole line red. */
+.work-line.failed > .step-main > .step-head {
+  color: var(--oh-muted);
+}
+.work-line.failed > .step-main > .step-head > .step-label {
+  color: var(--vscode-foreground);
+}

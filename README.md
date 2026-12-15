@@ -221,10 +221,10 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 </td>
 <td valign="top">
 
-#### A clean reply, details on hover
-Copy, Bookmark and **ⓘ** are icons that stand once per turn, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
+#### One turn, one answer, one footer
+When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
 
-<img src="docs/images/readme/reply-info.png" alt="The reply details card">
+<img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, the answer under it, and one row of icons: copy, bookmark and details">
 
 </td>
 </tr>
@@ -234,7 +234,7 @@ Copy, Bookmark and **ⓘ** are icons that stand once per turn, under the answer.
 #### Everything else is one `/` away
 The header has the session title, History and New session. The rest is in the message box: `+` adds context, and `/` opens one menu for the session, model, MCP servers, usage, bookmarks, providers, Doctor and Feedback. Type to filter; it finds slash commands too.
 
-<img src="docs/images/readme/slash-menu.png" alt="The / menu over the message box, with the sections Context, Session, Model and Customize, and a red dot on MCP servers">
+<img src="docs/images/readme/slash-menu.png" alt="The / menu over the message box: the Agent Smith switch first, then the sections Context and Session">
 
 </td>
 <td valign="top">

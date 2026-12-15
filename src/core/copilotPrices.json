@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-04",
- "source": "github/docs@65078419f0c9 data/tables/copilot/models-and-pricing.yml",
+ "updated": "2026-12-14",
+ "source": "github/docs@2304d40f5228 data/tables/copilot/models-and-pricing.yml",
  "page": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing",
  "unit": "USD per million tokens; 1 AI credit = $0.01",
  "models": [
@@ -162,6 +162,22 @@
     "output": 15,
     "cacheRead": 0.2,
     "cacheWrite": 5
+   }
+  },
+  {
+   "name": "GPT-6.3 Astra",
+   "provider": "openai",
+   "category": "Powerful",
+   "input": 8,
+   "output": 40,
+   "cacheRead": 0.4,
+   "cacheWrite": 10,
+   "long": {
+    "above": 272000,
+    "input": 16,
+    "output": 60,
+    "cacheRead": 0.8,
+    "cacheWrite": 20
    }
   },
   {

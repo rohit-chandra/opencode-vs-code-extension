@@ -844,6 +844,20 @@ await test('/help and /doctor output can be closed; a session can be used as con
   await t.page.close();
 });
 
+await test('model button: a short model name leaves the engine whole ("Claude Code / Opus 5.5")', async () => {
+  for (const width of [480, 700]) {
+    const t = await open('dark', width, 760);
+    await t.host({ type: 'state', state: agentsState() });
+    await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Opus 5.5');
+    assert.equal(await t.text('.model-chip .chip-source'), 'Claude Code /');
+    const cut = await t.page.evaluate(() => [...document.querySelectorAll('.model-chip .chip-source, .model-chip .chip-name')].map((el) => el.scrollWidth > el.clientWidth));
+    assert.deepEqual(cut, [false, false], `nothing on the model button is cut at ${width} px`);
+    await t.shot(`17-model-button-short-name-${width}`);
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  }
+});
+
 await test('provider colours: the frame follows the model\'s maker, and can be turned off', async () => {
   const t = await open('dark', 400, 760);
   const frame = () => t.page.evaluate(() => ({ top: getComputedStyle(document.querySelector('.app')).borderTopColor, box: getComputedStyle(document.querySelector('.input-box')).borderColor, provider: document.querySelector('.app').dataset.provider ?? null }));

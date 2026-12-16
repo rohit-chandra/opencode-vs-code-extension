@@ -3380,7 +3380,8 @@ button.agent-node.selected {
 /* "Claude Code / Opus 5.5", "opencode · GitHub Copilot / Opus 5.5": where the model runs, then the model. */
 /* It gives way before the model name does: the name keeps at least a few words. */
 .chip-source {
-  flex: 0 1 auto;
+  /* Gives way long before the model's name does, so a narrow chip keeps the name readable. */
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3391,8 +3392,10 @@ button.agent-node.selected {
   opacity: 0.7;
 }
 .chip-name {
+  /* Never wider than the name itself: a fixed minimum here stretched a short name ("Opus 5.5")
+     and squeezed the engine before it into "Clau…". */
   flex: 0 1 auto;
-  min-width: min(7em, 100%);
+  min-width: 0;
 }
 .model-chip.costly .chip-effort {
   color: var(--oh-warn);

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.23.1
+
+### Fixed
+
+- **The engine's name on the model button is no longer cut to "Clau…"** when the model's name is short ("Claude Code / Opus 5.5"). The name kept a minimum width wider than "Opus 5.5" and took the room from the engine's name; it is now only as wide as the name, and in a narrow side bar the engine's name still gives way before the model's.
+
 ## v0.23.0
 
 Which provider you are on, at a glance, and a conversation that reads in one line from the left.

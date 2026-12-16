@@ -908,6 +908,24 @@ await test('popups above a tall message box stay inside the view (model picker, 
   await t.page.close();
 });
 
+await test('"/" menu: scrolling it by hand holds while a reply streams in', async () => {
+  const t = await open('dark', 400, 420);
+  await t.host({ type: 'state', state: { ...conversation, activity: 'busy' } });
+  await slashMenu(t);
+  const list = '.cmd-menu .cmd-list';
+  assert.ok(await t.page.$eval(list, (el) => el.scrollHeight > el.clientHeight), 'the list is long enough to scroll');
+  await t.page.$eval(list, (el) => (el.scrollTop = el.scrollHeight));
+  const end = await t.page.$eval(list, (el) => el.scrollTop);
+  // A running turn sends updates many times a second; each one re-renders the menu.
+  for (let i = 0; i < 5; i++) await t.host({ type: 'patch', patch: { activity: 'busy', activityDetail: `step ${i}` } });
+  assert.equal(await t.page.$eval(list, (el) => el.scrollTop), end, 'the list stays where it was scrolled');
+  // The arrow keys still bring the cursor's row into view.
+  await t.page.keyboard.press('ArrowDown');
+  assert.ok(await t.page.$eval(list, (el) => el.scrollTop) < end, 'the cursor (second row) is scrolled back into view');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('provider colours: the frame follows the model\'s maker, and can be turned off', async () => {
   const t = await open('dark', 400, 760);
   const frame = () => t.page.evaluate(() => ({ top: getComputedStyle(document.querySelector('.app')).borderTopColor, box: getComputedStyle(document.querySelector('.input-box')).borderColor, provider: document.querySelector('.app').dataset.provider ?? null }));

@@ -136,6 +136,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   // The rows as they are on screen, top to bottom: the arrow keys walk them.
   const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
   useLayoutEffect(() => setIndex(0), [q, view]);
+  // Marks the cursor's row after every render (a running turn re-renders the menu many times a second)...
   useLayoutEffect(() => {
     const all = rows();
     const at = Math.min(index, all.length - 1);
@@ -143,9 +144,14 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       el.classList.toggle('cursor', i === at);
       el.id = `oh-cmd-${i}`;
     });
-    if (at >= 0) all[at]?.scrollIntoView({ block: 'nearest' });
     input.current?.setAttribute('aria-activedescendant', at >= 0 ? `oh-cmd-${at}` : '');
   });
+  // ...but scrolls to it only when the cursor moves, so scrolling the list by hand is not undone.
+  useLayoutEffect(() => {
+    const all = rows();
+    const at = Math.min(index, all.length - 1);
+    if (at >= 0) all[at]?.scrollIntoView({ block: 'nearest' });
+  }, [index, q, view]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const all = rows();

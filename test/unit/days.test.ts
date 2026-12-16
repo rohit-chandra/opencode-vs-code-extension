@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayBreaks, dayKey, dayLabel } from '../../src/shared/days';
-import { modelSource } from '../../src/shared/modelSource';
+import { modelSource, shortModelName, shortProviderName } from '../../src/shared/modelSource';
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 const now = at(2026, 12, 15);
@@ -42,12 +42,25 @@ describe('day separator', () => {
 });
 
 describe('model button source', () => {
-  it('names the provider only for engines that reach several', () => {
-    expect(modelSource('opencode', 'GitHub Copilot')).toEqual({ engine: 'opencode', provider: 'GitHub Copilot' });
-    expect(modelSource('direct', 'OpenRouter')).toEqual({ engine: 'Direct', provider: 'OpenRouter' });
-    expect(modelSource('claude-code', 'Anthropic')).toEqual({ engine: 'Claude Code' });
-    expect(modelSource('codex', 'OpenAI')).toEqual({ engine: 'Codex' });
-    expect(modelSource('opencode', undefined)).toEqual({ engine: 'opencode' });
+  it('names who serves the model, and the engine only where the provider alone is ambiguous', () => {
+    expect(modelSource('opencode', 'GitHub Copilot')).toEqual({ provider: 'Copilot', engine: 'opencode' });
+    expect(modelSource('direct', 'GitHub Copilot')).toEqual({ provider: 'Copilot', engine: 'Direct' });
+    expect(modelSource('vscode-lm', 'Copilot')).toEqual({ provider: 'Copilot' });
+    expect(modelSource('opencode', 'OpenRouter')).toEqual({ provider: 'OpenRouter' });
+    expect(modelSource('direct', 'Anthropic')).toEqual({ provider: 'Anthropic' });
+    expect(modelSource('claude-code', 'Anthropic')).toEqual({});
+    expect(modelSource('codex', 'OpenAI')).toEqual({});
+    expect(modelSource('opencode', undefined)).toEqual({ provider: 'opencode' });
+  });
+  it('shortens Claude model names only where a family name follows', () => {
+    expect(shortModelName('Claude Sonnet 5.5')).toBe('Sonnet 5.5');
+    expect(shortModelName('Claude Opus 5.5')).toBe('Opus 5.5');
+    expect(shortModelName('Opus 5.5')).toBe('Opus 5.5');
+    expect(shortModelName('Gemini 3 Pro')).toBe('Gemini 3 Pro');
+    expect(shortModelName('GPT-5.6 Terra')).toBe('GPT-5.6 Terra');
+    expect(shortModelName('Claude 3.5 Sonnet')).toBe('Claude 3.5 Sonnet');
+    expect(shortProviderName('GitHub Copilot')).toBe('Copilot');
+    expect(shortProviderName('OpenRouter')).toBe('OpenRouter');
   });
 });
 

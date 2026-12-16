@@ -2,6 +2,7 @@
 
 ## v0.23.2
 
+- Changed: the model button is shorter and reads model first: "Sonnet 5.5 · Copilot  Med" instead of "opencode · GitHub Copilot / Claude Sonnet 5.5  Med". Claude models drop the word "Claude", GitHub Copilot reads "Copilot", and Claude Code and Codex show the model alone. The engine is named only where the provider alone would be ambiguous ("Copilot (opencode)" against the Copilot engine). The hover card still has the engine, the provider, how you are signed in and the full model name.
 - Fixed: with a long draft in the message box, the model picker and the "/" menu opened partly off the top of the view, so their first rows (the engine switch, the newest models) could not be seen. They now fit in the room above the message box, and their list scrolls when it is short of room.
 
 ## v0.23.1

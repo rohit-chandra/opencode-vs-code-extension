@@ -3377,8 +3377,7 @@ button.agent-node.selected {
   flex: none;
   color: var(--oh-muted);
 }
-/* "Claude Code / Opus 5.5", "opencode · GitHub Copilot / Opus 5.5": where the model runs, then the model. */
-/* It gives way before the model name does: the name keeps at least a few words. */
+/* "Sonnet 5.5 · Copilot (opencode)  Med": the model, then who serves it. */
 .chip-source {
   /* Gives way long before the model's name does, so a narrow chip keeps the name readable. */
   flex: 0 100 auto;
@@ -3491,9 +3490,9 @@ button.agent-node.selected {
   margin-top: 0;
   padding-top: 0;
 }
-/* A narrow side bar drops the provider first, then the engine (both stay in the hover card); the model always stays. */
+/* A narrow side bar drops the engine first, then the provider (both stay in the hover card); the model always stays. */
 @media (max-width: 560px) {
-  .chip-provider {
+  .chip-engine {
     display: none;
   }
 }

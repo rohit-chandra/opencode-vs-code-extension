@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
-import { modelSource } from '../../../src/shared/modelSource';
+import { modelSource, shortModelName } from '../../../src/shared/modelSource';
 import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
@@ -427,25 +427,20 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             class={`model-chip ${menu === 'model' ? 'on' : ''} ${s.effort && isCostlyEffort(s.effort) ? 'costly' : ''}`}
             aria-haspopup="dialog"
             aria-expanded={menu === 'model'}
-            aria-label={`Model: ${modelName}${source?.provider ? ` from ${source.provider}` : ''}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
+            aria-label={`Model: ${modelName}${source?.provider ? ` from ${providerLabel || source.provider}` : ''}${effortId ? `, effort ${effortLabel(effortId)}` : ''}. Engine: ${ENGINE_LABELS[s.engine]}${engineStatus ? `, ${engineStatus.state}` : ''}`}
             aria-describedby={source ? 'model-card' : undefined}
             title={s.model ? undefined : modelsPending ? `Loading the models of ${ENGINE_LABELS[s.engine]}…` : 'Choose a model'}
             onClick={() => toggleMenu('model')}
           >
             <span class={`dot ${engineStatus?.state ?? 'idle'}`} />
-            {source && (
+            <span class="chip-name">{s.model ? shortModelName(modelName) : modelName}</span>
+            {source?.provider && (
               <span class="chip-source">
-                {source.engine}
-                {source.provider && (
-                  <span class="chip-provider">
-                    <span class="chip-sep"> · </span>
-                    {source.provider}
-                  </span>
-                )}
-                <span class="chip-sep"> /</span>
+                <span class="chip-sep"> · </span>
+                {source.provider}
+                {source.engine && <span class="chip-engine"> ({source.engine})</span>}
               </span>
             )}
-            <span class="chip-name">{modelName}</span>
             {efforts.length > 0 && effortId && <span class="chip-effort">{effortShortLabel(effortId)}</span>}
             {source && s.model && (
               <span class="model-card" id="model-card" role="tooltip">

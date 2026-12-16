@@ -174,8 +174,9 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.text('.msg.user .bubble'), 'Why is every request so slow after the auth change?');
   // Ready needs no words: the model chip says who answers, and there is no avatar strip.
   assert.equal(await t.page.$('.stage, .status-line'), null);
-  // The model button names where the model runs: the engine, and the provider for opencode.
-  assert.equal(await t.text('.model-chip .chip-source'), 'opencode · Anthropic /');
+  // The model button: the model first (Claude's family name alone), then who serves it.
+  assert.equal(await t.text('.model-chip .chip-name'), 'Sonnet 5.5');
+  assert.equal(await t.text('.model-chip .chip-source'), ' · Anthropic');
   assert.match(await t.page.$eval('#model-card', (el) => [...el.querySelectorAll('.card-row')].map((r) => r.textContent).join('|')), /^Engineopencode.*\|ProviderAnthropic\|Signed in withSubscription sign-in · you@example\.com\|ModelClaude Sonnet 5\.5/);
   assert.equal(await t.page.$eval('#model-card', (el) => getComputedStyle(el).display), 'none', 'the card waits for the pointer');
   await t.page.hover('.model-chip');
@@ -183,7 +184,7 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   await sleep(700);
   await t.shot('02b-model-card');
   await t.page.mouse.move(0, 0);
-  assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
+  assert.equal(await t.text('.model-chip .chip-name'), 'Sonnet 5.5');
   // A finished turn shows its work as one line above the answer; opening it shows the steps.
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
   assert.equal(await t.text('.work-line .step-label'), 'Worked for 19s');
@@ -844,20 +845,39 @@ await test('/help and /doctor output can be closed; a session can be used as con
   await t.page.close();
 });
 
-await test('model button: a short model name leaves the engine whole ("Claude Code / Opus 5.5")', async () => {
-  for (const width of [480, 700]) {
-    const t = await open('dark', width, 760);
-    await t.host({ type: 'state', state: agentsState() });
-    await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Opus 5.5');
-    assert.equal(await t.text('.model-chip .chip-source'), 'Claude Code /');
-    const cut = await t.page.evaluate(() => [...document.querySelectorAll('.model-chip .chip-source, .model-chip .chip-name')].map((el) => el.scrollWidth > el.clientWidth));
-    // With room, nothing is cut; when the row is short (a narrow bar, wider fonts), the engine gives way and the model's name stays whole.
-    if (width === 700) assert.deepEqual(cut, [false, false], `nothing on the model button is cut at ${width} px`);
-    else assert.equal(cut[1], false, `the model's name stays whole at ${width} px`);
-    await t.shot(`17-model-button-short-name-${width}`);
-    assert.deepEqual(t.consoleErrors, []);
-    await t.page.close();
+await test('model button: the model first, then the provider, and the engine only where Copilot is ambiguous', async () => {
+  const t = await open('dark', 700, 760);
+  await t.host({ type: 'state', state: agentsState() });
+  await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Opus 5.5');
+  assert.equal(await t.page.$('.model-chip .chip-source'), null, 'Claude Code: the model alone');
+  const copilot = { id: 'github-copilot', name: 'GitHub Copilot', connected: true, models: [{ providerId: 'github-copilot', modelId: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', contextWindow: 1000000 }] };
+  await t.host({ type: 'patch', patch: { engine: 'opencode', providers: [copilot], model: { providerId: 'github-copilot', modelId: 'claude-sonnet-5.5' } } });
+  await t.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Sonnet 5.5');
+  assert.equal(await t.text('.model-chip .chip-source'), ' · Copilot (opencode)');
+  assert.match(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-label')), /^Model: Claude Sonnet 5\.5 from GitHub Copilot/);
+  const cut = await t.page.evaluate(() => [...document.querySelectorAll('.model-chip .chip-source, .model-chip .chip-name')].map((el) => el.scrollWidth > el.clientWidth));
+  assert.deepEqual(cut, [false, false], 'nothing on the model button is cut at 700 px');
+  await t.shot('17-model-button-copilot-opencode');
+  await t.page.close();
+  // A narrow bar drops the engine, then the provider; the model's name stays whole.
+  for (const [width, source] of [[500, ' · Copilot'], [420, null]]) {
+    const n = await open('dark', width, 760);
+    await n.host({ type: 'state', state: { ...agentsState(), engine: 'opencode', providers: [copilot], model: { providerId: 'github-copilot', modelId: 'claude-sonnet-5.5' } } });
+    await n.page.waitForFunction(() => document.querySelector('.model-chip .chip-name')?.textContent === 'Sonnet 5.5');
+    const seen = await n.page.$eval('.model-chip', (el) => {
+      const src = el.querySelector('.chip-source');
+      const eng = el.querySelector('.chip-engine');
+      const name = el.querySelector('.chip-name');
+      if (name.scrollWidth > name.clientWidth) return 'cut';
+      if (!src || getComputedStyle(src).display === 'none') return null;
+      return getComputedStyle(eng).display === 'none' ? src.textContent.replace(eng.textContent, '') : src.textContent;
+    });
+    assert.equal(seen, source, `at ${width} px`);
+    await n.shot(`17-model-button-${width}`);
+    assert.deepEqual(n.consoleErrors, []);
+    await n.page.close();
   }
+  assert.deepEqual(t.consoleErrors, []);
 });
 
 await test('popups above a tall message box stay inside the view (model picker, "/" menu)', async () => {
@@ -896,7 +916,7 @@ await test('provider colours: the frame follows the model\'s maker, and can be t
   let f = await frame();
   assert.equal(f.provider, 'anthropic');
   assert.equal(f.top, 'rgb(217, 119, 87)');
-  assert.equal(await t.text('.model-chip .chip-source'), 'Claude Code /', 'one provider behind the engine: only the engine is named');
+  assert.equal(await t.page.$('.model-chip .chip-source'), null, 'Claude Code is its own provider: only the model is named');
   await t.shot('15-provider-claude');
   await t.host({ type: 'patch', patch: { engine: 'codex', model: { providerId: 'codex', modelId: 'default' } } });
   // The colour fades over a quarter second.
@@ -1423,7 +1443,7 @@ await test('model popup: the five newest, More models with search, the engine sw
   await t.page.waitForSelector('.model-chip');
   // The chip: the engine's state as a dot, the model, and nothing else while the model has no effort setting.
   assert.ok(await t.page.$('.model-chip .dot.ready'));
-  assert.equal(await t.text('.model-chip .chip-name'), 'Claude Sonnet 5.5');
+  assert.equal(await t.text('.model-chip .chip-name'), 'Sonnet 5.5');
   assert.equal(await t.page.$eval('.model-chip', (el) => el.getAttribute('aria-expanded')), 'false');
   await t.clearPosted();
   await modelPopup(t);

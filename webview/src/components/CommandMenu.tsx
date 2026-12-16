@@ -6,6 +6,7 @@ import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
 import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
 import { IconChevron } from '../icons';
+import { useFitAbove } from '../hooks';
 import { send } from '../store';
 import type { PanelName } from './Panels';
 import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
@@ -60,6 +61,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const [view, setView] = useState<View>('root');
   const [index, setIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  useFitAbove(root);
   const input = useRef<HTMLInputElement>(null);
   // Before the browser paints: a key pressed right after a list opened must find the filter focused.
   useLayoutEffect(() => input.current?.focus(), [view]);

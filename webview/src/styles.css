@@ -3579,7 +3579,7 @@ button.agent-node.selected {
 }
 .cmd-menu {
   width: 320px;
-  max-height: 60vh;
+  max-height: min(60vh, var(--pop-room, 60vh));
   padding-bottom: 5px;
 }
 .cmd-filter {
@@ -3810,7 +3810,7 @@ button.agent-node.selected {
 /* The model picker. */
 .model-pop {
   width: 296px;
-  max-height: min(70vh, 540px);
+  max-height: min(70vh, 540px, var(--pop-room, 540px));
   padding: 2px 0 5px;
 }
 .model-pop-head {

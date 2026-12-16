@@ -860,6 +860,34 @@ await test('model button: a short model name leaves the engine whole ("Claude Co
   }
 });
 
+await test('popups above a tall message box stay inside the view (model picker, "/" menu)', async () => {
+  const t = await open('dark', 700, 520);
+  await t.host({ type: 'state', state: conversation });
+  await t.page.waitForSelector('.input-box textarea');
+  // A long draft, like a pasted curl command, makes the message box tall.
+  await t.page.$eval('.input-box textarea', (el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, Array.from({ length: 16 }, (_, i) => `line ${i + 1} of a long draft`).join('\n'));
+  await new Promise((r) => setTimeout(r, 100));
+  const inside = (sel) => t.page.$eval(sel, (el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight;
+  });
+  await modelPopup(t);
+  const box = await t.page.$eval('.model-pop', (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.top)}..${Math.round(r.bottom)}`; });
+  assert.ok(await inside('.model-pop'), `the model picker fits above the message box (${box})`);
+  await t.shot('18-model-pop-tall-draft');
+  await modelPopup(t, true);
+  assert.ok(await inside('.model-pop'), 'with the whole list too');
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForFunction(() => !document.querySelector('.model-pop'));
+  await slashMenu(t);
+  assert.ok(await inside('.cmd-menu'), 'the "/" menu fits too');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('provider colours: the frame follows the model\'s maker, and can be turned off', async () => {
   const t = await open('dark', 400, 760);
   const frame = () => t.page.evaluate(() => ({ top: getComputedStyle(document.querySelector('.app')).borderTopColor, box: getComputedStyle(document.querySelector('.input-box')).borderColor, provider: document.querySelector('.app').dataset.provider ?? null }));

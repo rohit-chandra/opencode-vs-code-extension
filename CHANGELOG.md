@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.23.2
+
+- Fixed: with a long draft in the message box, the model picker and the "/" menu opened partly off the top of the view, so their first rows (the engine switch, the newest models) could not be seen. They now fit in the room above the message box, and their list scrolls when it is short of room.
+
 ## v0.23.1
 
 ### Fixed

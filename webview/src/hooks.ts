@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../src/shared/protocol';
 import { agentTurn } from '../../src/shared/subagents';
 import type { AgentTurn } from '../../src/shared/subagents';
@@ -236,4 +236,33 @@ export function statusLine(info: MoodInfo, s: ViewState): string | undefined {
   const busy = s.activity !== 'idle';
   if (!busy && s.messages.length === 0 && !s.permissions.length && !s.questions.length) return undefined;
   return info.caption;
+}
+
+/** Room a message-box popup keeps from the top of the view. */
+const POP_TOP_MARGIN = 8;
+/** Below this the popup stops shrinking: its own list scrolls instead of vanishing. */
+const POP_MIN_HEIGHT = 140;
+
+/**
+ * Keeps a popup that opens above the message box inside the view. The popup sits on top of its
+ * anchor, so a tall message box (a long draft) leaves less room above than its CSS `max-height`
+ * assumes and the top used to go off screen. This measures the room left and sets `--pop-room`,
+ * which the CSS caps the height with; it is measured again when the view or the anchor resizes.
+ */
+export function useFitAbove(root: { current: HTMLElement | null }): void {
+  useLayoutEffect(() => {
+    const el = root.current;
+    const anchor = el?.offsetParent as HTMLElement | null;
+    if (!el || !anchor) return;
+    const fit = () => {
+      // The popup is pinned by its bottom edge, so that edge does not move as its height changes.
+      const room = Math.floor(el.getBoundingClientRect().bottom - POP_TOP_MARGIN);
+      el.style.setProperty('--pop-room', `${Math.max(POP_MIN_HEIGHT, room)}px`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(anchor);
+    window.addEventListener('resize', fit);
+    return () => (ro.disconnect(), window.removeEventListener('resize', fit));
+  }, []);
 }

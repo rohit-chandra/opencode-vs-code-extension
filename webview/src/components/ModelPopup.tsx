@@ -6,6 +6,7 @@ import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, ModelRef } from '../../../src/shared/types';
 import { compact } from '../format';
 import { IconCheck, IconChevron, IconInfo, IconSearch } from '../icons';
+import { useFitAbove } from '../hooks';
 import { send } from '../store';
 import { AgentRows, EffortSlider, EngineRows, moveFocus } from './Pickers';
 
@@ -40,6 +41,7 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
   const [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  useFitAbove(root);
   // Opening the picker asks the engine whether its list is still current (new models, a changed plan).
   useEffect(() => {
     send({ type: 'modelsShown' });

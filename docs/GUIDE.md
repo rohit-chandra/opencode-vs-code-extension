@@ -633,7 +633,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 
 | From the left | What it does |
 |---|---|
-| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), or the file or selection you have open |
+| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), the file or selection you have open, and **Terminal output**, **Terminal selection**, **GitHub issue or PR** and **PDF** (see [More context](#more-context-terminal-github-and-pdf)) |
 | `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
 | The model's name | The model first, then who serves it: "Opus 5.5" for Claude Code and Codex (their own provider), "Sonnet 5.5 · Copilot" for the Copilot engine, "Qwen3 Coder · OpenRouter" for opencode and Direct BYOK. Claude models drop the word "Claude" ("Claude Sonnet 5.5" reads "Sonnet 5.5"); GitHub Copilot reads "Copilot". The engine is added only where the provider alone would be ambiguous: opencode's or Direct's GitHub Copilot shows "Copilot (opencode)", so it is not taken for the Copilot engine. The effort level follows ("Med"). Point at it for a card with the engine, the provider, how you are signed in and the model. Click it for the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state. In a narrow side bar the engine, then the provider, give way to the model's name (the card still has them, and the full model name) |
 | The agent | With opencode: **build**, **plan** and your own agents |
@@ -644,6 +644,8 @@ The header of the chat has three things: the session title, **History** and **Ne
 | The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
+
+What you type but do not send is kept, per session: after the view reloads or VS Code restarts it comes back, with "Draft restored from before the reload" and **Clear** over the box. The newest 30 drafts are kept, in VS Code's storage for this folder, on your computer only. Sending a message (or clearing the box) forgets its draft.
 
 A message that starts with `!` is a [command](#-commands) for your shell, not for the model; the box shows it in a shell colour. A [quote](#quote-and-side-questions) waiting to go with the next message stands over the box.
 
@@ -670,6 +672,8 @@ The shield button in the message box chooses whether the agent asks before it ac
 
 - **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button turns into a yellow **Auto** so you can see it.
+
+A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always allow) and **Alt+3** (Deny) answer the first prompt on purpose; after any answer the keyboard goes back to the message box.
 
 Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval card, or *OpenHub: Toggle Auto Mode*. The choice is a user setting (`opencodeHub.approvals`), so a workspace's settings cannot turn Auto on.
 

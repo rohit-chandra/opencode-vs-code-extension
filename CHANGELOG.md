@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.27.0
+
+The rest of the ideas from the other chat extensions: compare two models (or two agents) on one message, sessions that work in a git worktree of their own, plans you comment on as a document, forms for MCP servers that ask for details, more context from the + menu, a suggested next task, and a message box that keeps what you typed.
+
+### Compare models
+
+- **Compare with…** in the model popup sends your next message to a second model as well, of any engine. The model chip reads "Sonnet vs GPT" with a **Compare once** tag, and it turns itself off after the send.
+- **A question**: the session's model answers as usual and the second model answers read-only, like a side question. A card under the message shows both with time and cost: **Keep** either one (the kept answer goes to the model with your next message, and OpenHub offers to switch to that model), **Ask both again**, or **Side by side**.
+- **Side by side** opens an editor tab with a column per model, the whole answers, **Continue with …**, **Copy**, **Add a model** (a third column) and a status line with the total cost and which was faster, cheaper and read more. **Highlight differences** makes one small model call, only when you click it ("Both: … Differ: …"), and marks what only one answer says.
+- **Two agents that edit**: in build mode in a git repository both models work as agents, each in a worktree of its own, and your folder is not touched. The card shows the files and lines of each, **Review changes**, **Keep …'s changes** (merges that worktree and removes the other) and **Discard both**.
+
+### Worktree sessions
+
+- **New session in a worktree** (the **+** at the top of the chat, in a git repository): the first message runs `git worktree add` on a new branch `openhub/<words of the message>` in `<project>.worktrees/`, and the session's agent works there (Claude Code, Codex, OpenCode 1 and 2 run in that folder; Direct BYOK and Copilot are told to). The header shows the branch, History marks the session, and Review changes looks at the worktree.
+- When a turn changed files, a card offers **Merge into main** (a conflict is taken back with `git merge --abort` and the chat names the files), **Open PR** (with the GitHub CLI), **Open folder** (a new window), **Review** (one multi-file diff) and **Discard** (asks first). New setting `opencodeHub.worktrees.folder`.
+
+### Plans as documents
+
+- When the agent proposes a plan (Claude Code's plan mode, opencode's `plan` agent), it opens in an editor tab, "plan.md · <session>", with a **Plan waiting for you** card in the chat.
+- Click a line number (or select lines and press `Ctrl+Shift+M`) to comment. **Send comments** returns each commented line with your comment and the agent revises the plan in place; **Edit as text** lets you change it yourself; **Approve and build** lets the agent start (Claude Code reads your version as "Approved Plan (edited by user)"; opencode switches to the `build` agent). Auto mode never approves a plan. New setting `opencodeHub.plan.openAsDocument` (on).
+
+### Forms for MCP servers
+
+- An MCP server that needs details in the middle of a tool call (MCP elicitation) gets a form in the chat, "<server> needs a few details", built from its request: text, email, link, date, numbers with limits, yes/no and choices. **Send** checks the fields first, **Decline** lets the call go on without them, **Cancel the call** (or Stop) ends it. Only what you type goes to that server.
+- Works on Direct BYOK, Copilot and Claude Code; OpenCode 2 shows them as its own forms; OpenCode 1 and Codex do not pass them on.
+
+### More context from the + menu
+
+- **Terminal output** (the last command of the active terminal, with its output, shortened like `!` results), **Terminal selection**, **GitHub issue or PR** (title, labels, description and the latest comments, through the GitHub CLI or VS Code's GitHub sign-in; pick one of the repository's open ones, paste a link, or type `#212`) and **PDF** (the text of up to 100 pages; Claude Code and Anthropic models in Direct BYOK get the file itself).
+- Each shows as a chip ("npm run build · exit 2 · 38 lines", "#212 Refunds off by 1¢", "VAT-rules-2026.pdf · 14 pages") and goes with the next message. Pasting a GitHub issue or PR link into the message box turns it into a chip.
+
+### Suggested next
+
+- After a turn that ran tools and whose answer says something was left undone, a card under the answer offers one next task: **Start in new session** (same engine and model, with two lines on where it came from), **Here** (sends it as the next message) or **Dismiss**. It costs one small extra request, only for such turns; Claude Code's own suggestion is used when it makes one. Setting `opencodeHub.suggestNext` (on).
+
+### A message box that keeps what you typed
+
+- **Drafts survive a reload**: what you typed but did not send is kept per session and comes back after the view reloads or VS Code restarts, with "Draft restored from before the reload" and **Clear**.
+- **Prompts no longer take the keyboard.** A permission prompt or a question that arrives while you type leaves the cursor in the message box. Enter or Space on a prompt button in the first moment after it appeared is ignored, so a key meant for something else cannot answer it. **Alt+1**, **Alt+2** and **Alt+3** answer the first permission prompt (Allow once, Always allow, Deny), and answering hands the keyboard back to the message box.
+
 ## v0.26.0
 
 Two things from the other chat extensions: review what the agent changed, file by file, as VS Code diffs; and steer the agent while it works.

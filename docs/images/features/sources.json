@@ -89,6 +89,31 @@
     "from": 0.2,
     "to": 1
   },
+  "compare-agents": {
+    "screenshot": "94-compare-agents",
+    "from": 0.05,
+    "to": 0.57
+  },
+  "compare-card": {
+    "screenshot": "92-compare-card",
+    "from": 0.36,
+    "to": 1
+  },
+  "compare-side-by-side": {
+    "screenshot": "93-compare-side-by-side",
+    "from": 0,
+    "to": 1
+  },
+  "context-chips": {
+    "screenshot": "101-context-chips",
+    "from": 0.76,
+    "to": 1
+  },
+  "context-menu": {
+    "screenshot": "100-context-menu",
+    "from": 0.47,
+    "to": 0.9
+  },
   "context-ring": {
     "screenshot": "21-context-meter-dark",
     "from": 0.7,
@@ -108,6 +133,11 @@
     "screenshot": "46-diagram",
     "from": 0,
     "to": 0.78
+  },
+  "draft-restored": {
+    "screenshot": "105-draft-restored-prompt",
+    "from": 0.6,
+    "to": 1
   },
   "editor-tab": {
     "screenshot": "20-wide-editor-tab",
@@ -169,6 +199,16 @@
     "from": 0,
     "to": 0.33
   },
+  "mcp-form": {
+    "screenshot": "98-mcp-form",
+    "from": 0.4,
+    "to": 1
+  },
+  "mcp-form-error": {
+    "screenshot": "99-mcp-form-error",
+    "from": 0.4,
+    "to": 1
+  },
   "model-card": {
     "screenshot": "02b-model-card",
     "from": 0.62,
@@ -223,6 +263,16 @@
     "screenshot": "06-permission-dark",
     "from": 0.42,
     "to": 1
+  },
+  "plan-card": {
+    "screenshot": "97-plan-card",
+    "from": 0.7,
+    "to": 0.89
+  },
+  "plan-document": {
+    "screenshot": "95-plan-document",
+    "from": 0,
+    "to": 0.69
   },
   "question": {
     "screenshot": "27-question-one-at-a-time-dark",
@@ -339,6 +389,11 @@
     "from": 0.38,
     "to": 1
   },
+  "suggested-next": {
+    "screenshot": "102-suggested-next",
+    "from": 0.1,
+    "to": 0.53
+  },
   "transcript": {
     "screenshot": "36-agent-transcript-dark",
     "from": 0,
@@ -368,5 +423,15 @@
     "screenshot": "01-empty-dark",
     "from": 0.18,
     "to": 1
+  },
+  "worktree-done": {
+    "screenshot": "91-worktree-done",
+    "from": 0,
+    "to": 0.52
+  },
+  "worktree-menu": {
+    "screenshot": "90-worktree-menu",
+    "from": 0,
+    "to": 0.38
   }
 }

@@ -10,6 +10,9 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - 🧠 [Models and effort](#models)
 - 💬 [Reading a reply](#replies)
 - 🔍 [Review and steer](#review)
+- ⚖️ [Compare and worktrees](#compare)
+- 📝 [Plans and forms](#plans)
+- ➕ [More context and follow-ups](#context)
 - 🤖 [Sub-agents](#agents)
 - ✋ [Approvals and questions](#approvals)
 - 🗂️ [Sessions](#sessions)
@@ -297,6 +300,154 @@ Messages sent during a reply wait under **Queued**. Edit one where it is, drag i
 <img src="images/features/stop-and-send.png" alt="A card explaining that opencode cannot take a message during a reply, with Stop and send, Keep it queued and Don't ask again">
 
 </td>
+</tr>
+</table>
+
+<a name="compare"></a>
+
+## ⚖️ Compare and worktrees
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### Compare two models
+<sub>Since v0.27 · <a href="GUIDE.md#compare-models">In the guide</a></sub>
+
+**Compare with…** in the model popup sends your next message to a second model too, of any engine, then turns itself off. A card shows both answers with time and cost: keep either one, ask both again, or open them side by side.
+
+<img src="images/features/compare-card.png" alt="Compared 2 models: Sonnet 5.5 and GPT-5.6 Terra, each with time, cost and the start of its answer, a Both and Differ line, and Keep buttons">
+
+</td>
+<td width="50%" valign="top">
+
+#### Two agents, two worktrees
+<sub>Since v0.27 · <a href="GUIDE.md#compare-models">In the guide</a></sub>
+
+In build mode in a git repository both models work as agents, each in a worktree of its own, and your folder stays as it was. Review each agent’s changes, keep one (it is merged and the other removed), or discard both.
+
+<img src="images/features/compare-agents.png" alt="Compared 2 agents, each in its own worktree: files and lines per agent, Review changes, Keep Sonnet’s changes, Keep GPT-5.6’s and Discard both">
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+#### Side by side
+<sub>Since v0.27 · <a href="GUIDE.md#compare-models">In the guide</a></sub>
+
+The answers as columns in an editor tab, with **Continue with …**, **Copy** and **Add a model**. **Highlight differences** makes one small call, only when you click it, and marks what only one answer says.
+
+<img src="images/features/compare-side-by-side.png" alt="An editor tab with the question, a Both and Differ line, and the answers of Sonnet 5.5 and GPT-5.6 Terra in two columns with time, cost and tokens">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Worktree sessions
+<sub>Since v0.27 · <a href="GUIDE.md#worktree-sessions">In the guide</a></sub>
+
+**New session in a worktree** gives a session its own branch and folder next to the project, so two agents can change files at once. The header shows the branch.
+
+<img src="images/features/worktree-menu.png" alt="The + menu at the top of the chat: New session, and New session in a worktree">
+
+</td>
+<td width="50%" valign="top">
+
+#### Merge, open a PR, or discard
+<sub>Since v0.27 · <a href="GUIDE.md#worktree-sessions">In the guide</a></sub>
+
+When a worktree session has changed files: **Merge into main** (a conflict is taken back and named), **Open PR**, **Open folder**, **Review** as one diff, or **Discard**.
+
+<img src="images/features/worktree-done.png" alt="Refund rounding is done, +42 −7 in 3 files, with Merge into main, Open PR, Open folder, Review and Discard">
+
+</td>
+</tr>
+</table>
+
+<a name="plans"></a>
+
+## 📝 Plans and forms
+
+<table>
+<tr>
+<td colspan="2" valign="top">
+
+#### Plans as documents
+<sub>Since v0.27 · <a href="GUIDE.md#plans-as-documents">In the guide</a></sub>
+
+The agent’s plan opens in its own tab, numbered like a file. Comment on any line, send the comments back for a revision, edit it yourself, or **Approve and build**.
+
+<img src="images/features/plan-document.png" alt="plan.md in an editor tab: five numbered steps, two commented lines, and the comments for the agent beside them">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Plan waiting for you
+<sub>Since v0.27 · <a href="GUIDE.md#plans-as-documents">In the guide</a></sub>
+
+In the chat, a card says a plan waits, opens it, or approves it in one click.
+
+<img src="images/features/plan-card.png" alt="Plan waiting for you: Plan: keep money in cents, 9 lines, 2 comments, with Open plan and Approve and build">
+
+</td>
+<td width="50%" valign="top">
+
+#### Forms for MCP servers
+<sub>Since v0.27 · <a href="GUIDE.md#forms-for-mcp-servers">In the guide</a></sub>
+
+An MCP server that needs details in the middle of a call gets a form with the right fields. **Send** checks them first; only what you type goes to that server.
+
+<img src="images/features/mcp-form.png" alt="jira needs a few details: Project, Type, Summary, Your email and Story points, with Send, Decline and Cancel the call">
+
+</td>
+</tr>
+</table>
+
+<a name="context"></a>
+
+## ➕ More context and follow-ups
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### Terminal, GitHub and PDF
+<sub>Since v0.27 · <a href="GUIDE.md#more-context-terminal-github-and-pdf">In the guide</a></sub>
+
+The **+** menu adds the last terminal command with its output, a terminal selection, a GitHub issue or pull request (or paste its link), or a PDF’s text. Each becomes a chip that goes with your next message.
+
+<img src="images/features/context-menu.png" alt="The + menu: Attach file, Mention file, Terminal output, Terminal selection, GitHub issue or PR, and PDF">
+
+<img src="images/features/context-chips.png" alt="Three chips over the message box: npm run build, exit 2, 38 lines; #212 Refunds off by 1¢; VAT-rules-2026.pdf, 14 pages">
+
+</td>
+<td width="50%" valign="top">
+
+#### Suggested next
+<sub>Since v0.27 · <a href="GUIDE.md#suggested-next">In the guide</a></sub>
+
+After a turn that did work and left something undone, one suggested task under the answer: start it in a new session, send it here, or dismiss it.
+
+<img src="images/features/suggested-next.png" alt="Under the answer, Suggested next: Fix the same rounding in the CSV invoice export, with Start in new session, Here and Dismiss">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Drafts that survive a reload
+<sub>Since v0.27 · <a href="GUIDE.md#the-message-box">In the guide</a></sub>
+
+What you typed but did not send comes back after the view reloads or VS Code restarts. Prompts never take the keyboard: a stray Enter cannot answer one, and **Alt+1/2/3** answers on purpose.
+
+<img src="images/features/draft-restored.png" alt="A Run a command prompt with Alt+1, Alt+2 and Alt+3 on its buttons, and Draft restored from before the reload over the message box">
+
+</td>
+<td width="50%" valign="top"></td>
 </tr>
 </table>
 

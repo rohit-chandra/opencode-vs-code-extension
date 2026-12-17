@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Attachment, EngineId } from '../../src/shared/types';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
+import type { DiffSide } from '../../src/ui/changeTracker';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
@@ -157,6 +158,21 @@ export class FakeHost implements ControllerHost {
   alerts: AttentionAlert[] = [];
   alert(a: AttentionAlert) {
     this.alerts.push(a);
+  }
+  /** Diffs the review opened, newest last. */
+  diffs: { left: DiffSide; right: DiffSide; title: string }[] = [];
+  async openDiff(left: DiffSide, right: DiffSide, title: string) {
+    this.diffs.push({ left, right, title });
+  }
+  deleted: string[] = [];
+  async deleteFile(absolute: string) {
+    this.deleted.push(absolute);
+    rmSync(absolute, { force: true });
+  }
+  /** The review's status bar line; undefined when no review is open. */
+  reviewing: string | undefined;
+  reviewStatus(text: string | undefined) {
+    this.reviewing = text;
   }
 
   /** Wait until the mirrored view satisfies a predicate. */

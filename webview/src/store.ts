@@ -59,6 +59,7 @@ const EMPTY: ViewState = {
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
   keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
+  changes: { turns: [], session: [] },
 };
 
 /** A side question as the sheet shows it. */

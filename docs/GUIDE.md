@@ -11,7 +11,8 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 | [Connect an engine](#step-4-connect-an-engine) | [Attachments](#attachments) | [Performance](#performance) | [Tests](#tests) |
 | [Where the chat lives](#where-the-chat-lives) | [Sessions](#sessions) | [Settings](#settings) | [Releasing and maintaining](#releasing-and-maintaining) |
 | [If something does not work](#if-something-does-not-work) | [Effort](#effort) | [Security and privacy](#security-and-privacy) | [Licence](#licence) |
-|  | [Fork and rewind](#fork-and-rewind) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
+|  | [Review changes](#review-changes) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
+|  | [Fork and rewind](#fork-and-rewind) |  |  |
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [`!` commands](#-commands) |  |  |
@@ -411,6 +412,22 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 
 Desktop notifications use what your system has: a Windows toast through Windows PowerShell, `osascript` on macOS, `notify-send` on Linux (install `libnotify` if it is missing). In WSL they go through Windows. Over SSH, in a container or in VS Code for the Web the extension runs on another machine than your screen, so you get VS Code notifications instead. Nothing is sent anywhere: the notification is shown by your own computer.
 
+### Review changes
+
+When a turn has changed files, a card under its answer lists them: **Changed 3 files +42 −7**, then each file with its folder and how many lines it gained and lost. Older turns fold the card into that one line; click it to open the list again.
+
+- **Click a file** to open it as a diff in the editor: on the left the file as it was before the turn (read-only), on the right the file on disk, which you can edit. VS Code's own arrows between the two sides take back one block at a time.
+- **Point at a file** for **Keep** (✓) and **Undo** (↶). Keep only marks the file as reviewed: nothing is committed or staged. Undo puts the file back as it was before the turn; a file the turn created goes to the bin.
+- **Review** opens the first file you have not decided on. While a review is open the diff editor's title bar has **Keep This File**, **Undo This File**, **Previous Changed File** and **Next Changed File**, and the status bar says "OpenHub · reviewing 1 of 3" (click it to open the file again). Keep or Undo moves on to the next file, and the review ends when every file has one or the other.
+- **Undo all** asks first and names the files.
+- **Session changes** (`/` menu → **Review session changes**, or **OpenHub: Review Session Changes**) lists every file the agent changed in the session, with the turns that touched it and whether you kept it, undid it or still have to look at it. **Whole session**, **Last turn** and **To review** switch the list; **Review N files**, **Keep all** and **Undo all…** work on what is shown.
+
+If you edited a file after the agent did, Undo takes back only the agent's lines and keeps yours. Where you both changed the same lines nothing is written: the diff opens, and you choose there.
+
+When you change or undo files the agent had changed, your next message tells the agent, with a short diff of your edits attached ("Your edits since the last reply.diff"), so it does not put its version back.
+
+**How the changes are found.** Before each message, OpenHub takes a snapshot of the project folder, and another when the reply ends; the card is the difference. The snapshots are git trees in a private repository in the extension's storage, with its own index: your repository, index, branches and stash are never touched, and a folder that is not a repository works too. `.gitignore` is honoured, and `node_modules/` and `.openhub/` are left out. Because the whole folder is compared, files changed by commands the agent ran (a formatter, `npm install`, a code generator) show up too, on every engine. It needs `git` on the machine where the extension runs (for WSL, SSH and containers, that machine); without it there are no cards. A home folder or a drive root is not snapshotted.
+
 ### Fork and rewind
 
 Point at one of your messages and click **Message actions** in its top right corner:
@@ -525,7 +542,7 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 |---|---|
 | **Companion** | The Agent Smith switch, first in the menu, and the companion's style |
 | **Context** | Attach file, Mention file |
-| **Session** | History, Bookmarks, Export session (as Markdown), New session |
+| **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
 | **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Slash commands (the full list) |
 | **While agents work** | [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
@@ -869,6 +886,7 @@ A custom provider looks like this:
 - A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.
 - `!` command cards stay in the window they were run in; after a reload the logs in `.openhub/shell/` are still there, the cards are not. Interactive commands (ones that wait for you to type) cannot be answered from the chat: run those in the terminal.
 - Keeping the computer awake works only while VS Code is open, and on battery it lets the computer sleep.
+- Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.
 
 ## Development
 

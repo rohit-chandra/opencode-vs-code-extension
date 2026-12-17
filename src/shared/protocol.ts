@@ -1,4 +1,5 @@
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
+import type { ChangesState } from './changes';
 import type { FeedbackKind } from './feedback';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
@@ -83,7 +84,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -100,6 +101,8 @@ export interface ViewState {
   notify: NotifySettings;
   /** Keeping the computer from sleeping while agents work: the setting, and whether it is held now. */
   keepAwake: AwakeState;
+  /** What the agent changed in the workspace in the open session, turn by turn, and the review of it. */
+  changes: ChangesState;
 }
 
 export type HostToWebview =
@@ -122,6 +125,12 @@ export type HostToWebview =
 
 export type WebviewToHost =
   | { type: 'ready' }
+  /** Open a changed file as a diff and review from there: of a turn, or of the whole session without `turnId`. */
+  | { type: 'reviewChanges'; turnId?: string; path?: string }
+  /** Mark changed files as kept (all of the turn's or session's without `paths`). Nothing is committed. */
+  | { type: 'keepChanges'; turnId?: string; paths?: string[] }
+  /** Put changed files back to how they were before the turn (or the session); the user's later edits stay. */
+  | { type: 'undoChanges'; turnId?: string; paths?: string[] }
   | { type: 'send'; text: string }
   /** Send the message later: at `at`, or as soon as the chat is free when that time has passed. */
   | { type: 'schedule'; text: string; at: number }

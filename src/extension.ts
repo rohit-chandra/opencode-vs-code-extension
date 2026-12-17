@@ -17,6 +17,7 @@ import { ENGINE_LABELS, usedTokens } from './shared/types';
 import type { EngineId } from './shared/types';
 import { ChatViewProvider } from './ui/chatView';
 import { AttentionSurfaces } from './ui/attentionSurfaces';
+import { ReviewSurfaces } from './ui/reviewSurfaces';
 import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
 
@@ -122,6 +123,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   awakeItem.name = 'OpenHub: keep awake';
   awakeItem.command = 'opencodeHub.focus';
   context.subscriptions.push(awakeItem);
+
+  // Review changes: diffs in the editor, Keep / Undo in its title bar, a status bar item.
+  const review = new ReviewSurfaces();
+  context.subscriptions.push(review);
 
   const host: ControllerHost = {
     log,
@@ -251,6 +256,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     presence: () => ({ visible: view.visible, focused: vscode.window.state.focused }),
     showAttention: (items) => surfaces.show(items),
     alert: (a) => surfaces.alert(a),
+    openDiff: (left, right, title) => review.openDiff(left, right, title),
+    deleteFile: (file) => review.deleteFile(file),
+    reviewStatus: (text) => review.reviewStatus(text),
   };
   const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
     await host.focusView();
@@ -390,6 +398,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     controller.showPanel('notifications');
   });
   reg('opencodeHub.abort', () => controller.abort());
+  reg('opencodeHub.reviewChanges', async () => {
+    await host.focusView();
+    controller.showPanel('changes');
+  });
+  reg('opencodeHub.review.keep', () => controller.reviewAction('keep'));
+  reg('opencodeHub.review.undo', () => controller.reviewAction('undo'));
+  reg('opencodeHub.review.next', () => controller.reviewAction('next'));
+  reg('opencodeHub.review.previous', () => controller.reviewAction('previous'));
+  reg('opencodeHub.review.open', () => controller.reviewAction('open'));
   reg('opencodeHub.moveToRight', () => host.moveView('right'));
   reg('opencodeHub.moveToLeft', () => host.moveView('left'));
   reg('opencodeHub.openInEditor', () => host.moveView('editor'));

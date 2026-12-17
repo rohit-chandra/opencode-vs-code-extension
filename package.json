@@ -246,6 +246,41 @@
         "category": "OpenHub"
       },
       {
+        "command": "opencodeHub.reviewChanges",
+        "title": "Review Session Changes",
+        "category": "OpenHub",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "opencodeHub.review.keep",
+        "title": "Keep This File",
+        "category": "OpenHub",
+        "icon": "$(check)"
+      },
+      {
+        "command": "opencodeHub.review.undo",
+        "title": "Undo This File",
+        "category": "OpenHub",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "opencodeHub.review.previous",
+        "title": "Previous Changed File",
+        "category": "OpenHub",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "opencodeHub.review.next",
+        "title": "Next Changed File",
+        "category": "OpenHub",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "opencodeHub.review.open",
+        "title": "Open the File Under Review",
+        "category": "OpenHub"
+      },
+      {
         "command": "opencodeHub.moveToRight",
         "title": "Move Chat to the Right (Secondary Side Bar)",
         "category": "OpenHub",
@@ -392,6 +427,48 @@
         {
           "command": "opencodeHub.fixSelection",
           "when": "editorHasSelection"
+        },
+        {
+          "command": "opencodeHub.review.keep",
+          "when": "openhub.reviewing"
+        },
+        {
+          "command": "opencodeHub.review.undo",
+          "when": "openhub.reviewing"
+        },
+        {
+          "command": "opencodeHub.review.previous",
+          "when": "openhub.reviewing"
+        },
+        {
+          "command": "opencodeHub.review.next",
+          "when": "openhub.reviewing"
+        },
+        {
+          "command": "opencodeHub.review.open",
+          "when": "openhub.reviewing"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "opencodeHub.review.keep",
+          "when": "openhub.reviewing && isInDiffEditor && resourcePath in openhub.reviewPaths",
+          "group": "navigation@1"
+        },
+        {
+          "command": "opencodeHub.review.undo",
+          "when": "openhub.reviewing && isInDiffEditor && resourcePath in openhub.reviewPaths",
+          "group": "navigation@2"
+        },
+        {
+          "command": "opencodeHub.review.previous",
+          "when": "openhub.reviewing && isInDiffEditor && resourcePath in openhub.reviewPaths",
+          "group": "navigation@3"
+        },
+        {
+          "command": "opencodeHub.review.next",
+          "when": "openhub.reviewing && isInDiffEditor && resourcePath in openhub.reviewPaths",
+          "group": "navigation@4"
         }
       ]
     },

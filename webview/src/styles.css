@@ -4859,3 +4859,163 @@ button.agent-node.selected {
 .msg-foot .reply-info {
   position: static;
 }
+
+/* ------------------------------------------------------- what a turn changed */
+
+.change-card {
+  margin: 6px 0 2px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  overflow: hidden;
+  background: var(--vscode-textCodeBlock-background, var(--oh-surface));
+}
+.change-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 9px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.change-title {
+  white-space: nowrap;
+}
+.change-counts {
+  flex: none;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+.change-counts .add {
+  color: var(--oh-ok);
+}
+.change-counts .del {
+  color: var(--oh-bad);
+}
+.change-list {
+  padding: 2px 0;
+}
+.change-row {
+  gap: 6px;
+  padding: 0 4px 0 9px;
+  border-radius: 0;
+}
+.change-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--oh-provider, var(--oh-accent));
+}
+.change-icon.A {
+  color: var(--oh-ok);
+}
+.change-icon.D {
+  color: var(--oh-bad);
+}
+.change-open {
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.change-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.change-name .gone {
+  text-decoration: line-through;
+}
+.change-dir {
+  color: var(--oh-muted);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.85em;
+}
+.change-mark {
+  flex: none;
+  font-size: 0.8em;
+  line-height: 1.4;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.change-mark.kept {
+  color: var(--oh-ok);
+}
+.change-mark.undone {
+  color: var(--oh-muted);
+}
+.change-mark.open {
+  color: var(--oh-provider, var(--oh-accent));
+}
+.change-row .row-actions .icon-btn {
+  width: 22px;
+  height: 22px;
+}
+.change-keep {
+  color: var(--oh-ok);
+}
+.change-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin: 4px 0 2px;
+  padding: 2px 6px 2px 2px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.change-fold:hover {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+.change-fold-chev {
+  transform: rotate(-90deg);
+}
+.change-fold-done {
+  font-size: 0.9em;
+}
+.change-collapse {
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+}
+.change-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--oh-border);
+  background: color-mix(in srgb, var(--oh-warn) 10%, transparent);
+  font-size: 0.92em;
+}
+.change-confirm-list {
+  color: var(--oh-muted);
+}
+.change-confirm-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.sheet .change-confirm {
+  margin: 8px 0 0;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+}
+.change-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 2px 4px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.sheet .change-row {
+  border-radius: 4px;
+  padding-left: 6px;
+}
+.change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}

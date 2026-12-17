@@ -325,6 +325,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     openChanges: (title, files) => review.openChanges(title, files),
     showCompare: (run, reveal) => compareTab.show(run, reveal),
+    openPlan: async (title) => view.openPlan(title),
   };
   // The side-by-side tab of a comparison; its buttons go to the controller like the chat's.
   const compareTab = new CompareTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)));

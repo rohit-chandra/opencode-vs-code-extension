@@ -191,7 +191,7 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
   }
 
   const engine = s.engines.find((e) => e.engine === s.engine);
-  if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: s.permissions.length ? 'Waiting for your approval' : 'Waiting for your answer', work: tr.work };
+  if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: s.permissions.length ? 'Waiting for your approval' : s.questions.some((q) => q.plan) ? 'Plan waiting for you' : s.questions.some((q) => q.form) ? 'The agent is waiting for the form above' : 'Waiting for your answer', work: tr.work };
   if (s.activity === 'retry') return { mood: 'thinking', caption: s.activityDetail ?? 'Retrying…', work: tr.work };
   if (busy) {
     const part = last?.role === 'assistant' ? last.parts[last.parts.length - 1] : undefined;

@@ -83,6 +83,7 @@ export const base = {
   changes: { turns: [], session: [] },
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
+  plan: undefined,
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

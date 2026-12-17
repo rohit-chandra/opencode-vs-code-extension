@@ -5649,3 +5649,324 @@ button.agent-node.selected {
 .btn.on {
   border-color: var(--oh-provider, var(--oh-accent));
 }
+
+/* ------------------------------------------------------------ MCP forms */
+.mcp-form {
+  border-color: var(--oh-accent);
+}
+.mcp-form-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mcp-form-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.mcp-form-tag {
+  margin-left: auto;
+  padding: 0 7px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+.mcp-form-message {
+  margin: 5px 0 2px;
+}
+.mcp-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mcp-field .question-input {
+  margin-top: 1px;
+}
+.mcp-label {
+  font-size: 0.9em;
+  color: var(--oh-muted);
+}
+.mcp-required {
+  color: var(--oh-warn);
+}
+.mcp-check {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mcp-check .mcp-hint {
+  flex-basis: 100%;
+}
+.mcp-hint {
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+.mcp-field.invalid .question-input {
+  border-color: var(--oh-bad);
+}
+.mcp-error,
+.mcp-form-errors {
+  font-size: 0.86em;
+  color: var(--oh-bad);
+}
+.mcp-form-errors {
+  align-self: center;
+}
+.mcp-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mcp-choice {
+  padding: 3px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: 5px;
+}
+.mcp-choice:hover {
+  background: var(--oh-hover);
+}
+.mcp-choice.selected {
+  border-color: var(--oh-accent);
+  background: color-mix(in srgb, var(--oh-accent) 18%, transparent);
+}
+.mcp-form-note {
+  margin: 8px 0 0;
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+
+/* ------------------------------------------------------------ plan card and document */
+.plan-card {
+  border-color: var(--oh-accent);
+}
+.plan-card.revising {
+  border-color: var(--oh-border);
+}
+.plan-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-card-rev {
+  margin-left: auto;
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+.plan-card-title {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-card-meta {
+  font-size: 0.86em;
+  color: var(--oh-muted);
+}
+.plan-doc {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+  font-size: calc(var(--vscode-font-size, 13px) * var(--oh-zoom, 1));
+}
+.plan-doc.empty {
+  padding: 24px;
+  color: var(--oh-muted);
+}
+.plan-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.plan-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+.plan-count {
+  font-size: 0.86em;
+  color: var(--oh-muted);
+  margin-right: 4px;
+}
+.plan-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.plan-text {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 10px 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 13px);
+  line-height: 1.6;
+}
+.plan-meta {
+  padding: 0 16px 8px 52px;
+  color: var(--oh-muted);
+  font-family: var(--vscode-font-family, sans-serif);
+  font-size: 0.92em;
+}
+.plan-edited {
+  color: var(--oh-warn);
+}
+.plan-row {
+  display: flex;
+  border-left: 2px solid transparent;
+}
+.plan-row.commented {
+  background: color-mix(in srgb, var(--oh-accent) 9%, transparent);
+  border-left-color: var(--oh-accent);
+}
+.plan-row.picked {
+  background: color-mix(in srgb, var(--oh-warn) 16%, transparent);
+  border-left-color: var(--oh-warn);
+}
+.plan-num {
+  flex: none;
+  width: 44px;
+  padding: 0 10px 0 0;
+  text-align: right;
+  color: var(--vscode-editorLineNumber-foreground, var(--oh-muted));
+  font: inherit;
+  cursor: pointer;
+}
+.plan-num:hover:not(:disabled) {
+  color: var(--vscode-editorLineNumber-activeForeground, inherit);
+  text-decoration: underline;
+}
+.plan-num:disabled {
+  cursor: default;
+}
+.plan-line {
+  flex: 1;
+  min-width: 0;
+  padding-right: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plan-h {
+  font-weight: 600;
+}
+.plan-h1 {
+  font-size: 1.15em;
+}
+.plan-step {
+  color: var(--oh-muted);
+}
+.plan-lead {
+  font-weight: 600;
+}
+.plan-editor {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  height: calc(100% - 40px);
+  margin: 0 16px;
+  padding: 8px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background, transparent);
+  color: var(--vscode-input-foreground, inherit);
+  font: inherit;
+  resize: none;
+}
+.plan-comments {
+  flex: none;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-left: 1px solid var(--oh-border);
+  overflow-y: auto;
+}
+.plan-comments-title {
+  font-size: 0.86em;
+  font-weight: 600;
+  color: var(--oh-muted);
+}
+.plan-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--oh-surface);
+}
+.plan-comment.new {
+  border-color: var(--oh-warn);
+}
+.plan-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86em;
+}
+.plan-avatar {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-accent) 25%, transparent);
+  font-weight: 600;
+}
+.plan-comment-ref {
+  color: var(--oh-muted);
+}
+.plan-comment-remove {
+  margin-left: auto;
+}
+.plan-comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plan-comment-box {
+  resize: vertical;
+}
+.plan-hint {
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+.plan-status {
+  display: flex;
+  gap: 12px;
+  padding: 3px 12px;
+  border-top: 1px solid var(--oh-border);
+  background: var(--vscode-statusBar-background, var(--oh-surface));
+  color: var(--vscode-statusBar-foreground, inherit);
+  font-size: 0.86em;
+}
+.plan-status-hint {
+  margin-left: auto;
+  opacity: 0.8;
+}
+.plan-meta .link {
+  padding: 0;
+  color: var(--vscode-textLink-foreground, var(--oh-accent));
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

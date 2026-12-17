@@ -16,8 +16,12 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Queue and steering](#queue-and-steering) |  |  |
+|  | [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf) |  |  |
+|  | [Suggested next](#suggested-next) |  |  |
 |  | [Worktree sessions](#worktree-sessions) |  |  |
 |  | [Compare models](#compare-models) |  |  |
+|  | [Plans as documents](#plans-as-documents) |  |  |
+|  | [Forms for MCP servers](#forms-for-mcp-servers) |  |  |
 |  | [`!` commands](#-commands) |  |  |
 |  | [Quote and side questions](#quote-and-side-questions) |  |  |
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
@@ -576,6 +580,43 @@ A session can work in a git worktree of its own: its own branch and its own fold
 - **Side by side** opens an editor tab with the question and one column per model (engine, time, tokens, cost, the whole answer), **Continue with …** and **Copy** under each, and a status line with the total cost and which was faster, cheaper and read more files. **Highlight differences** is the only extra model call, made only when you click it: the cheapest priced model of the session's engine writes "Both: … Differ: …" (one small request, shown with its cost), and the sentences only one answer says are marked. **Add a model** adds a third column.
 - **Agents that edit** (build mode, in a git repository): both models work as agents, each in a new session in a worktree of its own (see [Worktree sessions](#worktree-sessions)), with this conversation attached as context. Your folder is not touched. The card shows each agent's time, cost, files and lines changed; **Review changes** opens its diff; **Keep Sonnet's changes** merges that worktree into your folder and removes the other; **Discard both** removes both. OpenHub does not run your tests: open an agent's session from History to see what it ran. A permission request from an agent shows up as a session that needs you.
 
+### Plans as documents
+
+When the agent proposes a plan and waits for you, OpenHub opens it as a document in an editor tab, **plan.md · <session name>**, and puts a card above the message box: **Plan waiting for you**, with **Open plan** and **Approve and build**.
+
+- **Comment on a line**: click its number (Shift+click another number to take in a range), or select lines and press `Ctrl+Shift+M` (`Cmd+Shift+M` on a Mac). Type the comment and press **Add comment** (`Ctrl+Enter`). Comments are listed beside the plan with their line numbers; the × removes one.
+- **Send comments**: the agent gets each commented line quoted with your comment and is asked to revise the plan. Its new version replaces the document (the card says "version 2"), and the comments start over.
+- **Edit as text**: change the plan yourself. Your version goes with the approval or with the comments, and **Use the agent's version** goes back.
+- **Approve and build**: the agent starts on the plan.
+
+The status line under the document says where things are: "plan waiting for you", "the agent is revising the plan", "plan approved, the agent is building". `opencodeHub.plan.openAsDocument` set to `false` keeps the tab closed until you click **Open plan**.
+
+| Engine | Where the plan comes from | Approve and build | Send comments |
+|---|---|---|---|
+| Claude Code | Plan mode (`opencodeHub.claudeCode.permissionMode` set to `plan`, or the model entering it itself): the plan it hands to `ExitPlanMode` | Approves the plan. An edited plan reaches Claude as "Approved Plan (edited by user)". Started in plan mode by the setting, the conversation then goes on with file edits allowed (`acceptEdits`) | Declines with your comments as the reason; Claude revises the plan and asks again, in the same reply |
+| opencode | An answer of the `plan` agent that lists at least two steps (plain answers stay in the chat) | Switches to the `build` agent and sends "The plan is approved. Build it now." (with your edited plan when you changed it) | Sends your comments as your next message to the `plan` agent; its next answer is the new version |
+| Codex, Direct BYOK, Copilot | No plan step: nothing changes | | |
+
+A plan is never approved by Auto mode. Stopping the reply while a Claude Code plan waits closes it.
+
+### Forms for MCP servers
+
+An MCP server can ask you for details in the middle of a tool call (MCP *elicitation*): a Jira server for the project and summary of a ticket, a booking server for your name and a date. OpenHub shows its request as a form above the message box, **<server> needs a few details**, with the server's message and one field per detail it asked for: text, email, address, date, number (with its limits), a yes/no box, or a choice. Required fields are marked with *.
+
+- **Send** checks every field first (required, a number within its limits, an email address, a date) and says under a field what is wrong; nothing goes out until the form is right.
+- **Decline**: the call goes on without the details.
+- **Cancel the call**: the tool call ends.
+
+Only what you type in the form goes to that server, and nothing of it is saved. The form waits as long as you need (the tool call's own time limit is paused meanwhile); **Stop** cancels it.
+
+| Engine | Forms from MCP servers |
+|---|---|
+| Direct BYOK, Copilot | Yes. OpenHub runs the MCP servers in `opencodeHub.mcp.servers` itself and tells them it can take requests for input |
+| Claude Code | Yes, with `opencodeHub.claudeCode.keepProcess` on (the default): Claude Code passes the server's request to OpenHub. With it off (a process per message), Claude Code has nobody to ask and cancels the request |
+| OpenCode 2 | OpenCode 2 takes the request itself and turns it into one of its forms, which OpenHub shows as a question card |
+| OpenCode 1 | No: it does not tell MCP servers it can ask you, so a server that needs details has to do without |
+| Codex | No: `codex exec` cannot ask anyone, so it cancels such a call |
+
 ### Visual answers (HTML previews)
 
 `/preview <request>` asks the model to answer with a visual instead of prose: a report, a chart, a diagram, a comparison table, a mock-up. For example `/preview a bar chart of the ten largest files in src` or `/preview compare the three logging libraries we discussed`. The reply is drawn in the chat as part of the answer.
@@ -709,7 +750,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 | Engine | Where servers are defined | What the toggle does |
 |---|---|---|
 | opencode | `mcp` in `opencode.json` | Connects or disconnects the server in the running opencode instance |
-| Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval |
+| Direct BYOK, Copilot | `opencodeHub.mcp.servers` in VS Code settings | Connects or disconnects the extension's own MCP client. Tool calls ask for your approval. A server that asks for details gets a form in the chat ([Forms for MCP servers](#forms-for-mcp-servers)) |
 | Claude Code | `.mcp.json`, `~/.claude.json` | Starts the CLI with only the enabled servers. A change takes effect with your next message, which starts a new process |
 | Codex | `~/.codex/config.toml` | Passes `mcp_servers.<name>.enabled` for each run |
 
@@ -908,6 +949,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |
 | `opencodeHub.chat.askQuestions` | `true` | Direct BYOK and Copilot: let the model ask you clarifying questions through the chat |
+| `opencodeHub.plan.openAsDocument` | `true` | Open a plan the agent proposes as a document in an editor tab. Off: it waits in a card in the chat until you click **Open plan** (see [Plans as documents](#plans-as-documents)) |
 | `opencodeHub.notifications.approval`, `.question` | `desktop` | How far a request for approval, or a question, is told: `off`, `openhub`, `vscode` or `desktop` (see [Notification settings](#notification-settings)) |
 | `opencodeHub.notifications.finished`, `.failed` | `vscode` | The same for a session that finished, or stopped with an error, while you were elsewhere |
 | `opencodeHub.notifications.sound` | `false` | A short sound with each notification |
@@ -962,6 +1004,8 @@ A custom provider looks like this:
 - `!` command cards stay in the window they were run in; after a reload the logs in `.openhub/shell/` are still there, the cards are not. Interactive commands (ones that wait for you to type) cannot be answered from the chat: run those in the terminal.
 - Keeping the computer awake works only while VS Code is open, and on battery it lets the computer sleep.
 - Steer now cannot be taken back once the agent has the message. OpenCode 1 and Codex cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
+- Plans as documents: Claude Code's plan comes from its plan mode, and opencode's from its `plan` agent; Codex, Direct BYOK and Copilot have no plan step. A plan lives in the window: after a reload, a Claude Code plan that still waits is gone with the reply that asked (send the message again).
+- Forms for MCP servers need an engine that passes the server's request on: Direct BYOK, Copilot and Claude Code (with `keepProcess` on) do; OpenCode 1 and Codex do not.
 - Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.
 
 ## Development

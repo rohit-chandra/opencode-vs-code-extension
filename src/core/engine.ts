@@ -1,3 +1,5 @@
+import type { FormReply } from '../shared/elicitation';
+import type { PlanReply } from '../shared/plan';
 import type {
   AgentInfo,
   AuthMode,
@@ -173,6 +175,10 @@ export interface Engine {
   sessionActivity?(sessionId: string): Promise<SessionActivity>;
   replyPermission?(sessionId: string, requestId: string, reply: PermissionReply): Promise<void>;
   replyQuestion?(sessionId: string, requestId: string, answers: string[][] | null): Promise<void>;
+  /** Answer an MCP server's request for input (a `QuestionRequest` with `form`). */
+  replyForm?(sessionId: string, requestId: string, reply: FormReply): Promise<void>;
+  /** Approve the plan the agent waits on, or send it back with comments (a `QuestionRequest` with `plan`). */
+  replyPlan?(sessionId: string, requestId: string, reply: PlanReply): Promise<void>;
   /** A copy of the session. With `messageId`: a copy that ends just before that message. */
   forkSession?(sessionId: string, messageId?: string): Promise<SessionInfo>;
   /**

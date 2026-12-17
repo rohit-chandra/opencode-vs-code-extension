@@ -132,6 +132,8 @@ export function permissionText(p: PermissionRequest): string {
 }
 
 export function questionText(q: QuestionRequest): string {
+  if (q.plan) return 'Plan waiting for you';
+  if (q.form) return `${q.form.server} needs a few details`;
   const first = q.questions[0]?.question?.trim();
   return first ? `Asked: ${firstLine(first)}` : 'Asked a question';
 }

@@ -66,6 +66,7 @@ const EMPTY: ViewState = {
   changes: { turns: [], session: [] },
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
+  plan: undefined,
 };
 
 /** A side question as the sheet shows it. */

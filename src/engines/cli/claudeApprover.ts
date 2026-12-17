@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import { QUESTIONS_SKIPPED, answersByQuestion, parseQuestions } from '../../shared/questions';
+import type { PlanReply } from '../../shared/plan';
 import type { PermissionReply, PermissionRequest, QuestionItem } from '../../shared/types';
 
 /**
@@ -21,6 +22,9 @@ import type { PermissionReply, PermissionRequest, QuestionItem } from '../../sha
 /** Claude Code's tool for asking the user clarifying questions. */
 export const ASK_TOOL = 'AskUserQuestion';
 
+/** Claude Code's tool for ending plan mode: it carries the plan and waits for the user's approval. */
+export const PLAN_TOOL = 'ExitPlanMode';
+
 export const APPROVER_SERVER = 'ochub_approver';
 export const APPROVER_TOOL = `mcp__${APPROVER_SERVER}__approve`;
 
@@ -28,10 +32,16 @@ type Ask = (request: Omit<PermissionRequest, 'id' | 'sessionId'>) => Promise<Per
 /** Resolves to one list of answers per question, or `null` when the user skips them. */
 type AskQuestions = (questions: QuestionItem[]) => Promise<string[][] | null>;
 
-/** What one reply answers with: where its approvals and questions are shown. */
-interface TurnCallbacks {
+/** Resolves to the user's decision on a plan, or `null` when the reply stopped first. */
+type AskPlan = (plan: { text: string; callId?: string }) => Promise<PlanReply | null>;
+
+/** What one reply answers with: where its approvals, questions and plans are shown. */
+export interface TurnCallbacks {
   ask: Ask;
   questions: AskQuestions;
+  plan?: AskPlan;
+  /** The permission mode an approved plan switches to (Claude Code's `setMode`), when one is needed. */
+  buildMode?: string;
 }
 
 interface Bridge {
@@ -45,7 +55,7 @@ interface Bridge {
 export interface ApproverHandle {
   server: Record<string, unknown>;
   /** Route requests to this reply from now on (a process kept open answers one reply after another). */
-  use(ask: Ask, questions: AskQuestions): void;
+  use(turn: TurnCallbacks): void;
   /** The reply is over: until the next `use`, requests are denied. */
   release(): void;
   /** Forget the bridge; its token stops working. */
@@ -60,14 +70,14 @@ export class ClaudeApprover {
   constructor(private readonly storageDir: string) {}
 
   /**
-   * Open a bridge for one Claude Code process. With `ask` and `questions` it answers for a
-   * reply straight away (one process per message); a process that is kept open calls `use`
-   * at the start of every reply instead, and `release` at its end.
+   * Open a bridge for one Claude Code process. With `turn` it answers for a reply straight
+   * away (one process per message); a process that is kept open calls `use` at the start of
+   * every reply instead, and `release` at its end.
    */
-  async open(always: Set<string>, ask?: Ask, questions?: AskQuestions): Promise<ApproverHandle> {
+  async open(always: Set<string>, turn?: TurnCallbacks): Promise<ApproverHandle> {
     await this.listen();
     const token = randomBytes(24).toString('hex');
-    const bridge: Bridge = { turn: ask && questions ? { ask, questions } : undefined, always };
+    const bridge: Bridge = { turn, always };
     this.turns.set(token, bridge);
     const script = await this.writeScript();
     return {
@@ -78,7 +88,7 @@ export class ClaudeApprover {
         // In VS Code `process.execPath` is Electron; this makes it behave as plain Node.
         env: { ELECTRON_RUN_AS_NODE: '1', OCHUB_APPROVER_URL: `http://127.0.0.1:${this.port}/approve`, OCHUB_APPROVER_TOKEN: token },
       },
-      use: (a, q) => void (bridge.turn = { ask: a, questions: q }),
+      use: (t) => void (bridge.turn = t),
       release: () => void (bridge.turn = undefined),
       close: () => void this.turns.delete(token),
     };
@@ -133,6 +143,18 @@ export class ClaudeApprover {
         const answers = await turn.questions(questions).catch(() => null);
         return reply(200, answers ? { behavior: 'allow', updatedInput: { ...input, answers: answersByQuestion(questions, answers) } } : { behavior: 'deny', message: QUESTIONS_SKIPPED });
       }
+    }
+    // A plan for approval (plan mode): shown as the plan document. Approving may carry the
+    // user's own version of the plan (`plan`), which Claude Code reads as "edited by user";
+    // comments go back as the reason for not approving yet, and Claude revises the plan.
+    const planned = tool === PLAN_TOOL && typeof input.plan === 'string' && input.plan.trim() ? input.plan : undefined;
+    if (planned !== undefined && turn.plan) {
+      const decision = await turn.plan({ text: planned, callId: body.tool_use_id }).catch(() => null);
+      if (!decision) return reply(200, { behavior: 'deny', message: 'The user stopped before deciding on the plan.' });
+      if (decision.action === 'revise') return reply(200, { behavior: 'deny', message: decision.message });
+      const approved: Record<string, unknown> = { behavior: 'allow', updatedInput: decision.plan !== undefined && decision.plan !== planned ? { ...input, plan: decision.plan } : input };
+      if (turn.buildMode) approved.updatedPermissions = [{ type: 'setMode', mode: turn.buildMode, destination: 'session' }];
+      return reply(200, approved);
     }
     if (bridge.always.has(tool)) return reply(200, { behavior: 'allow', updatedInput: input });
     const answer = await turn.ask(describe(tool, input, body.tool_use_id)).catch((): PermissionReply => 'reject');

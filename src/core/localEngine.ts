@@ -11,6 +11,8 @@ import { cleanMessageText } from '../shared/sessionTitle';
 import { clipOutput } from '../shared/steps';
 import { truncate } from './slashCommands';
 import { estimateCost } from './usageLedger';
+import type { FormReply, FormRequest } from '../shared/elicitation';
+import type { PlanReply } from '../shared/plan';
 import { QUESTIONS_SKIPPED, answersAsText, parseQuestions } from '../shared/questions';
 import { addUsage, approvalMode, emptyUsage } from '../shared/types';
 import type {
@@ -756,6 +758,62 @@ export abstract class LocalEngine implements Engine {
 
   async replyQuestion(_sessionId: string, requestId: string, answers: string[][] | null): Promise<void> {
     this.pendingQuestions.get(requestId)?.resolve(answers);
+  }
+
+  /* ---------------------------------------------------- forms and plans */
+
+  private pendingForms = new Map<string, (reply: FormReply) => void>();
+
+  /**
+   * An MCP server asks for input: show its form in the chat and wait. The request stays until
+   * the user answers or the turn stops; stopping answers `cancel`. Never answered automatically.
+   */
+  protected askForm(sessionId: string, form: FormRequest, signal: AbortSignal): Promise<FormReply> {
+    if (signal.aborted) return Promise.resolve({ action: 'cancel' });
+    const id = newId('frm');
+    return new Promise<FormReply>((resolve) => {
+      const done = (reply: FormReply) => {
+        if (!this.pendingForms.delete(id)) return;
+        signal.removeEventListener('abort', onAbort);
+        this.emit({ type: 'question.resolved', sessionId, requestId: id });
+        resolve(reply);
+      };
+      const onAbort = () => done({ action: 'cancel' });
+      this.pendingForms.set(id, done);
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.emit({ type: 'question.asked', request: { id, sessionId, questions: [], form } });
+    });
+  }
+
+  async replyForm(_sessionId: string, requestId: string, reply: FormReply): Promise<void> {
+    this.pendingForms.get(requestId)?.(reply);
+  }
+
+  private pendingPlans = new Map<string, (reply: PlanReply | null) => void>();
+
+  /**
+   * The agent proposes a plan and waits for the user's decision. Resolves to `null` when the
+   * turn stops first. Never answered automatically, in Auto mode either.
+   */
+  protected askPlan(sessionId: string, plan: { text: string; callId?: string }, signal: AbortSignal): Promise<PlanReply | null> {
+    if (signal.aborted) return Promise.resolve(null);
+    const id = newId('pln');
+    return new Promise<PlanReply | null>((resolve) => {
+      const done = (reply: PlanReply | null) => {
+        if (!this.pendingPlans.delete(id)) return;
+        signal.removeEventListener('abort', onAbort);
+        this.emit({ type: 'question.resolved', sessionId, requestId: id });
+        resolve(reply);
+      };
+      const onAbort = () => done(null);
+      this.pendingPlans.set(id, done);
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.emit({ type: 'question.asked', request: { id, sessionId, questions: [], plan } });
+    });
+  }
+
+  async replyPlan(_sessionId: string, requestId: string, reply: PlanReply): Promise<void> {
+    this.pendingPlans.get(requestId)?.(reply);
   }
 
   /** Whether models on engines without a question tool of their own are offered `ask_user`. */

@@ -4805,6 +4805,195 @@ await test('compare: two agents that edit, each in its own worktree', async () =
   await t.page.close();
 });
 
+/** A plan Claude Code waits on, with two comments on it (the plan document and its card). */
+const PLAN_TEXT = '# Plan: keep money in cents\n\n1. Add toCents() and roundHalfUp() in src/money.ts, with tests.\n2. Change vatFor() and total() to work in cents.\n3. Migrate the invoices table: amount REAL → amount_cents INTEGER.\n4. Update the refunds list to format cents for display.\n5. Run the full test suite and the e2e refunds flow.\n\nFiles: 6 · Risky: step 3 changes the database';
+const planDoc = {
+  engine: 'claude-code',
+  sessionId: 'ses_1',
+  sessionTitle: 'Refund rounding',
+  source: 'Claude Code · Sonnet 5.5',
+  text: PLAN_TEXT,
+  status: 'waiting',
+  requestId: 'pln_1',
+  comments: [
+    { id: 'c1', line: 4, quote: '2. Change vatFor() and total() to work in cents.', text: 'Keep the old function names, other modules import them.' },
+    { id: 'c2', line: 5, quote: '3. Migrate the invoices table: amount REAL → amount_cents INTEGER.', text: 'No migration in this change. Convert at read time and leave a TODO.' },
+  ],
+  revision: 1,
+};
+const planState = { ...conversation, engine: 'claude-code', activity: 'busy', plan: planDoc, questions: [{ id: 'pln_1', sessionId: 'ses_1', questions: [], plan: { text: PLAN_TEXT } }] };
+
+await test('plan document: numbered lines, comments, approve, send comments and edit as text', async () => {
+  const t = await open('dark', 1200, 760, '&surface=plan');
+  await t.host({ type: 'state', state: planState });
+  await t.page.waitForSelector('.plan-doc .plan-row');
+  assert.equal(await t.page.$('.composer'), null, 'the plan tab draws the plan only');
+  assert.match(await t.text('.plan-name'), /plan\.md · Refund rounding/);
+  assert.equal(await t.page.$$eval('.plan-row', (els) => els.length), 9);
+  assert.equal(await t.text('.plan-count'), '2 comments');
+  assert.deepEqual(await t.page.$$eval('.plan-row.commented', (els) => els.map((e) => e.dataset.line)), ['4', '5']);
+  assert.deepEqual(await t.page.$$eval('.plan-comment .plan-comment-ref', (els) => els.map((e) => e.textContent)), ['line 4', 'line 5']);
+  assert.match(await t.text('.plan-status'), /plan waiting for you/);
+  await sleep(200);
+  await t.shot('95-plan-document');
+
+  // Click a number, Shift+click another: a comment on lines 6-7.
+  await t.page.click('.plan-row[data-line="6"] .plan-num');
+  await t.page.keyboard.down('Shift');
+  await t.page.click('.plan-row[data-line="7"] .plan-num');
+  await t.page.keyboard.up('Shift');
+  await t.page.waitForSelector('.plan-comment.new textarea');
+  assert.equal(await t.text('.plan-comment.new .plan-comment-ref'), 'lines 6-7');
+  await t.page.type('.plan-comment.new textarea', 'Show cents with two decimals.');
+  await sleep(150);
+  await t.shot('96-plan-commenting');
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.up('Control');
+  assert.deepEqual(await t.posted('planComment'), [{ type: 'planComment', line: 6, endLine: 7, text: 'Show cents with two decimals.' }]);
+  assert.equal(await t.page.$('.plan-comment.new'), null);
+
+  // Select text across lines and press Ctrl+Shift+M.
+  await t.page.evaluate(() => {
+    const a = document.querySelector('.plan-row[data-line="3"] .plan-line');
+    const b = document.querySelector('.plan-row[data-line="4"] .plan-line');
+    const r = document.createRange();
+    r.setStart(a.firstChild, 0);
+    r.setEnd(b.firstChild, 1);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(r);
+  });
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.down('Shift');
+  await t.page.keyboard.press('KeyM');
+  await t.page.keyboard.up('Shift');
+  await t.page.keyboard.up('Control');
+  await t.page.waitForSelector('.plan-comment.new');
+  assert.equal(await t.text('.plan-comment.new .plan-comment-ref'), 'lines 3-4');
+  await t.page.keyboard.press('Escape');
+
+  await t.clearPosted();
+  await t.page.click('.plan-actions .btn.primary');
+  assert.deepEqual(await t.posted('planApprove'), [{ type: 'planApprove' }]);
+  await t.page.click('.plan-actions .btn:nth-of-type(2)');
+  assert.deepEqual(await t.posted('planSendComments'), [{ type: 'planSendComments' }]);
+  await t.page.click('.plan-comment .plan-comment-remove');
+  assert.deepEqual(await t.posted('planCommentRemove'), [{ type: 'planCommentRemove', id: 'c1' }]);
+
+  // Edit as text: the whole plan in a text box; Save sends the user's version.
+  await t.page.click('.plan-actions .btn.quiet');
+  await t.page.waitForSelector('.plan-editor');
+  await t.page.$eval('.plan-editor', (el) => el.setSelectionRange(el.value.length, el.value.length));
+  await t.page.type('.plan-editor', '\n6. Ship behind a flag.');
+  await t.page.click('.plan-actions .btn.primary');
+  const [edit] = await t.posted('planEdit');
+  assert.equal(edit.text, `${PLAN_TEXT}\n6. Ship behind a flag.`);
+  await t.host({ type: 'patch', patch: { plan: { ...planDoc, edited: edit.text } } });
+  await t.page.waitForSelector('.plan-edited');
+  assert.equal(await t.page.$$eval('.plan-row', (els) => els.length), 10);
+
+  // Revising: no buttons, the status says so. No plan: an empty page that says why.
+  await t.host({ type: 'patch', patch: { plan: { ...planDoc, status: 'revising' } } });
+  assert.equal(await t.page.$('.plan-actions .btn'), null);
+  assert.match(await t.text('.plan-status'), /revising/);
+  await t.host({ type: 'patch', patch: { plan: null } });
+  await t.page.waitForSelector('.plan-doc.empty');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('plan card in the chat: open the plan or approve it', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: planState });
+  await t.page.waitForSelector('.plan-card');
+  assert.equal(await t.text('.plan-card .request-title'), 'Plan waiting for you');
+  assert.equal(await t.text('.plan-card-title'), 'Plan: keep money in cents');
+  assert.match(await t.text('.plan-card-meta'), /9 lines · 2 comments/);
+  // The plan's request is not drawn as a question as well.
+  assert.equal(await t.page.$('.question-card'), null);
+  assert.equal(await statusText(t), 'Plan waiting for you');
+  await sleep(400);
+  await t.shot('97-plan-card');
+  await t.page.click('.plan-card .btn.primary');
+  assert.deepEqual(await t.posted('planOpen'), [{ type: 'planOpen' }]);
+  await t.page.click('.plan-card .request-actions .btn:nth-child(2)');
+  assert.deepEqual(await t.posted('planApprove'), [{ type: 'planApprove' }]);
+  await t.host({ type: 'patch', patch: { plan: { ...planDoc, status: 'revising', revision: 2 } } });
+  assert.equal(await t.text('.plan-card .request-title'), 'The agent is revising the plan');
+  await t.host({ type: 'patch', patch: { plan: { ...planDoc, status: 'approved' }, questions: [] } });
+  await t.page.waitForFunction(() => !document.querySelector('.plan-card'));
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+/** An MCP server that asks for input (MCP elicitation), as the form card shows it. */
+const jiraForm = {
+  id: 'frm_1',
+  sessionId: 'ses_1',
+  questions: [],
+  form: {
+    server: 'jira',
+    message: 'Open a ticket for the export rounding bug.',
+    fields: [
+      { name: 'project', label: 'Project', required: true, kind: 'enum', options: [{ value: 'BILL', label: 'BILL · Billing' }, { value: 'WEB', label: 'WEB · Website' }, { value: 'OPS', label: 'OPS · Operations' }, { value: 'APP', label: 'APP · Mobile app' }, { value: 'DATA', label: 'DATA · Data' }], default: 'BILL' },
+      { name: 'type', label: 'Type', required: true, kind: 'enum', options: [{ value: 'bug', label: 'Bug' }, { value: 'task', label: 'Task' }, { value: 'story', label: 'Story' }], default: 'bug' },
+      { name: 'summary', label: 'Summary', required: true, kind: 'text', maxLength: 120, default: 'CSV export rounds per line (1¢ drift)' },
+      { name: 'reporter', label: 'Your email', required: true, kind: 'text', format: 'email', description: 'For updates on the ticket' },
+      { name: 'points', label: 'Story points', required: false, kind: 'integer', minimum: 1, maximum: 13 },
+      { name: 'assignMe', label: 'Assign to me', required: false, kind: 'boolean', default: true },
+    ],
+  },
+};
+
+await test('MCP form: fields from the schema, checks before Send, Decline and Cancel', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation, activity: 'busy', questions: [jiraForm] } });
+  await t.page.waitForSelector('.mcp-form');
+  assert.match(await t.text('.mcp-form-title'), /jira needs a few details/);
+  assert.equal(await t.text('.mcp-form-note'), 'Only what you type here goes to the jira server.');
+  assert.equal(await statusText(t), 'The agent is waiting for the form above');
+  assert.equal(await t.page.$eval('select#mcpf-frm_1-project', (e) => e.value), 'BILL');
+  assert.deepEqual(await t.page.$$eval('.mcp-choice', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-checked')])), [['Bug', 'true'], ['Task', 'false'], ['Story', 'false']]);
+  assert.equal(await t.page.$eval('#mcpf-frm_1-reporter', (e) => e.type), 'email');
+  assert.equal(await t.page.$eval('#mcpf-frm_1-assignMe', (e) => e.checked), true);
+  await sleep(400);
+  await t.shot('98-mcp-form');
+
+  // Send with a missing email and too many points: nothing is sent, the fields say why.
+  await t.page.type('#mcpf-frm_1-points', '20');
+  await t.page.click('.mcp-form .btn.primary');
+  assert.deepEqual(await t.posted('formReply'), []);
+  assert.deepEqual(await t.page.$$eval('.mcp-error', (els) => els.map((e) => e.textContent)), ['Required.', 'At most 13.']);
+  assert.equal(await t.text('.mcp-form-errors'), '2 fields need a fix');
+  await sleep(200);
+  await t.shot('99-mcp-form-error');
+
+  await t.page.type('#mcpf-frm_1-reporter', 'not-an-email');
+  await t.page.click('.mcp-form .btn.primary');
+  assert.deepEqual(await t.page.$$eval('.mcp-error', (els) => els.map((e) => e.textContent)), ['Enter an email address, like name@example.com.', 'At most 13.']);
+  const retype = async (sel, value) => {
+    await t.page.focus(sel);
+    await t.page.keyboard.down('Control');
+    await t.page.keyboard.press('KeyA');
+    await t.page.keyboard.up('Control');
+    await t.page.keyboard.press('Backspace');
+    await t.page.type(sel, value);
+  };
+  await retype('#mcpf-frm_1-reporter', 'ann@example.com');
+  await retype('#mcpf-frm_1-points', '3');
+  await t.page.click('.mcp-choice:nth-child(2)');
+  await t.page.click('.mcp-form .btn.primary');
+  assert.deepEqual(await t.posted('formReply'), [{ type: 'formReply', requestId: 'frm_1', action: 'accept', content: { project: 'BILL', type: 'task', summary: 'CSV export rounds per line (1¢ drift)', reporter: 'ann@example.com', points: 3, assignMe: true } }]);
+  await t.clearPosted();
+  await t.page.click('.mcp-form .request-actions .btn:nth-child(2)');
+  assert.deepEqual(await t.posted('formReply'), [{ type: 'formReply', requestId: 'frm_1', action: 'decline' }]);
+  await t.clearPosted();
+  await t.page.click('.mcp-form .request-actions .btn.quiet');
+  assert.deepEqual(await t.posted('formReply'), [{ type: 'formReply', requestId: 'frm_1', action: 'cancel' }]);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

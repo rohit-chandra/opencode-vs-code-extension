@@ -395,7 +395,7 @@ export function App() {
       </div>
 
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} />}
-      <Requests permissions={s.permissions} questions={s.questions} />
+      <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       {panel === 'none' && !detail && <AttentionBanner s={s} />}
       <Scheduled s={s} />
       <Queue s={s} />

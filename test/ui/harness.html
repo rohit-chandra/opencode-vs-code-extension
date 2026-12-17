@@ -65,6 +65,9 @@
   // ?view=compare: the side-by-side tab of a comparison, as its editor tab loads the bundle.
   const view = new URLSearchParams(location.search).get('view');
   if (view) document.getElementById('root').dataset.view = view;
+  // ?surface=plan: the plan's own editor tab instead of the chat.
+  const surface = new URLSearchParams(location.search).get('surface');
+  if (surface) document.getElementById('root').dataset.surface = surface;
 </script>
 <script nonce="harness" src="/dist/webview.js"></script>
 </body>

@@ -218,6 +218,11 @@ export class FakeHost implements ControllerHost {
     this.githubAsked.push(create);
     return this.githubSession;
   }
+  /** Titles of the plan tabs opened, in order. */
+  plansOpened: string[] = [];
+  async openPlan(title: string) {
+    this.plansOpened.push(title);
+  }
 
   /** Wait until the mirrored view satisfies a predicate. */
   async until(pred: (v: ViewState) => boolean, timeoutMs = 60_000, what = 'condition'): Promise<ViewState> {

@@ -359,7 +359,7 @@ export class DirectEngine extends LocalEngine {
         }
         assistant.tool(call.id, { status: 'running' });
         try {
-          const r = await this.mcp.call(tool, args, signal);
+          const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id);
           done(r.text, r.isError);
         } catch (err) {
           if (signal.aborted) return;

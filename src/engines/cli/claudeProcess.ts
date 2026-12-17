@@ -163,7 +163,7 @@ export class ClaudeProcess {
   private stderr = '';
   private exit: { code: number | null } | undefined;
   private closed: Promise<void>;
-  private current: { onEvent(ev: Record<string, unknown>): void; tracker: TurnEndTracker; finish(outcome: TurnOutcome): void; settle?: ReturnType<typeof setTimeout>; listening: boolean } | undefined;
+  private current: { onEvent(ev: Record<string, unknown>): void; onRequest?: (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>; tracker: TurnEndTracker; finish(outcome: TurnOutcome): void; settle?: ReturnType<typeof setTimeout>; listening: boolean } | undefined;
   /** A stopped reply that is still winding down; the next reply waits for it. */
   private winding: Promise<void> | undefined;
   private interrupts = 0;
@@ -240,7 +240,8 @@ export class ClaudeProcess {
 
   private onEvent(ev: Record<string, unknown>): void {
     this.readyMs ??= Date.now() - this.startedAt;
-    if (ev.type === 'control_response' || ev.type === 'control_request' || ev.type === 'keep_alive') return;
+    if (ev.type === 'control_request') return void this.onControlRequest(ev);
+    if (ev.type === 'control_response' || ev.type === 'keep_alive') return;
     if (typeof ev.session_id === 'string' && (ev.type === 'result' || (ev.type === 'system' && ev.subtype === 'init'))) this.cliSessionId = ev.session_id;
     if (ev.type === 'system' && ev.subtype === 'init') this.lastInit = ev;
     if (ev.type === 'result' && typeof ev.total_cost_usd === 'number' && ev.total_cost_usd >= 0) this.lastCost = ev.total_cost_usd;
@@ -265,7 +266,26 @@ export class ClaudeProcess {
    * is over. Stopping (`signal`) interrupts the reply and keeps the process when the CLI can do
    * that cleanly; otherwise the process is killed, and the next message starts a new one.
    */
-  async turn(line: string, signal: AbortSignal, onEvent: (ev: Record<string, unknown>) => void): Promise<TurnOutcome> {
+  /**
+   * A request of the CLI's own (`control_request`). An MCP server asking for input
+   * (`elicitation`) goes to the reply that is running; without one it is cancelled. Other
+   * requests are left alone, as before.
+   */
+  private async onControlRequest(ev: Record<string, unknown>): Promise<void> {
+    const id = typeof ev.request_id === 'string' ? ev.request_id : undefined;
+    const request = ev.request && typeof ev.request === 'object' ? (ev.request as Record<string, unknown>) : undefined;
+    if (!id || !request || request.subtype !== 'elicitation') return;
+    const answer = this.current?.onRequest;
+    let response: Record<string, unknown> | undefined;
+    try {
+      response = answer ? await answer(request) : undefined;
+    } catch {
+      response = undefined;
+    }
+    this.write({ type: 'control_response', response: { subtype: 'success', request_id: id, response: response ?? { action: 'cancel' } } });
+  }
+
+  async turn(line: string, signal: AbortSignal, onEvent: (ev: Record<string, unknown>) => void, onRequest?: (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>): Promise<TurnOutcome> {
     await this.winding;
     if (this.exit) return { exited: true, code: this.exit.code, stderr: this.stderr };
     if (signal.aborted) return { exited: false, code: null, stderr: '' };
@@ -276,6 +296,7 @@ export class ClaudeProcess {
     return new Promise<TurnOutcome>((resolve) => {
       const cur = {
         onEvent,
+        onRequest,
         tracker: new TurnEndTracker(),
         listening: true,
         settle: undefined as ReturnType<typeof setTimeout> | undefined,

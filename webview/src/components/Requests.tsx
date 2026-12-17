@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PlanDoc } from '../../../src/shared/plan';
 import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
 import { send } from '../store';
+import { McpFormCard } from './McpForm';
+import { PlanCard } from './Plan';
 
 /** The message box: answering a prompt hands the keyboard back to it. */
 const messageBox = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
@@ -13,11 +16,15 @@ const REPLIES = [
 ] as const;
 
 /**
- * Permission and question prompts raised by the agent; pinned above the composer until answered.
+ * Permission and question prompts raised by the agent, an MCP server's form, and the plan
+ * that waits; pinned above the composer until answered. A plan's request is answered from
+ * its card and document, not drawn as a question.
  * A prompt never takes the focus: what you are typing stays in the message box, and Enter or a
- * number typed there does not answer it. Alt+1, Alt+2 and Alt+3 answer the first one.
+ * number typed there does not answer it. Alt+1, Alt+2 and Alt+3 answer the first permission.
  */
-export function Requests({ permissions, questions }: { permissions: PermissionRequest[]; questions: QuestionRequest[] }) {
+export function Requests({ permissions, questions: all, plan }: { permissions: PermissionRequest[]; questions: QuestionRequest[]; plan?: PlanDoc }) {
+  const questions = all.filter((q) => !q.plan);
+  const showPlan = !!plan && plan.status !== 'approved';
   const first = permissions[0];
   useEffect(() => {
     if (!first) return;
@@ -31,15 +38,14 @@ export function Requests({ permissions, questions }: { permissions: PermissionRe
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [first?.id]);
-  if (permissions.length === 0 && questions.length === 0) return null;
+  if (permissions.length === 0 && questions.length === 0 && !showPlan) return null;
   return (
     <div class="requests">
+      {showPlan && <PlanCard plan={plan} />}
       {permissions.map((p, i) => (
         <Permission key={p.id} request={p} first={i === 0} />
       ))}
-      {questions.map((q) => (
-        <Question key={q.id} request={q} />
-      ))}
+      {questions.map((q) => (q.form ? <McpFormCard key={q.id} request={q} /> : <Question key={q.id} request={q} />))}
     </div>
   );
 }

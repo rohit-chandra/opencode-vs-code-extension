@@ -7,6 +7,7 @@ import type { NextTask } from './followUp';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
 import type { PlanDoc } from './plan';
+import type { MarkAction, SessionMark } from './sessionStates';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -33,6 +34,10 @@ import type {
 } from './types';
 
 export type AvatarStyle = 'buddy' | 'dots';
+
+/** Where a file link in a reply opens (`opencodeHub.fileLinks.open`): the editor in front, to the side, or a preview tab. */
+export type FileLinkMode = 'here' | 'side' | 'preview';
+export const FILE_LINK_MODES: FileLinkMode[] = ['here', 'side', 'preview'];
 
 /** Everything the chat view renders. The host owns it; the webview holds a mirror. */
 export interface ViewState {
@@ -122,6 +127,10 @@ export interface ViewState {
   compare: CompareState;
   /** The open session's plan that waits for the user (or is being revised), shown as a document. */
   plan: PlanDoc | undefined;
+  /** OpenHub's own states of this folder's sessions, by `engine|sessionId` (see `src/shared/sessionStates.ts`). */
+  sessionMarks: Record<string, SessionMark>;
+  /** Where file links in replies open. Ctrl/Cmd-click always opens to the side. */
+  fileLinks: FileLinkMode;
 }
 
 export type HostToWebview =
@@ -259,7 +268,14 @@ export type WebviewToHost =
   | { type: 'testNotification' }
   | { type: 'usageRefresh' }
   | { type: 'usageReset' }
-  | { type: 'openFile'; path: string }
+  /** `to: 'side'`: Ctrl/Cmd-click, which opens to the side whatever the setting says. */
+  | { type: 'openFile'; path: string; to?: 'side' }
+  /** A History row's star, hold and done (and back), or Dismiss on the card after a reload. */
+  | { type: 'sessionMark'; engine: EngineId; sessionId: string; action: MarkAction }
+  /** The card under a turn a reload cut off: Continue, Try again from the start, or Dismiss. */
+  | { type: 'resumeTurn'; action: 'continue' | 'retry' | 'dismiss' }
+  /** "Open file links" in the / menu. */
+  | { type: 'setFileLinks'; mode: FileLinkMode }
   | { type: 'openExternal'; url: string }
   | { type: 'copy'; text: string }
   /** A step's complete output, to read in an editor tab. */

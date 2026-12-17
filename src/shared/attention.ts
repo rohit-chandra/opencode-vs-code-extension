@@ -295,6 +295,11 @@ export class AttentionTracker {
     return true;
   }
 
+  /** Whether a turn of the session is running, as far as the tracker knows. */
+  isBusy(engine: EngineId, sessionId: string): boolean {
+    return !!this.entries.get(key(engine, sessionId))?.busy;
+  }
+
   /** A turn that ended while the user was looking needs no reminder. */
   endedUnseen(engine: EngineId, sessionId: string): boolean {
     const e = this.entries.get(key(engine, sessionId));

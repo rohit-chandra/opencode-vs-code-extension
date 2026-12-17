@@ -26,7 +26,10 @@ import type { TurnTiming } from '../core/turnTiming';
 import { buildIssueUrl, diagnosticsMarkdown, feedbackKind, osLabel } from '../shared/feedback';
 import { effortLabel, isCostlyEffort, matchEffort, resolveEffort } from '../shared/effort';
 import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
-import type { AvatarStyle, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
+import type { AvatarStyle, FileLinkMode, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
+import { FILE_LINK_MODES } from '../shared/protocol';
+import { CONTINUE_TEXT, endsWithQuestion, finalAnswer, keepsPartialTurn, notHeld, withMarks } from '../shared/sessionStates';
+import { SessionMarks } from './sessionMarks';
 import { previewPrompt } from '../shared/htmlPreview';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
@@ -89,7 +92,8 @@ export interface ControllerHost {
   /** Choose files; `filters` like `{ PDF: ['pdf'] }`, `many: false` for one. */
   pickFiles(options?: { title?: string; filters?: Record<string, string[]>; many?: boolean }): Promise<string[]>;
   findFiles(query: string, limit: number): Promise<{ path: string; relative: string }[]>;
-  openFile(file: string): Promise<void>;
+  /** Open a file of a reply's link or a chip. `how`: where (default: the editor in front, as a preview tab). A `:line` or `#L12` after the path goes to that line. */
+  openFile(file: string, how?: FileLinkMode): Promise<void>;
   /**
    * Open another project folder in this window. `then` is a session to open once the chat has
    * started there; the host keeps it until `takePendingSession` is called in that folder.
@@ -226,6 +230,8 @@ export class ChatController {
   readonly nextTasks: NextTasks;
   /** The + menu's terminal, GitHub and PDF items (see `moreContext.ts`). */
   readonly moreContext: MoreContext;
+  /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
+  readonly marks: SessionMarks;
 
   constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
@@ -254,6 +260,14 @@ export class ChatController {
       title: (id, sessionId) => (id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined),
       // One entry per session in the ledger, whatever the request used: it is asked for once.
       recordUsage: (id, sessionId, model, usage) => this.ledger.record({ engine: id, sessionId, messageId: `title_${sessionId}`, model, usage, sessionTitle: id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined }),
+    });
+    this.marks = new SessionMarks({
+      log: host.log,
+      state: host.state,
+      changed: (sessionMarks) => {
+        this.set({ sessionMarks });
+        this.attentionChanged();
+      },
     });
     const configured = host.config<EngineId>('defaultEngine', 'opencode');
     const saved = host.state.get<EngineId>('engine');
@@ -312,6 +326,8 @@ export class ChatController {
       worktrees: NO_WORKTREES,
       compare: NO_COMPARE,
       plan: undefined,
+      sessionMarks: this.marks.marks,
+      fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
     };
     this.makeWorktreesAndCompare(host);
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
@@ -453,6 +469,8 @@ export class ChatController {
   async activate(): Promise<void> {
     const run = ++this.activation;
     if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
+    // Turns a reload cut off and replies that asked something need the user from the start.
+    if (run === 1 && Object.keys(this.marks.marks).length) this.attentionChanged();
     const engine = this.engine;
     if (!this.host.workspaceTrusted()) {
       // Starting an engine runs executables and loads project configuration (MCP servers,
@@ -488,6 +506,7 @@ export class ChatController {
     if (last && this.state.sessions.some((s) => s.id === last)) await this.openSession(last);
     else this.set({ sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle' });
     this.set({ loading: false });
+    if (run === 1) void this.recoverCutTurns();
     this.pushUsage();
     // This folder may have been opened from another project's history, for one of its sessions.
     await this.openPendingSession();
@@ -507,6 +526,7 @@ export class ChatController {
     if (this.scheduleTimer) clearTimeout(this.scheduleTimer);
     this.scheduleTimer = undefined;
     this.disposed = true;
+    this.marks.dispose();
     this.namer.dispose();
     this.nextTasks.dispose();
     this.changeTracker.endReview();
@@ -1110,6 +1130,12 @@ export class ChatController {
     const signal = this.attention.apply(engineId, event, Date.now(), (sessionId) => this.ownerOf(engineId, sessionId));
     // A turn that ends while the user is looking at it needs no reminder.
     if (signal && (signal.event === 'finished' || signal.event === 'failed') && this.onScreen(signal.engine, signal.sessionId)) this.attention.markSeen(signal.engine, signal.sessionId);
+    // However it ended, the turn is no longer in flight; one that went idle without the tracker seeing it run is over too.
+    if (signal && (signal.event === 'finished' || signal.event === 'failed')) this.marks.turnEnded(signal.engine, signal.sessionId);
+    else if (event.type === 'session.status' && event.activity === 'idle' && !this.attention.isBusy(engineId, event.sessionId)) this.marks.turnEnded(engineId, event.sessionId);
+    if (event.type === 'session.status' && event.activity !== 'idle' && this.marks.of(engineId, event.sessionId)?.stopped) this.marks.clearStopped(engineId, event.sessionId);
+    // A finished reply that ends by asking the user something needs them like a question does.
+    if (signal?.event === 'finished') return void this.checkAsked(signal);
     if (signal) this.attentionChanged(signal);
     else this.debounce('attention', 60, () => this.attentionChanged());
   }
@@ -1144,15 +1170,95 @@ export class ChatController {
 
   private lastAttention = '';
 
+  /**
+   * Whether the turn that just finished ended by asking the user something (`endsWithQuestion`,
+   * no model call). If so the session is marked `asked` and the signal is told as a question.
+   */
+  private async checkAsked(signal: AttentionSignal): Promise<void> {
+    const { engine, sessionId } = signal;
+    let asked = false;
+    try {
+      const open = engine === this.state.engine && sessionId === this.state.sessionId;
+      const messages = open ? this.state.messages : await this.engines.get(engine)?.getMessages(sessionId);
+      const answer = messages ? finalAnswer(messages) : undefined;
+      if (answer && endsWithQuestion(answer.text) && !this.attention.isBusy(engine, sessionId)) {
+        asked = true;
+        this.marks.setAsked(engine, sessionId, { at: Date.now(), messageId: answer.messageId });
+      } else if (this.marks.of(engine, sessionId)?.asked) this.marks.setAsked(engine, sessionId, undefined);
+    } catch (e) {
+      this.host.log.debug(`Could not read the last reply of ${sessionId}: ${errorMessage(e)}`);
+    }
+    if (this.disposed) return;
+    this.attentionChanged(asked ? { ...signal, event: 'question' } : signal);
+  }
+
+  /**
+   * Turns the last window left running (see `SessionMarks`): count what they changed, and let go of
+   * one that its engine is still running (an opencode server OpenHub did not start): that one is
+   * simply followed again, with no card.
+   */
+  private async recoverCutTurns(): Promise<void> {
+    for (const t of this.marks.leftovers) {
+      const engine = this.engines.get(t.engine);
+      if (!engine || !this.marks.of(t.engine, t.sessionId)?.stopped) continue;
+      if (engine.status().state === 'ready' && engine.sessionActivity) {
+        const activity = await engine.sessionActivity(t.sessionId).catch(() => 'idle' as const);
+        if (activity !== 'idle') {
+          this.host.log.info(`${ENGINE_LABELS[t.engine]} is still running the reply of ${t.sessionId}: following it again.`);
+          this.marks.clearStopped(t.engine, t.sessionId);
+          continue;
+        }
+      }
+      if (!t.before) continue;
+      const files = await this.changeTracker.resume(t.engine, t.sessionId, t.before, t.startedAt, t.messageId, () => engine.getMessages(t.sessionId)).catch(() => undefined);
+      if (files) this.marks.setStoppedFiles(t.engine, t.sessionId, files);
+      if (t.engine === this.state.engine && t.sessionId === this.state.sessionId) this.refreshChanges();
+    }
+  }
+
+  /** VS Code is closing or reloading: turns still running are remembered as cut off (see `SessionMarks.windowClosing`). */
+  windowClosing(): void {
+    this.marks.windowClosing();
+  }
+
+  /** The buttons of the card under a turn a reload cut off. */
+  private async resumeTurn(action: 'continue' | 'retry' | 'dismiss'): Promise<void> {
+    const engine = this.state.engine;
+    const sessionId = this.state.sessionId;
+    if (!sessionId || !this.marks.of(engine, sessionId)?.stopped) return;
+    if (action === 'dismiss') return this.marks.act(engine, sessionId, 'dismissStopped');
+    if (action === 'continue' && !keepsPartialTurn(engine)) {
+      this.notify('warn', `${ENGINE_LABELS[engine]} did not keep the half-finished reply, so it cannot continue it. Try again from the start instead.`);
+      return;
+    }
+    // Sending clears the card (`turnStarted`); it stays when the message could not be sent.
+    if (action === 'continue') return this.send(CONTINUE_TEXT);
+    return this.retry();
+  }
+
+  private async setFileLinks(mode: FileLinkMode): Promise<void> {
+    if (!FILE_LINK_MODES.includes(mode)) return;
+    this.set({ fileLinks: mode });
+    await this.host.updateConfig('fileLinks.open', mode);
+  }
+
+  /** `opencodeHub.fileLinks.open` changed in VS Code's settings. */
+  onFileLinksConfigChanged(): void {
+    this.set({ fileLinks: fileLinkMode(this.host.config<string>('fileLinks.open', 'side')) });
+  }
+
   /** Recompute the attention list and everything that shows it. */
   private attentionChanged(signal?: AttentionSignal): void {
     this.cancel('attention');
-    const items = this.attention.items((engine, sessionId) => this.titleOf(engine, sessionId));
-    const wire = JSON.stringify(items);
+    const titleOf = (engine: EngineId, sessionId: string) => this.titleOf(engine, sessionId);
+    const items = withMarks(this.attention.items(titleOf), this.marks.marks, titleOf);
+    // A session on hold is out of the badges until it is taken back: holding one changes what is shown too.
+    const shown = counted(notHeld(items, this.marks.marks), this.state.notify);
+    const wire = JSON.stringify([items, shown.length]);
     if (wire !== this.lastAttention) {
       this.lastAttention = wire;
       this.set({ attention: items });
-      this.host.showAttention(counted(items, this.state.notify));
+      this.host.showAttention(shown);
       this.debounce('attentionSave', 1000, () => void this.host.state.update(UNSEEN_KEY, this.attention.unseen()));
     }
     if (signal) this.queueAlert(signal);
@@ -1322,6 +1428,7 @@ export class ChatController {
       }
       if (event.status.state === 'unavailable' && before?.state === 'ready') {
         this.attention.engineStopped(engineId);
+        this.marks.engineStopped(engineId);
         this.attentionChanged();
       }
       if (engineId === this.state.engine && event.status.state === 'unavailable' && before?.state === 'ready') {
@@ -1428,6 +1535,8 @@ export class ChatController {
           if (message) this.noteSteered(message);
         }
         if (this.waitingForAgents === this.state.sessionId && !agentsAtWork(next)) this.debounce('agentsDone', this.agentReportMs, () => this.endWaitingForAgents());
+        // The user's message that started the running turn: what a reload would key the turn's changes by.
+        if (event.type === 'message.updated' && event.message.role === 'user' && !event.message.id.startsWith('local_')) this.marks.noteTurn(engineId, event.message.sessionId, { messageId: event.message.id });
         return;
       }
       case 'permission.asked':
@@ -1476,6 +1585,8 @@ export class ChatController {
     }
     const activity = (await engine.sessionActivity?.(sessionId).catch(() => 'idle' as const)) ?? 'idle';
     if (engine !== this.engine) return;
+    // A turn a reload was thought to have cut off is still running (opencode's own server): no card.
+    if (activity !== 'idle' && this.marks.of(engine.id, sessionId)?.stopped && !this.marks.hasTurn(engine.id, sessionId)) this.marks.clearStopped(engine.id, sessionId);
     this.set({
       sessionId,
       messages: this.withShellCards(messages, sessionId),
@@ -1844,11 +1955,17 @@ export class ChatController {
     if (compareWith) this.comparer.startAnswers(engine.id, sessionId, text, input, compareWith, this.state.messages);
     this.stopRequested = false;
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
+    // In flight until it ends: a reload in between leaves the mark behind (see `SessionMarks`).
+    this.marks.turnStarted(engine.id, sessionId);
     this.lastEngineEvent = Date.now();
     this.watchActivity();
     // The workspace as it is before the agent starts: what this turn changes is compared with it.
     // When the user changed the agent's files since its last turn, the engine is told with the message.
     const edits = await this.changeTracker.begin(engine.id, sessionId, this.state.messages).catch(() => undefined);
+    void this.changeTracker
+      .beforeOf(engine.id, sessionId)
+      ?.then((before) => before && this.marks.noteTurn(engine.id, sessionId, { before }))
+      .catch(() => undefined);
     const sent: PromptInput = edits ? { ...input, attachments: [...input.attachments, edits] } : input;
     this.turnTimer.begin(engine.id, sessionId);
     try {
@@ -1858,6 +1975,7 @@ export class ChatController {
       return undefined;
     } catch (err) {
       this.turnTimer.cancel();
+      this.marks.turnEnded(engine.id, sessionId);
       this.set({ activity: 'idle', attachments: input.attachments });
       return { level: 'error', text: errorMessage(err) };
     }
@@ -3515,7 +3633,14 @@ export class ChatController {
       case 'usageReset':
         return this.resetUsage();
       case 'openFile':
-        return this.host.openFile(msg.path).catch((e) => this.notify('warn', errorMessage(e)));
+        return this.host.openFile(msg.path, msg.to === 'side' ? 'side' : this.state.fileLinks).catch((e) => this.notify('warn', errorMessage(e)));
+      case 'sessionMark':
+        if (typeof msg.sessionId !== 'string' || !this.engines.has(msg.engine)) return;
+        return this.marks.act(msg.engine, msg.sessionId, msg.action);
+      case 'resumeTurn':
+        return this.resumeTurn(msg.action);
+      case 'setFileLinks':
+        return this.setFileLinks(msg.mode);
       case 'openExternal':
         if (/^https?:\/\//i.test(msg.url)) await this.host.openExternal(msg.url);
         return;
@@ -3685,6 +3810,10 @@ function sameFolder(a: string, b: string): boolean {
 
 /** Where finished-but-unseen sessions are kept between reloads (this workspace, this machine). */
 const UNSEEN_KEY = 'attention.unseen';
+
+function fileLinkMode(value: string): FileLinkMode {
+  return FILE_LINK_MODES.includes(value as FileLinkMode) ? (value as FileLinkMode) : 'side';
+}
 
 function readNotify(host: Pick<ControllerHost, 'config'>): NotifySettings {
   const levels = { ...DEFAULT_NOTIFY.levels };

@@ -46,6 +46,8 @@ interface Pending {
   before: Promise<string | undefined>;
   known: Set<string>;
   at: number;
+  /** The turn's key when it is known up front (a turn a reload cut off). */
+  turnId?: string;
 }
 
 const MAX_TURNS = 200;
@@ -107,6 +109,28 @@ export class ChangeTracker {
     };
   }
 
+  /** The snapshot a running turn started from, once taken (saved so a reload can still count the turn's changes). */
+  beforeOf(engine: EngineId, sessionId: string): Promise<string | undefined> | undefined {
+    return this.pending.get(key(engine, sessionId))?.before;
+  }
+
+  /**
+   * A turn that a reload cut off: compare the workspace now with the snapshot it started from and
+   * keep its changes like any turn's. Resolves to the number of files it changed, when that can be told.
+   */
+  async resume(engine: EngineId, sessionId: string, before: string, at: number, turnId: string | undefined, messages: () => Promise<readonly ChatMessage[]>): Promise<number | undefined> {
+    if (!this.snapshots(engine, sessionId)) return undefined;
+    if (!turnId) {
+      const list = await messages().catch(() => [] as readonly ChatMessage[]);
+      turnId = [...list].reverse().find((m) => m.role === 'user' && !m.id.startsWith('local_') && !m.shell)?.id;
+    }
+    this.pending.set(key(engine, sessionId), { before: Promise.resolve(before), known: new Set(), at, turnId });
+    await this.end(engine, sessionId, messages);
+    const stored = await this.read(engine, sessionId);
+    const turn = stored.turns.find((t) => t.turnId === (turnId ?? `turn_${at}`));
+    return turn ? turn.files.length : stored.lastAfter === before ? 0 : undefined;
+  }
+
   /** The turn is over: compare, and keep what changed. */
   async end(engine: EngineId, sessionId: string, messages: () => Promise<readonly ChatMessage[]>): Promise<void> {
     const k = key(engine, sessionId);
@@ -123,7 +147,7 @@ export class ChangeTracker {
     const files = before === after ? [] : ((await snaps.changes(before, after)) ?? []);
     if (files.length > 0) {
       const list = await messages().catch(() => [] as readonly ChatMessage[]);
-      const turnId = turnStarter(list, pending.known) ?? `turn_${pending.at}`;
+      const turnId = pending.turnId ?? turnStarter(list, pending.known) ?? `turn_${pending.at}`;
       stored.turns = [...stored.turns.filter((t) => t.turnId !== turnId), { turnId, files, review: {}, at: Date.now(), before, after }].slice(-MAX_TURNS);
       await this.recount(snaps, stored);
     }

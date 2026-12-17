@@ -67,6 +67,8 @@ const EMPTY: ViewState = {
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
   plan: undefined,
+  sessionMarks: {},
+  fileLinks: 'side',
 };
 
 /** A side question as the sheet shows it. */

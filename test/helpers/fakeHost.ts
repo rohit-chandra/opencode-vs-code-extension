@@ -88,7 +88,10 @@ export class FakeHost implements ControllerHost {
   async findFiles(query: string, limit: number) {
     return this.files.filter((f) => f.relative.includes(query)).slice(0, limit);
   }
-  async openFile(file: string): Promise<void> {
+  /** Where each opened file was asked to open (`openFile`'s `how`), in order. */
+  openedHow: (string | undefined)[] = [];
+  async openFile(file: string, how?: string): Promise<void> {
+    this.openedHow.push(how);
     this.opened.push(file);
   }
   /** Folders the controller asked to open, with the session each was opened for. */

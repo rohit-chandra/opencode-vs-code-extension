@@ -84,6 +84,8 @@ export const base = {
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
   plan: undefined,
+  sessionMarks: {},
+  fileLinks: 'side',
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

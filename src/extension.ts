@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -14,6 +15,7 @@ import { VscodeLmEngine } from './engines/vscodeLm/engine';
 import { McpManager } from './mcp/manager';
 import type { McpServerConfig } from './mcp/manager';
 import { repoSlug } from './shared/feedback';
+import { fileTarget } from './shared/sessionStates';
 import { ENGINE_LABELS, usedTokens } from './shared/types';
 import type { EngineId } from './shared/types';
 import { ChatViewProvider } from './ui/chatView';
@@ -210,9 +212,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       void context.globalState.update(PENDING_SESSION, undefined);
       return { engine: pending.engine, sessionId: pending.sessionId };
     },
-    openFile: async (file) => {
-      const target = path.isAbsolute(file) ? file : path.join(cwd() ?? '', file);
-      await vscode.window.showTextDocument(vscode.Uri.file(target), { preview: true });
+    openFile: async (file, how) => {
+      const resolve = (f: string) => (path.isAbsolute(f) ? f : path.join(cwd() ?? '', f));
+      // "src/a.ts:57" or "src/a.ts#L57": that line, unless a file is really called so.
+      const target = fileTarget(file);
+      const whole = resolve(file);
+      const line = target.line && !existsSync(whole) ? target : undefined;
+      const uri = vscode.Uri.file(line ? resolve(target.path) : whole);
+      const at = line?.line ? new vscode.Range(line.line - 1, (line.column ?? 1) - 1, line.line - 1, (line.column ?? 1) - 1) : undefined;
+      // Here: a tab of its own in the editor in front. To the side: next to it, in the tab the next link reuses. Preview: in front, in that reused tab.
+      const options: vscode.TextDocumentShowOptions = how === 'side' ? { viewColumn: vscode.ViewColumn.Beside, preview: true } : how === 'here' ? { viewColumn: vscode.ViewColumn.Active, preview: false } : { preview: true };
+      await vscode.window.showTextDocument(uri, { ...options, ...(at ? { selection: at } : {}) });
     },
     openExternal: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
     copy: async (text) => vscode.env.clipboard.writeText(text),
@@ -544,6 +554,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       renderStatus();
       if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
       if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
+      if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
@@ -557,6 +568,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     }),
     {
       dispose: () => {
+        controller.windowClosing();
         controller.dispose();
         void ledger.flush();
         void mcp.dispose();
@@ -568,11 +580,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   // Start in the background: activation must not wait for a CLI to boot.
   void controller.activate().catch((err) => log.error(`Activation failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));
   activeEngines = engines;
+  closing = () => controller.windowClosing();
   shutdown = undefined;
   return { controller, view, engines, ledger };
 }
 
 let activeEngines: Map<EngineId, Engine> | undefined;
+/** Told first when VS Code closes or reloads, so replies still running are remembered as cut off. */
+let closing: (() => void) | undefined;
 let shutdown: Promise<void> | undefined;
 
 /** Stop every engine once; local engines save running replies to disk first. */
@@ -584,6 +599,7 @@ function shutdownEngines(): Promise<void> {
 
 /** VS Code waits for this promise (a few seconds) on shutdown: running replies are saved to disk. */
 export function deactivate(): Promise<void> {
+  closing?.();
   return shutdownEngines();
 }
 

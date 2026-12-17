@@ -1,6 +1,6 @@
 # Maintaining OpenHub
 
-For the person who owns the repository: publishing to the stores, keeping the pictures in the docs current, seeing how many people use the extension, and the Claude agent that works on issues.
+For the person who owns the repository: publishing to the stores, keeping the pictures in the docs current, seeing how many people use the extension, the weekly digest of other chat extensions' changelogs, and the Claude agent that works on issues.
 
 ## Releasing a version
 
@@ -108,6 +108,24 @@ The extension has no telemetry, on purpose, so there is no count of active users
 Installs count machines that installed it, not people who use it every day. The other signals are the issues people open from `/feedback` and the ratings they leave.
 
 If you ever want real usage numbers, the honest way is opt-in telemetry that respects VS Code's `telemetry.telemetryLevel` setting, said plainly in the README. It would end the "no telemetry" promise, so it is not built.
+
+## Watching the other chat extensions
+
+The **Upstream changelogs** workflow (`.github/workflows/upstream-changelogs.yml`) runs every Monday. It collects what changed in Claude Code, Codex and GitHub Copilot Chat since its last run, so features worth bringing to OpenHub don't slip by. When there is news it opens one issue, labelled `upstream-changelog`, with the new features as a checklist. A week without news opens nothing. It commits nothing and releases nothing.
+
+| Extension | Where its changes come from |
+|---|---|
+| Claude Code (`anthropic.claude-code`) | [`CHANGELOG.md`](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) in anthropics/claude-code, which the CLI and the VS Code extension share. Items about the IDE extension come first; other features and the fixes are folded away |
+| Codex (`openai.chatgpt`) | The [releases of openai/codex](https://github.com/openai/codex/releases), their *New Features* section only. The extension runs this CLI and publishes no changelog of its own; the [Codex changelog](https://developers.openai.com/codex/changelog) page is linked for the app and the extension |
+| GitHub Copilot Chat (`GitHub.copilot-chat`) | The Stable [VS Code release notes](https://code.visualstudio.com/updates) in microsoft/vscode-docs, the AI-related sections (agents, chat, MCP, models…) as a list of linked headings. Copilot Chat ships inside VS Code now, and its own `CHANGELOG.md` stopped in March 2026 |
+
+The issue also shows each extension's current Marketplace version next to the one at the last check.
+
+How to use it: tick the items OpenHub should get, then open a feature request for each one, or comment `@claude` on the issue and ask which items fit OpenHub (the Claude agent below answers). Close the issue when you're done with it.
+
+Each issue ends with a hidden `<!-- upstream-state: … -->` comment that records the newest version seen from each source. The next run reads it from the newest `upstream-changelog` issue, open or closed, and starts from there. The first run, with no such issue, covers the last five Claude Code versions, two Codex releases and one VS Code release. To start again from scratch, remove the label from the old issues. If a source can't be read, the issue says which one, and the next run picks that source up from where it was.
+
+To run it now: **Actions → Upstream changelogs → Run workflow**. To pause it, disable the workflow there. Locally: `git clone --depth 1 --filter=blob:none --sparse https://github.com/microsoft/vscode-docs ../vscode-docs && git -C ../vscode-docs sparse-checkout set release-notes`, then `node scripts/upstream-changelogs.mjs --vscode-docs ../vscode-docs --out out`, and read `out/body.md`.
 
 ## The Claude agent
 

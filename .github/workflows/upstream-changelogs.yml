@@ -1,0 +1,55 @@
+name: Upstream changelogs
+
+# Once a week, collects what changed in the chat extensions OpenHub sits beside (Claude Code,
+# Codex and GitHub Copilot Chat) and opens one issue with the new features as a checklist, so
+# ideas for OpenHub are not missed. Nothing is committed and nothing is released; a week without
+# news opens no issue. Each issue ends with a hidden marker that says what this run saw, and the
+# next run starts from there. See "Watching the other chat extensions" in docs/MAINTAINING.md.
+#
+# To pause it: Actions → Upstream changelogs → ⋯ → Disable workflow.
+on:
+  schedule:
+    - cron: '41 13 * * 1' # Mondays, 13:41 UTC (morning in the Americas)
+  workflow_dispatch:
+
+permissions:
+  issues: write # open the weekly issue (and create its label once)
+  contents: read
+
+concurrency:
+  group: upstream-changelogs
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: What the last run saw
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest issue with the label, open or closed. None on the first run.
+          gh issue list --label upstream-changelog --state all --limit 1 --json body --jq '.[0].body // ""' > "$RUNNER_TEMP/last.md"
+      - name: VS Code release notes (where Copilot Chat's changes are written up)
+        run: |
+          git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/microsoft/vscode-docs "$RUNNER_TEMP/vscode-docs"
+          git -C "$RUNNER_TEMP/vscode-docs" sparse-checkout set release-notes
+      - name: Collect the changes
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # for the GitHub API's rate limit when reading openai/codex releases
+        run: node scripts/upstream-changelogs.mjs --state "$RUNNER_TEMP/last.md" --vscode-docs "$RUNNER_TEMP/vscode-docs" --out "$RUNNER_TEMP/out"
+      - name: Open the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/out/body.md" ]; then
+            echo "Nothing new in Claude Code, Codex or Copilot Chat since the last check." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh label create upstream-changelog --color 5319E7 --description "Weekly digest of other chat extensions' changelogs" 2>/dev/null || true
+          url="$(gh issue create --title "$(cat "$RUNNER_TEMP/out/title.txt")" --body-file "$RUNNER_TEMP/out/body.md" --label upstream-changelog)"
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"

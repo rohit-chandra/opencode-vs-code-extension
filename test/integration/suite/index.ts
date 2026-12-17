@@ -179,7 +179,12 @@ export async function run(): Promise<void> {
 
       it('runs /greet, toggles MCP and switches sessions', async () => {
         await api.controller.handleMessage({ type: 'send', text: '/greet VS Code' });
-        await until('greet reply', () => state().activity === 'idle' && state().messages.some((m) => m.role === 'assistant' && texts(m.parts).includes('MOCK[mock-small]: Say hello to VS Code')));
+        await until('greet reply', () => state().activity === 'idle' && state().messages.some((m) => m.role === 'assistant' && texts(m.parts).includes('MOCK[mock-small]: Say hello to VS Code'))).catch((err: unknown) => {
+          // Say what the chat was doing, so a hang in CI can be told apart from a wrong reply.
+          const v = state();
+          console.log('greet: activity', v.activity, 'notice', JSON.stringify(v.notice), 'permissions', JSON.stringify(v.permissions ?? []), 'last messages', JSON.stringify(v.messages.slice(-3).map((m) => ({ role: m.role, done: m.completedAt, texts: texts(m.parts) }))));
+          throw err;
+        });
         await api.controller.handleMessage({ type: 'mcpToggle', name: 'mockmcp', enabled: false });
         assert.equal(state().mcp.find((m) => m.name === 'mockmcp')?.status, 'disabled');
         await api.controller.handleMessage({ type: 'mcpToggle', name: 'mockmcp', enabled: true });

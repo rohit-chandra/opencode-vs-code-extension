@@ -316,9 +316,13 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
     });
     const tool = toolsOf(host)[0];
     const text = `${tool.output ?? ''}${tool.error ?? ''}`;
-    expect(text).toContain('end-of-env');
     expect(text).not.toContain(FAKE_TOKEN);
-    expect(text).toContain('sk-mock');
+    // On the Windows runners Codex's read-only sandbox runs no command at all ("exit code ?"), so
+    // the output can only be checked elsewhere; the report below holds everywhere.
+    if (process.platform !== 'win32') {
+      expect(text).toContain('end-of-env');
+      expect(text).toContain('sk-mock');
+    }
     const report = ctx.safety!.report('codex')!;
     expect(report.removed.map((r) => r.name)).toContain('GITHUB_TOKEN');
     expect(report.kept.map((k) => k.name)).toContain('MOCK_API_KEY');

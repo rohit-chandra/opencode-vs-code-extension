@@ -117,7 +117,7 @@ try {
       console.error(readFileSync(f, 'utf8').split('\n').slice(-150).join('\n'));
     }
     // opencode's own log (OpenCode 1 writes one file per start), to see what a stuck turn waits for.
-    const ocLogs = path.join(os.homedir(), '.local', 'share', 'opencode', 'log');
+    const ocLogs = path.join(env.XDG_DATA_HOME, 'opencode', 'log');
     if (existsSync(ocLogs)) {
       const newest = readdirSync(ocLogs).filter((n) => n.endsWith('.log')).sort().slice(-2);
       for (const n of newest) {

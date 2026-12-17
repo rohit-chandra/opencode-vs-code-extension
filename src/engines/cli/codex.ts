@@ -370,7 +370,9 @@ function priced<T extends object>(info: T): T | (T & { pricingNote: string }) {
 
 /**
  * Saved secrets: OpenHub's tool server as `-c mcp_servers.openhub_vault.*` overrides, as TOML
- * values (JSON strings are valid TOML strings). Nothing when no secret is saved.
+ * values (JSON strings are valid TOML strings). Nothing when no secret is saved. Its tools are
+ * pre-approved (`default_tools_approval_mode=approve`): `codex exec` cannot ask, and OpenHub asks
+ * the user itself (first read of a site, every change).
  */
 export function vaultArgs(vault: { command: string; args: string[]; env: Record<string, string> } | undefined): string[] {
   if (!vault) return [];
@@ -378,5 +380,5 @@ export function vaultArgs(vault: { command: string; args: string[]; env: Record<
   const env = Object.entries(vault.env)
     .map(([k, v]) => `${k}=${str(v)}`)
     .join(',');
-  return ['-c', `mcp_servers.${VAULT_SERVER}.command=${str(vault.command)}`, '-c', `mcp_servers.${VAULT_SERVER}.args=[${vault.args.map(str).join(',')}]`, '-c', `mcp_servers.${VAULT_SERVER}.env={${env}}`, '-c', `mcp_servers.${VAULT_SERVER}.enabled=true`];
+  return ['-c', `mcp_servers.${VAULT_SERVER}.command=${str(vault.command)}`, '-c', `mcp_servers.${VAULT_SERVER}.args=[${vault.args.map(str).join(',')}]`, '-c', `mcp_servers.${VAULT_SERVER}.env={${env}}`, '-c', `mcp_servers.${VAULT_SERVER}.enabled=true`, '-c', `mcp_servers.${VAULT_SERVER}.default_tools_approval_mode=approve`];
 }

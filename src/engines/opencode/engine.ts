@@ -143,6 +143,24 @@ export class OpencodeEngine implements Engine {
     }
   }
 
+  /** The saved-secrets tool can be given only to a server OpenHub starts itself. */
+  vaultSupport(): { ok: boolean; why?: string } {
+    if (this.ctx.config<string>('opencode.serverUrl', '').trim()) return { ok: false, why: 'OpenHub connects to an opencode server it did not start (opencodeHub.opencode.serverUrl), so it cannot give that server the tool that uses saved secrets.' };
+    return { ok: true };
+  }
+
+  /**
+   * opencode reads its MCP servers when it starts: when the first secret is saved, the server
+   * OpenHub started is started again (with the tool), keeping every session. Removing the last
+   * secret leaves the tool until the next start; it then lists nothing.
+   */
+  async vaultChanged(): Promise<void> {
+    if (!this.server?.owned || this.server.vault || this.state.state !== 'ready') return;
+    if (!this.ctx.vaultServer?.('opencode')) return;
+    this.ctx.log.info('Saved secrets: starting opencode again so its agent gets the openhub_request tool.');
+    await this.restart();
+  }
+
   async restart(): Promise<EngineStatus> {
     this.teardown();
     this.state = { engine: 'opencode', state: 'idle' };

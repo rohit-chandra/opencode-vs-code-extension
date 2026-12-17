@@ -8,7 +8,7 @@ import { formRequest } from '../shared/elicitation';
 import type { FormReply, FormRequest } from '../shared/elicitation';
 import type { Logger } from '../core/engine';
 import { errorMessage } from '../core/engine';
-import type { McpServerInfo } from '../shared/types';
+import type { EngineId, McpServerInfo } from '../shared/types';
 import type { ToolSpec } from '../engines/direct/wire';
 
 export interface McpServerConfig {
@@ -26,6 +26,8 @@ export interface McpTool extends ToolSpec {
   name: string;
   server: string;
   tool: string;
+  /** One of OpenHub's own tools (`setBuiltin`). */
+  builtin?: boolean;
 }
 
 interface Connection {
@@ -47,6 +49,15 @@ export type Elicit = (form: FormRequest) => Promise<FormReply>;
 interface Asker {
   elicit: Elicit;
   callId?: string;
+}
+
+/** Tools OpenHub serves itself, without a process (the saved-secrets tool for Direct BYOK and Copilot). */
+export interface BuiltinTools {
+  server: string;
+  /** Whether the tools are offered now (only while a secret is saved). */
+  active(): boolean;
+  tools: { name: string; description: string; inputSchema: Record<string, unknown> }[];
+  call(caller: { engine: EngineId; sessionId?: string }, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
 }
 
 export interface McpHost {
@@ -73,6 +84,19 @@ export class McpManager {
   readonly onDidChange = this.emitter.event;
 
   constructor(private readonly host: McpHost) {}
+
+  private builtin: BuiltinTools | undefined;
+
+  /** Serve these tools too (set once, by the extension). */
+  setBuiltin(builtin: BuiltinTools | undefined): void {
+    this.builtin = builtin;
+  }
+
+  private builtinTools(): McpTool[] {
+    const b = this.builtin;
+    if (!b?.active()) return [];
+    return b.tools.map((t) => ({ name: exposedName(b.server, t.name), server: b.server, tool: t.name, description: t.description, inputSchema: t.inputSchema, builtin: true }));
+  }
 
   /** Reconcile live connections with the configuration. Never throws. */
   async sync(): Promise<void> {
@@ -228,10 +252,10 @@ export class McpManager {
     await this.sync();
   }
 
-  /** Tools of every connected server. */
+  /** Tools of every connected server, and OpenHub's own while they are offered. */
   async tools(): Promise<McpTool[]> {
     await this.sync();
-    return [...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : []));
+    return [...[...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : [])), ...this.builtinTools()];
   }
 
   /**
@@ -261,7 +285,11 @@ export class McpManager {
    * call's own timeout does not run out (it is reset by the server's progress, and a form waits
    * until the turn stops).
    */
-  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string): Promise<{ text: string; isError: boolean }> {
+  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean }> {
+    if (tool.builtin && this.builtin && tool.server === this.builtin.server) {
+      if (!this.builtin.active()) return { text: 'No secrets are saved in OpenHub any more.', isError: true };
+      return this.builtin.call(caller ?? { engine: 'direct' }, tool.tool, (args ?? {}) as Record<string, unknown>, signal ?? new AbortController().signal);
+    }
     const conn = this.connections.get(tool.server);
     if (!conn?.client) return { text: `MCP server "${tool.server}" is not connected.`, isError: true };
     // The call's own time limit (2 minutes) does not run while the user fills in a form.

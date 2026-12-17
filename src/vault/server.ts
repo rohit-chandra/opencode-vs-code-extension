@@ -9,34 +9,13 @@
  */
 import * as net from 'node:net';
 import * as readline from 'node:readline';
+import { VAULT_TOOLS } from '../shared/vault';
 
 const SOCKET = process.env.OPENHUB_VAULT_SOCKET ?? '';
 const TOKEN = process.env.OPENHUB_VAULT_TOKEN ?? '';
 const ENGINE = process.env.OPENHUB_VAULT_ENGINE ?? '';
 
-const TOOLS = [
-  {
-    name: 'openhub_request',
-    description:
-      'Make an HTTPS request with a secret the user saved in OpenHub (a token, key or password). You never see the value: OpenHub adds it to the request itself (as the Authorization header unless the secret is set up otherwise), only for that secret\'s own site, and removes it from the answer. Use the name from the user\'s message ("[saved as NAME: ...]") or from openhub_saved_secrets. Do not set Authorization or Cookie headers yourself. Redirects are not followed. Changes (POST, PUT, PATCH, DELETE) and the first read of a site ask the user, so a call may wait for them.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        secret: { type: 'string', description: 'Name of the saved secret, e.g. wiki-pat' },
-        method: { type: 'string', enum: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] },
-        url: { type: 'string', description: 'Full https:// address on the secret\'s site' },
-        headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'Other headers (Content-Type, Accept…)' },
-        body: { type: 'string', description: 'Request body, for POST, PUT and PATCH' },
-      },
-      required: ['secret', 'method', 'url'],
-    },
-  },
-  {
-    name: 'openhub_saved_secrets',
-    description: 'List the secrets the user saved in OpenHub for agents to use: names and the one site each works on. Never the values.',
-    inputSchema: { type: 'object', properties: {} },
-  },
-];
+const TOOLS = VAULT_TOOLS;
 
 const send = (msg: unknown) => process.stdout.write(JSON.stringify(msg) + '\n');
 

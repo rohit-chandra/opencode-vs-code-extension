@@ -1,3 +1,4 @@
+import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { promises as fs } from 'node:fs';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
@@ -167,7 +168,7 @@ export class DirectEngine extends LocalEngine {
             }
           }
         }
-        return { id: p.id, name: p.name, connected, models, signIn: p.keyless ? 'No key needed' : 'API key' };
+        return { id: p.id, name: p.name, connected, models, signIn: p.keyless ? 'No key needed' : 'API key', ...(isLocalHost(hostOfUrl(p.baseUrl)) ? { local: true } : {}) };
       }),
     );
   }
@@ -359,7 +360,7 @@ export class DirectEngine extends LocalEngine {
         }
         assistant.tool(call.id, { status: 'running' });
         try {
-          const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id);
+          const r = await this.mcp.call(tool, args, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'direct', sessionId: session.info.id });
           done(r.text, r.isError);
         } catch (err) {
           if (signal.aborted) return;

@@ -56,7 +56,36 @@ const targets = [
     format: 'iife',
     target: 'es2022',
   },
+  {
+    // KaTeX, for LaTeX math in replies. Its own file, with its stylesheet (dist/katex.css) and
+    // fonts (dist/katex-fonts/): loaded only when a reply has math.
+    ...common,
+    entryPoints: ['webview/src/katex/index.ts'],
+    outfile: 'dist/katex.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    loader: { '.css': 'css', '.woff2': 'file' },
+    assetNames: 'katex-fonts/[name]',
+    plugins: [woff2Only()],
+  },
 ];
+
+/**
+ * KaTeX's stylesheet lists every font three times (woff2, woff, ttf). Every browser the editor
+ * runs in reads woff2, so only those are shipped.
+ */
+function woff2Only() {
+  return {
+    name: 'katex-woff2-only',
+    setup(b) {
+      b.onLoad({ filter: /katex(\.min)?\.css$/ }, (args) => ({
+        contents: readFileSync(args.path, 'utf8').replace(/,\s*url\([^)]*\.(?:woff|ttf)\)\s*format\("(?:woff|truetype)"\)/g, ''),
+        loader: 'css',
+      }));
+    },
+  };
+}
 
 mkdirSync('dist', { recursive: true });
 if (watch) {
@@ -65,9 +94,11 @@ if (watch) {
 } else {
   const results = await Promise.all(targets.map((t) => build(t)));
   writeNotices(results);
-  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js']) {
+  for (const f of ['dist/extension.js', 'dist/webview.js', 'dist/webview.css', 'dist/avatar.js', 'dist/mermaid.js', 'dist/katex.js', 'dist/katex.css']) {
     console.log(`${f}  ${(statSync(f).size / 1024).toFixed(0)} kB`);
   }
+  const fonts = existsSync('dist/katex-fonts') ? readdirSync('dist/katex-fonts') : [];
+  console.log(`dist/katex-fonts/  ${(fonts.reduce((n, f) => n + statSync(path.join('dist/katex-fonts', f)).size, 0) / 1024).toFixed(0)} kB in ${fonts.length} fonts`);
 }
 
 /** List every npm package that ended up in a bundle, with its licence text, as the licences require. */

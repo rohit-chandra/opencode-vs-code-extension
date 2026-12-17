@@ -45,8 +45,9 @@ describe('privacy: where the extension can make a network request', () => {
     }
   });
 
+  // KaTeX's fonts (woff2) are the one kind of file besides code: math in replies is drawn with them.
   it('the package ships code and documentation only', () => {
     const allowed = readFileSync('.vscodeignore', 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('!'));
-    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|media\/[\w/*.-]+\.(png|svg|md))$/);
+    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|dist\/katex-fonts\/\*\.woff2|media\/[\w/*.-]+\.(png|svg|md))$/);
   });
 });

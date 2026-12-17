@@ -19,11 +19,14 @@ import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
 import { mountPreviews, showPreview, standaloneHtml } from '../preview';
+import { mountMath } from '../math';
+import '../styles/math.css';
 import { still, useReveal } from '../reveal';
 import { messageActions } from '../../../src/shared/rewind';
 import { send, store } from '../store';
 import { FindBar } from './FindBar';
 import { openAgentTranscript } from '../agentOpen';
+import { AskedPill, ResumeCard, openStopped } from './Resume';
 
 /** Skip re-rendering a component whose props are shallowly equal (a tiny `memo`, without preact/compat). */
 function memo<P extends object>(render: FunctionComponent<P>, same?: (prev: P, next: P) => boolean): FunctionComponent<P> {
@@ -46,6 +49,8 @@ const MdBlock = memo(function MdBlock({ html }: { html: string }) {
   // A finished `html-preview` block is drawn in place of its source (see preview.ts).
   useLayoutEffect(() => {
     if (el.current && html.includes('data-preview="auto"')) mountPreviews(el.current);
+    // LaTeX: drawn once the math bundle is there (see math.ts).
+    if (el.current && html.includes('data-tex=')) void mountMath(el.current);
   }, [html]);
   return <div class="mdb" ref={el} dangerouslySetInnerHTML={{ __html: html }} />;
 });
@@ -788,6 +793,7 @@ const Message = memo(function Message({ message, live, parts, foot }: { message:
             </button>
           )}
           {u && foot.completedAt && <ReplyInfo message={foot} />}
+          {!local && <AskedPill replyId={foot.id} />}
         </div>
       )}
     </div>
@@ -1151,6 +1157,16 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
     const target = e.target as HTMLElement;
     const action = target.closest<HTMLElement>('[data-action]');
     if (action) {
+      if (action.dataset.action === 'copy-tex') {
+        const tex = action.closest<HTMLElement>('.math-block')?.dataset.tex ?? '';
+        send({ type: 'copy', text: tex });
+        const label = action.querySelector('span');
+        if (label) {
+          label.textContent = 'Copied';
+          setTimeout(() => (label.textContent = 'LaTeX'), 1200);
+        }
+        return;
+      }
       const code = action.closest('.code')?.querySelector('code')?.textContent ?? '';
       const block = action.closest<HTMLElement>('.code');
       if (action.dataset.action === 'preview' && block) {
@@ -1174,7 +1190,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
       e.preventDefault();
       const href = link.dataset.href ?? '';
       if (/^https?:\/\//i.test(href)) send({ type: 'openExternal', url: href });
-      else if (href && !href.startsWith('#')) send({ type: 'openFile', path: decodeURIComponent(href.replace(/^file:\/\//, '').replace(/#.*$/, '')) });
+      // A file link keeps its "#L12" (the host opens that line); Ctrl/Cmd-click opens it to the side whatever the setting.
+      else if (href && !href.startsWith('#')) send({ type: 'openFile', path: decodeURIComponent(href.replace(/^file:\/\//, '').replace(/#(?!L\d)[\s\S]*$/i, '')), ...(e.ctrlKey || e.metaKey ? { to: 'side' as const } : {}) });
     }
   };
 
@@ -1189,7 +1206,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
             model = lastModel(c) ?? model;
             return <MessageChunk key={i} rows={c} liveId={busy && chunks.length - i <= 2 ? liveId : undefined} before={i > 0 ? chunks[i - 1].at(-1)?.at(-1)?.createdAt : undefined} beforeModel={beforeModel} />;
           })}
-          {canRetry && !busy && messages.length > 0 && (
+          <ResumeCard busy={busy} />
+          {canRetry && !busy && messages.length > 0 && !openStopped() && (
             <div class="retry-row">
               <button type="button" class="btn small retry" title="Send your last message again" onClick={() => send({ type: 'retry' })}>
                 <IconRefresh size={12} /> Retry

@@ -10,6 +10,7 @@ import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
 import { IconAgent, IconClip, IconClock, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
 import { pastedGithubLink } from '../../../src/shared/context';
+import { linkPaste } from '../../../src/shared/sessionStates';
 import { AgentsPill } from './AgentMap';
 import { GoalChip, GoalSetup, IconBeaker, IconBug, act, goalText } from './Workflow';
 import { goalUnsupportedReason } from '../../../src/shared/goal';
@@ -345,6 +346,19 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
 
   const onPaste = (e: ClipboardEvent) => {
     const files = [...(e.clipboardData?.files ?? [])];
+    // A web address pasted over selected words links them: [words](address). Without a selection, a paste is a paste.
+    const box = input.current;
+    const linked = box && files.length === 0 && !shellMode ? linkPaste(box.value, box.selectionStart, box.selectionEnd, e.clipboardData?.getData('text/plain') ?? '') : undefined;
+    if (box && linked) {
+      e.preventDefault();
+      box.focus();
+      // As typing, so Undo takes the link back; where the editor has no such command, set the text directly.
+      if (!document.execCommand('insertText', false, linked)) {
+        box.setRangeText(linked, box.selectionStart, box.selectionEnd, 'end');
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return;
+    }
     // A link to a GitHub issue or pull request becomes a chip with its text and comments.
     const link = files.length === 0 && !shellMode ? pastedGithubLink(e.clipboardData?.getData('text/plain') ?? '') : undefined;
     if (link) {

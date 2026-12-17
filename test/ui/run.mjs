@@ -844,6 +844,8 @@ await test('/help and /doctor output can be closed; a session can be used as con
   await t.page.waitForSelector('.sheet .list .row');
   const rows = await t.page.$$eval('.sheet .list > li', (els) => els.map((e) => !!e.querySelector('[aria-label^="Use "]')));
   assert.equal(rows.filter((x) => !x).length, 1, 'the open session cannot be attached to itself');
+  // A row's actions show over its end while it is hovered.
+  await t.page.hover('.sheet .list > li:has([aria-label^="Use "])');
   await t.page.click('.sheet .list [aria-label^="Use "]');
   const sent = await t.posted('attachSession');
   assert.equal(sent.length, 1);
@@ -1090,11 +1092,12 @@ await test('sessions that need you: banner, History count and sections, notifica
   await t.host({ type: 'patch', patch: { attention: [...attention, { engine: 'opencode', sessionId: 'ses_8', title: 'New one', kind: 'needs', event: 'approval', text: 'Wants to: edit src/a.ts', since: at }] } });
   await t.page.waitForSelector('.att-banner');
 
-  // History: Needs you and Working first, then the rest with their marks.
+  // History: tabs, with Needs you and Working first under All, then the rest with their marks.
   await t.page.click('.history-btn');
-  await t.page.waitForSelector('.att-section');
-  const heads = await t.page.$$eval('.att-section-title', (els) => els.map((e) => e.textContent));
-  assert.deepEqual(heads, ['Needs you · 3', 'Working · 1', 'Recent']);
+  await t.page.waitForSelector('.history-tabs');
+  const heads = await t.page.$$eval('.history-tabs button', (els) => els.map((e) => e.textContent));
+  assert.equal(heads[1], 'Needs you 3');
+  assert.equal(heads[2], 'Working 1');
   assert.equal(await t.page.$$eval('.sheet .att-mark.needs', (els) => els.length), 3);
   assert.equal(await t.page.$$eval('.sheet .att-mark.working', (els) => els.length), 1);
   await t.shot('72-attention-history-dark');
@@ -1310,7 +1313,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
     ['While agents work', 'goal awake'],
-    ['View', 'usage'],
+    ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);

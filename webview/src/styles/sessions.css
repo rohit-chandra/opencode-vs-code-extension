@@ -1,0 +1,213 @@
+/* Session states in History, "Asked you a question" and the card after a reload (sessions builder). */
+
+:root {
+  --oh-ask: var(--vscode-textLink-foreground, #4fa3f7);
+}
+
+/* ------------------------------------------------------------ History tabs */
+
+.history-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.history-tabs > button {
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+  white-space: nowrap;
+  font-size: 0.92em;
+}
+.history-tabs > button.on {
+  background: var(--vscode-list-activeSelectionBackground, var(--oh-hover));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.history-tabs > button:hover:not(.on) {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+}
+.history-tab-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A thin bar in the engine's colour at the start of each row. */
+.row.session > .row-bar {
+  width: 3px;
+  align-self: stretch;
+  margin: 5px 0;
+  border-radius: 2px;
+  background: var(--oh-row, var(--oh-border));
+  flex: none;
+}
+.row.session.elsewhere > .row-bar {
+  display: none;
+}
+.row-star {
+  display: inline-flex;
+  color: var(--oh-warn);
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.row-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+}
+.row-flag.approval,
+.row-flag.question {
+  color: var(--oh-warn);
+}
+.row-flag.asked,
+.row-flag.stopped {
+  color: var(--oh-ask);
+}
+.row-flag.failed {
+  color: var(--oh-bad);
+}
+.row-flag.finished {
+  color: var(--oh-ok);
+}
+.row-flag .icon {
+  flex: none;
+}
+.state-actions {
+  display: inline-flex;
+  margin-right: 4px;
+  padding-right: 4px;
+  border-right: 1px solid var(--oh-border);
+}
+.state-actions .icon-btn.on.state-star {
+  color: var(--oh-warn);
+}
+.state-actions .icon-btn.on.state-done {
+  color: var(--oh-ok);
+}
+.state-actions .icon-btn.on.state-hold {
+  color: var(--oh-ask);
+}
+.history-foot {
+  margin: 12px 6px 4px;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------- "Asked you a question" */
+
+.asked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--oh-ask) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--oh-ask) 10%, transparent);
+  color: var(--oh-ask);
+  font-size: 0.88em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------- the card after a reload */
+
+.resume-card {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--oh-ask) 38%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-ask) 8%, transparent);
+}
+.resume-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.96em;
+}
+.resume-head .icon {
+  color: var(--oh-ask);
+  flex: none;
+}
+.resume-line {
+  font-size: 0.96em;
+  line-height: 1.4;
+}
+.resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.resume-note {
+  color: var(--oh-muted);
+  font-size: 0.88em;
+}
+
+/* ------------------------------------------- "Open file links" in the / menu */
+
+.cmd-filelinks {
+  margin: 0 4px;
+  padding: 5px 8px 6px;
+  border-radius: 5px;
+}
+.cmd-filelinks.cursor {
+  background: var(--oh-hover);
+}
+.cmd-filelinks-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.filelinks-seg {
+  margin-left: auto;
+  display: inline-flex;
+  min-width: 0;
+  gap: 2px;
+  font-size: 0.92em;
+}
+.filelinks-seg > button {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.filelinks-seg > button.on {
+  background: var(--vscode-list-activeSelectionBackground, var(--oh-hover));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.filelinks-seg > button:hover:not(.on) {
+  background: var(--oh-hover);
+}
+.cmd-filelinks-note {
+  margin: 4px 0 0;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+}
+
+/* Six actions do not fit beside a row's two lines: they show over its end while it is hovered or focused. */
+.sheet .row.session {
+  position: relative;
+}
+.sheet .row.session > .row-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-left: 10px;
+  border-radius: 4px;
+  background: linear-gradient(var(--oh-hover), var(--oh-hover)), var(--vscode-sideBar-background, var(--vscode-editor-background));
+  visibility: hidden;
+}
+.sheet .row.session:hover > .row-actions,
+.sheet .row.session:focus-within > .row-actions {
+  visibility: visible;
+}

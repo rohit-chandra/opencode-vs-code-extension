@@ -69,6 +69,8 @@ const EMPTY: ViewState = {
   compare: { runs: [] },
   plan: undefined,
   workflow: NO_WORKFLOW,
+  sessionMarks: {},
+  fileLinks: 'side',
 };
 
 /** A side question as the sheet shows it. */

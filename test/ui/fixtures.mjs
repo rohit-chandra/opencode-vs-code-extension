@@ -85,6 +85,8 @@ export const base = {
   compare: { runs: [] },
   plan: undefined,
   workflow: { budget: { monthly: 0, warnAt: [70, 85], countSubscriptions: false, askAtLimit: true, perProvider: {} }, spend: undefined, budgetCard: undefined, debug: undefined, lastTests: undefined, testCard: undefined, goal: undefined, goalDefaults: { check: 'npm test', maxRounds: 5, maxCost: 2 } },
+  sessionMarks: {},
+  fileLinks: 'side',
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

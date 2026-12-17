@@ -18,6 +18,7 @@ import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Marked } from 'marked';
 import { settledLength } from './blocks';
+import { mathBlockExtension, mathInlineExtension } from './mathMarkdown';
 import { PREVIEW_LANG, isPreviewLang, isPreviewable } from '../../src/shared/htmlPreview';
 
 const LANGS = { bash, cpp, csharp, css, diff, go, java, javascript, json, markdown: markdownLang, python, rust, sql, typescript, xml, yaml };
@@ -83,6 +84,10 @@ const marked = new Marked({
   },
 });
 
+// LaTeX math: drawn by KaTeX once its bundle is loaded (see `math.ts`); until then, and when it
+// cannot be drawn, the source shows. Only clear math counts: see `mathInline`.
+marked.use({ extensions: [mathBlockExtension(), mathInlineExtension()] });
+
 // Links never navigate the webview: clicks are intercepted and routed through the host.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -99,7 +104,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 const SANITIZE = {
-  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid'],
+  ADD_ATTR: ['data-action', 'data-href', 'data-preview', 'data-open', 'data-mermaid', 'data-tex', 'data-math'],
   FORBID_TAGS: ['style', 'form', 'input', 'iframe', 'object', 'embed', 'video', 'audio', 'link', 'meta', 'base'],
   FORBID_ATTR: ['style', 'onerror', 'onclick'],
 };
@@ -227,3 +232,4 @@ function closeOpenFence(text: string): string {
   const fences = text.match(/^(```|~~~)/gm);
   return fences && fences.length % 2 === 1 ? `${text}\n${fences[fences.length - 1]}` : text;
 }
+

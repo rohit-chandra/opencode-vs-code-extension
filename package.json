@@ -959,6 +959,21 @@
           "default": true,
           "markdownDescription": "Draw visual answers in the chat. A reply's `html-preview` code block (what `/preview <request>` asks the model for) is shown as a report, chart, diagram or mock-up instead of markup, and HTML and SVG code blocks get a **Preview** button. Previews take HTML, CSS, tables, inline SVG and `<details>` sections; scripts, forms, links and anything loaded from the network are removed."
         },
+        "opencodeHub.fileLinks.open": {
+          "type": "string",
+          "enum": [
+            "here",
+            "side",
+            "preview"
+          ],
+          "enumDescriptions": [
+            "In the editor in front, in a tab of its own.",
+            "To the side of the editor in front.",
+            "In the editor in front, in the preview tab that the next file you open replaces."
+          ],
+          "default": "side",
+          "markdownDescription": "Where a file link in a reply opens. Ctrl-click (Cmd-click on macOS) always opens it to the side. Also in the chat's **/** menu under **Open file links**."
+        },
         "opencodeHub.chat.sendLater.sendMissed": {
           "type": "boolean",
           "default": true,
@@ -1131,6 +1146,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "highlight.js": "^11.12.0",
+    "katex": "^0.18.10",
     "marked": "^18.4.1",
     "mocha": "^11.8.0",
     "preact": "^11.3.0",

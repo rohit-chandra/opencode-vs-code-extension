@@ -1,6 +1,6 @@
 # Maintaining OpenHub
 
-For the person who owns the repository: publishing to the stores, keeping the pictures in the docs current, seeing how many people use the extension, the weekly digest of other chat extensions' changelogs, and the Claude agent that works on issues.
+For the person who owns the repository: publishing to the stores, keeping the pictures in the docs current, seeing how many people use the extension, the twice-weekly digest of other chat extensions' changelogs, and the Claude agent that works on issues.
 
 ## Releasing a version
 
@@ -111,7 +111,7 @@ If you ever want real usage numbers, the honest way is opt-in telemetry that res
 
 ## Watching the other chat extensions
 
-The **Upstream changelogs** workflow (`.github/workflows/upstream-changelogs.yml`) runs every Monday. It collects what changed in Claude Code, Codex and GitHub Copilot Chat since its last run, so features worth bringing to OpenHub don't slip by. When there is news it opens one issue, labelled `upstream-changelog`, with the new features as a checklist. A week without news opens nothing. It commits nothing and releases nothing.
+The **Upstream changelogs** workflow (`.github/workflows/upstream-changelogs.yml`) runs every Monday and Thursday. It collects what changed in Claude Code, Codex and GitHub Copilot Chat since its last run, so features worth bringing to OpenHub don't slip by. When there is news it opens one issue, labelled `upstream-changelog`, with the new features as a checklist. A run without news opens nothing. It commits nothing and releases nothing.
 
 | Extension | Where its changes come from |
 |---|---|

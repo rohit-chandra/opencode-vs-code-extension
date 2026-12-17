@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Collects what changed in the three chat extensions OpenHub sits beside (Claude Code, Codex and
-// GitHub Copilot Chat) since the last check, and writes it as the body of a GitHub issue. Run once
-// a week by .github/workflows/upstream-changelogs.yml; see "Watching the other chat extensions" in
+// GitHub Copilot Chat) since the last check, and writes it as the body of a GitHub issue. Run
+// twice a week (Mondays and Thursdays) by .github/workflows/upstream-changelogs.yml; see "Watching the other chat extensions" in
 // docs/MAINTAINING.md.
 //
 //   node scripts/upstream-changelogs.mjs --state <state.json> --vscode-docs <dir> --out <dir>

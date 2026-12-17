@@ -1,19 +1,19 @@
 name: Upstream changelogs
 
-# Once a week, collects what changed in the chat extensions OpenHub sits beside (Claude Code,
+# Twice a week, collects what changed in the chat extensions OpenHub sits beside (Claude Code,
 # Codex and GitHub Copilot Chat) and opens one issue with the new features as a checklist, so
-# ideas for OpenHub are not missed. Nothing is committed and nothing is released; a week without
+# ideas for OpenHub are not missed. Nothing is committed and nothing is released; a run without
 # news opens no issue. Each issue ends with a hidden marker that says what this run saw, and the
 # next run starts from there. See "Watching the other chat extensions" in docs/MAINTAINING.md.
 #
 # To pause it: Actions → Upstream changelogs → ⋯ → Disable workflow.
 on:
   schedule:
-    - cron: '41 13 * * 1' # Mondays, 13:41 UTC (morning in the Americas)
+    - cron: '41 13 * * 1,4' # Mondays and Thursdays, 13:41 UTC (morning in the Americas)
   workflow_dispatch:
 
 permissions:
-  issues: write # open the weekly issue (and create its label once)
+  issues: write # open the issue (and create its label once)
   contents: read
 
 concurrency:
@@ -50,6 +50,6 @@ jobs:
             echo "Nothing new in Claude Code, Codex or Copilot Chat since the last check." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh label create upstream-changelog --color 5319E7 --description "Weekly digest of other chat extensions' changelogs" 2>/dev/null || true
+          gh label create upstream-changelog --color 5319E7 --description "Twice-weekly digest of other chat extensions' changelogs" 2>/dev/null || true
           url="$(gh issue create --title "$(cat "$RUNNER_TEMP/out/title.txt")" --body-file "$RUNNER_TEMP/out/body.md" --label upstream-changelog)"
           echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"

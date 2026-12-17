@@ -5,6 +5,8 @@ import type { TokenUsage } from '../../shared/types';
 export type WireBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; mime: string; data: string }
+  /** A PDF sent whole, to a provider that reads PDFs (Anthropic); `text` is its extracted text for any other. */
+  | { type: 'document'; mime: string; data: string; name: string; text: string }
   | { type: 'tool_call'; id: string; name: string; args: string }
   | { type: 'tool_result'; id: string; name: string; text: string; isError?: boolean };
 
@@ -67,7 +69,8 @@ export function toOpenAiMessages(system: string | undefined, messages: WireMessa
     }
     const results = m.blocks.filter((b): b is Extract<WireBlock, { type: 'tool_result' }> => b.type === 'tool_result');
     for (const r of results) out.push({ role: 'tool', tool_call_id: r.id, content: r.text });
-    const rest = m.blocks.filter((b) => b.type === 'text' || b.type === 'image');
+    // A PDF sent whole goes as its text to a provider that reads only text and images.
+    const rest = m.blocks.map((b): WireBlock => (b.type === 'document' ? { type: 'text', text: `<attachment name="${b.name}">\n${b.text}\n</attachment>` } : b)).filter((b) => b.type === 'text' || b.type === 'image');
     if (rest.length === 0) continue;
     if (rest.every((b) => b.type === 'text')) {
       out.push({ role: 'user', content: rest.map((b) => (b as { text: string }).text).join('\n\n') });
@@ -205,6 +208,7 @@ export function toAnthropicMessages(messages: WireMessage[]): unknown[] {
       if (b.type === 'text') {
         if (b.text) content.push({ type: 'text', text: b.text });
       } else if (b.type === 'image') content.push({ type: 'image', source: { type: 'base64', media_type: b.mime, data: b.data } });
+      else if (b.type === 'document') content.push({ type: 'document', source: { type: 'base64', media_type: b.mime, data: b.data }, title: b.name });
       else if (b.type === 'tool_call') content.push({ type: 'tool_use', id: b.id, name: b.name, input: safeJson(b.args) });
       else content.push({ type: 'tool_result', tool_use_id: b.id, content: b.text, is_error: b.isError || undefined });
     }

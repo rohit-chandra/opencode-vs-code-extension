@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
 import { catalogProviderFor, listPrice, listPriceInfo } from '../../core/listPrices';
@@ -9,7 +10,7 @@ import type { McpManager, McpTool } from '../../mcp/manager';
 import { toEffortLevels } from '../../shared/effort';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import { totalTokens } from '../../shared/types';
-import type { EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
+import type { Attachment, EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
@@ -229,10 +230,14 @@ export class DirectEngine extends LocalEngine {
     if (!apiKey && !provider.keyless) throw new Error(`No API key stored for ${provider.name}. Use /providers to add one.`);
 
     const wire = ((session.meta.wire as WireMessage[] | undefined) ??= []);
-    const resolved = await Promise.all(input.attachments.map(resolveAttachment));
+    // Anthropic's models read a PDF themselves: it goes whole, the rest as text.
+    const documents = provider.type === 'anthropic' ? await pdfDocuments(input.attachments) : [];
+    const sentWhole = new Set(documents.map((d) => d.id));
+    const resolved = await Promise.all(input.attachments.filter((a) => !sentWhole.has(a.id)).map(resolveAttachment));
     const blocks: WireBlock[] = [];
     const text = [input.text, attachmentsAsText(resolved)].filter(Boolean).join('\n\n');
     if (text) blocks.push({ type: 'text', text });
+    for (const d of documents) blocks.push(d.block);
     for (const r of resolved) if (r.image) blocks.push({ type: 'image', mime: r.image.mime, data: r.image.data });
     wire.push({ role: 'user', blocks });
 
@@ -367,6 +372,25 @@ export class DirectEngine extends LocalEngine {
     }
     assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
   }
+}
+
+/** Largest PDF sent whole; a larger one goes as its text. */
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+/** PDFs added from the + menu (they carry their text too), read to send whole. */
+async function pdfDocuments(attachments: Attachment[]): Promise<{ id: string; block: WireBlock }[]> {
+  const out: { id: string; block: WireBlock }[] = [];
+  for (const a of attachments) {
+    if (a.mime !== 'application/pdf' || !a.path || a.text === undefined) continue;
+    try {
+      const st = await fs.stat(a.path);
+      if (st.size > MAX_PDF_BYTES) continue;
+      out.push({ id: a.id, block: { type: 'document', mime: 'application/pdf', data: (await fs.readFile(a.path)).toString('base64'), name: a.name, text: a.text } });
+    } catch {
+      /* unreadable now: its text goes instead */
+    }
+  }
+  return out;
 }
 
 /** What the model is given for messages the user handed over while it worked ("Steer now"). */

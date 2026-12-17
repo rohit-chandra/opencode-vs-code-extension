@@ -208,3 +208,14 @@ export const IconGrip = svg(
     <circle cx="10" cy="12" r=".6" />
   </>,
 );
+/** A cat's head in a circle, like GitHub's mark, drawn in outline. */
+export const IconGithub = svg(
+  <>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M6.3 13.7v-1.9a1.4 1.4 0 0 1 .4-1.1c-1.6-.2-3-.8-3-3a2.4 2.4 0 0 1 .6-1.6 2.2 2.2 0 0 1 .1-1.6s.5-.2 1.7.6a5.6 5.6 0 0 1 3 0c1.2-.8 1.7-.6 1.7-.6a2.2 2.2 0 0 1 .1 1.6 2.4 2.4 0 0 1 .6 1.6c0 2.2-1.4 2.8-3 3a1.4 1.4 0 0 1 .4 1.1v1.9" />
+  </>,
+);
+/** A page with lines of text: a document such as a PDF. */
+export const IconDocument = svg(<path d="M4 2.5h5l3 3v8H4v-11ZM9 2.5v3h3M6 8.5h4M6 11h2.5" />);
+/** Rays from a point: a suggestion. */
+export const IconSpark = svg(<path d="M8 2v2.5M8 11.5V14M2 8h2.5M11.5 8H14M3.8 3.8l1.7 1.7M10.5 10.5l1.7 1.7M3.8 12.2l1.7-1.7M10.5 5.5l1.7-1.7" />);

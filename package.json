@@ -605,6 +605,11 @@
           "default": true,
           "markdownDescription": "Give a new chat session a short name of its own, once, after its first reply: the session's model is asked for a title of a few words (one small extra request), and when it cannot be asked the name is your first message, tidied up. A session that says nothing yet (\"hi\") is named after a later reply. Sessions that already exist, sessions an engine has named itself, and sessions you have renamed are never renamed. Turn this off to keep the name as the first message, as before."
         },
+        "opencodeHub.suggestNext": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After a turn that ran tools or changed files, and whose answer says something was left undone, show one **Suggested next** task under the reply: **Start in new session**, **Here** (sends it as your next message) or **Dismiss**. It costs one small extra request to the session's model, only for such turns; Claude Code's own suggestion is used when it makes one. Turn this off to never see it."
+        },
         "opencodeHub.claudeCode.path": {
           "type": "string",
           "default": "",

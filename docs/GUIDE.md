@@ -332,6 +332,7 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 - Click `+` in the message box and choose **Attach file** (from your computer), **Mention file** (from this project) or **Add the current file**. Or drop files on the chat while holding `Shift`: VS Code keeps a drag away from an extension's view until `Shift` is held, so the "Drop to attach" frame appears only then. Right-clicking a file in the Explorer and choosing **Attach Files to Chat…** needs no drag at all. In a window connected to WSL, SSH or a container, files of the Explorer attach by path; a file dragged in from your own computer (from Windows into a WSL window, say) is read through WSL's drive mount when there is one, and otherwise its content is attached (up to 5 MB a file).
 - Paste an image from the clipboard.
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
+- Terminal output, a terminal selection, a GitHub issue or pull request, or a PDF: see [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf).
 
 ### Sessions
 
@@ -525,6 +526,25 @@ A message you send while a reply is being written is not lost and does not inter
 | OpenCode 1, Codex | **Stop and send**: they cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
 
 After a Stop and send, the rest of the queue goes on as usual; after a plain Stop it waits for you.
+
+### More context: terminal, GitHub and PDF
+
+The `+` in the message box also adds these, each as a chip above the message box ("npm run build · exit 2 · 38 lines", "#212 Refunds off by 1¢", "VAT-rules-2026.pdf · 14 pages"). The text goes with your next message; `×` removes a chip.
+
+- **Terminal output**: the last command that finished in the active terminal, with its output. OpenHub reads it through VS Code's shell integration, so it sees commands run after it started, in terminals where shell integration is on (`terminal.integrated.shellIntegration.enabled`, on by default; it shows as a small circle next to each command). Long output is shortened the way `!` command results are: the first lines, each error or warning with the lines around it, and the last lines. OpenHub keeps the last five commands of each terminal in memory, never on disk.
+- **Terminal selection**: what you selected in the active terminal.
+- **GitHub issue or PR**: the title, state, labels, description and the last ten comments (for a pull request also its branches and size). Choose one of this repository's open issues and pull requests, paste a link, or type `#212`. Pasting a link to an issue or pull request into the message box turns it into a chip by itself. OpenHub reads GitHub through the GitHub CLI (`gh`) when it is installed and signed in, otherwise through the GitHub account VS Code is signed in to; if neither is, it asks before VS Code signs you in. Nothing else is sent anywhere.
+- **PDF**: the text of each page, up to 100 pages. Scanned PDFs (images of pages) have no text to read. Claude Code and Direct BYOK with an Anthropic model get the PDF file itself, so they also see its pictures and tables; the other engines get its text. Encrypted PDFs cannot be read.
+
+### Suggested next
+
+After a turn that ran tools or changed files, and whose answer says something was left alone ("I didn't touch the invoice export: it still rounds per line"), a **Suggested next** card may appear under the answer with one task:
+
+- **Start in new session**: a new session with the same engine and model, whose first message is the task and two lines on where it came from (what you asked, what the agent answered).
+- **Here**: sends the task as your next message in this session.
+- **Dismiss**: closes the card.
+
+There is at most one card, under the latest turn, and none while a reply is being written; sending anything else closes it. It costs one small extra request to the session's model, only for such turns (counted in the usage under the session). When Claude Code suggests a next prompt itself, that is used instead. Turn it off with `opencodeHub.suggestNext`.
 
 ### Visual answers (HTML previews)
 
@@ -850,6 +870,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names |
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
+| `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
@@ -886,6 +907,7 @@ A custom provider looks like this:
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
+- A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.

@@ -148,6 +148,8 @@ export interface SummaryInput {
   ms: number;
   lines: string[];
   logPath?: string;
+  /** Where it ran, when not the message box: "in VS Code's terminal \"zsh\"". */
+  place?: string;
 }
 
 /**
@@ -158,7 +160,7 @@ export interface SummaryInput {
 export function shellSummary(input: SummaryInput): string {
   const { lines } = input;
   const how = input.status === 'stopped' ? 'stopped by the user' : input.exitCode === undefined ? 'no exit code' : `exit code ${input.exitCode}`;
-  const head = [`The user ran \`${input.command}\` in ${input.cwd} (${how}, ${seconds(input.ms)}, ${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'} of output).`];
+  const head = [`The user ran \`${input.command}\` ${input.place ? `${input.place}, ` : ''}in ${input.cwd} (${how}, ${seconds(input.ms)}, ${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'} of output).`];
   if (lines.length === 0) return `${head[0]}\nIt printed nothing.`;
   if (lines.length <= SEND_WHOLE_LINES) return `${head[0]}\n\n\`\`\`\n${lines.join('\n')}\n\`\`\``;
   const { keep, errors } = keptLines(lines, SUMMARY_HEAD, SUMMARY_TAIL, SUMMARY_CONTEXT, SUMMARY_MAX_ERRORS);

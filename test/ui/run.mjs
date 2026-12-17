@@ -4477,6 +4477,130 @@ await test('robustness: a restored draft, and prompts that stray keys cannot ans
   await t.page.close();
 });
 
+/** A finished turn like the mock's: the agent fixed the rounding and left the CSV export alone. */
+function refundState(now = Date.now()) {
+  const model = { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' };
+  const messages = [
+    { id: 'fu1', sessionId: 'ses_1', role: 'user', createdAt: now - 120_000, parts: [{ id: 'fu1p', type: 'text', text: 'Fix the refund rounding and add a test.' }] },
+    {
+      id: 'fr1', sessionId: 'ses_1', role: 'assistant', createdAt: now - 118_000, completedAt: now - 6_000, model, calls: 3, usage: { input: 1400, output: 260, reasoning: 0, cacheRead: 8000, cacheWrite: 0, cost: 0 },
+      parts: [
+        { id: 'fr1a', type: 'tool', tool: 'edit', callId: 'e1', status: 'completed', title: 'src/refunds/refund.ts', input: { filePath: 'src/refunds/refund.ts' }, output: 'Edited.', startedAt: now - 110_000, endedAt: now - 109_000 },
+        { id: 'fr1b', type: 'tool', tool: 'write', callId: 'e2', status: 'completed', title: 'test/refunds/rounding.test.ts', input: { filePath: 'test/refunds/rounding.test.ts' }, output: 'Written.', startedAt: now - 100_000, endedAt: now - 99_000 },
+        { id: 'fr1c', type: 'tool', tool: 'bash', callId: 'e3', status: 'completed', title: 'npm test', input: { command: 'npm test' }, output: '42 passed', startedAt: now - 90_000, endedAt: now - 60_000 },
+        { id: 'fr1d', type: 'text', text: "Fixed. Amounts are kept in cents and rounded once in `toCents()`. All 42 tests pass.\n\nI didn't touch the invoice export: it still rounds per line, so CSV totals can be off by a cent." },
+      ],
+    },
+  ];
+  return { ...base, sessionId: 'ses_1', sessions: [{ id: 'ses_1', title: 'Refund rounding', createdAt: now - 120_000, updatedAt: now - 6_000 }, ...base.sessions], model, activity: 'idle', messages };
+}
+const suggestion = { id: 'next_1', engine: 'opencode', sessionId: 'ses_1', afterId: 'fr1', text: 'Fix the same rounding in the CSV invoice export', source: 'request' };
+const contextChips = [
+  { id: 'c1', kind: 'selection', context: 'terminal', name: 'Terminal: npm run build', label: 'npm run build · exit 2 · 38 lines', mime: 'text/plain', text: 'The user ran `npm run build`…' },
+  { id: 'c2', kind: 'selection', context: 'github', name: 'acme/shop#212', label: '#212 Refunds off by 1¢', mime: 'text/markdown', text: 'Issue acme/shop#212' },
+  { id: 'c3', kind: 'file', context: 'pdf', name: 'VAT-rules-2026.pdf', label: 'VAT-rules-2026.pdf · 14 pages', mime: 'application/pdf', path: '/w/VAT-rules-2026.pdf', text: 'Text of the PDF' },
+];
+
+await test('more context: terminal, GitHub and PDF in the + menu, their chips, and a pasted GitHub link', async () => {
+  for (const theme of ['dark', 'light']) {
+    const t = await open(theme);
+    const now = Date.now();
+    const s = refundState(now);
+    await t.host({ type: 'state', state: { ...s, messages: [s.messages[0], { ...s.messages[1], parts: [{ id: 'x', type: 'text', text: "Can you paste the error? I can't see your terminal." }] }] } });
+    await t.page.waitForSelector('.input-box textarea');
+    await t.page.click('.plus-btn');
+    await t.page.waitForSelector('.plus-menu');
+    const items = await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(items.slice(-4), ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']);
+    assert.deepEqual(await t.page.$$eval('.plus-menu .menu-desc', (els) => els.map((e) => e.textContent).slice(-4)), ['Last command in the active terminal', 'What you selected there', 'Paste a link, or pick from this repo', 'Text and pages, up to 100 pages']);
+    if (theme === 'dark') {
+      await t.page.hover('.plus-menu .menu-item:nth-last-child(4)');
+      await t.shot('100-context-menu');
+    }
+    await t.clearPosted();
+    const clickItem = async (label) => {
+      if (!(await t.page.$('.plus-menu'))) await t.page.click('.plus-btn');
+      const buttons = await t.page.$$('.plus-menu .menu-item');
+      for (const b of buttons) if ((await b.$eval('.menu-label', (e) => e.textContent)) === label) return b.click();
+      throw new Error(`no ${label}`);
+    };
+    for (const label of ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']) await clickItem(label);
+    assert.deepEqual(await t.posted('addContext'), [
+      { type: 'addContext', kind: 'terminalOutput' },
+      { type: 'addContext', kind: 'terminalSelection' },
+      { type: 'addContext', kind: 'github' },
+      { type: 'addContext', kind: 'pdf' },
+    ]);
+    assert.equal(await t.page.$('.plus-menu'), null);
+
+    // The chips: an icon for where the text came from, the short label, a remove button.
+    await t.host({ type: 'patch', patch: { attachments: contextChips } });
+    await t.page.waitForSelector('.chip.context-chip.pdf');
+    assert.deepEqual(await t.page.$$eval('.chips.attachments .chip', (els) => els.map((e) => e.textContent.trim())), ['npm run build · exit 2 · 38 lines', '#212 Refunds off by 1¢', 'VAT-rules-2026.pdf · 14 pages']);
+    assert.deepEqual(await t.page.$$eval('.chips.attachments .chip', (els) => els.map((e) => e.className.split(' ').filter((c) => ['terminal', 'github', 'pdf'].includes(c))[0])), ['terminal', 'github', 'pdf']);
+    await t.page.type('.input-box textarea', 'Here it is. Fix the build, keep it in line with the issue and the VAT rules.');
+    await t.shot(theme === 'dark' ? '101-context-chips' : '104-context-chips-light');
+    await t.clearPosted();
+    await t.page.click('.chips.attachments .chip.github .chip-x');
+    assert.deepEqual(await t.posted('removeAttachment'), [{ type: 'removeAttachment', id: 'c2' }]);
+
+    // A pasted GitHub issue or PR link becomes a chip (the host reads it); other text is pasted as usual.
+    await t.clearPosted();
+    const paste = (text) =>
+      t.page.evaluate((txt) => {
+        const ta = document.querySelector('.input-box textarea');
+        ta.focus();
+        const data = new DataTransfer();
+        data.setData('text/plain', txt);
+        const ev = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+        ta.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      }, text);
+    assert.equal(await paste('https://github.com/acme/shop/issues/212'), true);
+    assert.equal(await paste('see https://github.com/acme/shop/issues/212'), false);
+    assert.equal(await paste('https://github.com/acme/shop/blob/main/a.ts'), false);
+    assert.deepEqual(await t.posted('addContext'), [{ type: 'addContext', kind: 'github', url: 'https://github.com/acme/shop/issues/212' }]);
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  }
+});
+
+await test('suggested next: one card under the turn, its buttons, hidden while a turn runs or in another session', async () => {
+  for (const theme of ['dark', 'light']) {
+    const t = await open(theme);
+    const s = refundState();
+    await t.host({ type: 'state', state: { ...s, suggestion } });
+    await t.page.waitForSelector('.next-card');
+    assert.equal(await t.text('.next-head'), 'Suggested next');
+    assert.equal(await t.text('.next-text'), 'Fix the same rounding in the CSV invoice export');
+    assert.deepEqual(await t.page.$$eval('.next-actions button', (els) => els.map((b) => b.textContent.trim())), ['Start in new session', 'Here', 'Dismiss']);
+    // Under the turn it came from, after its answer.
+    assert.ok(await t.page.$eval('.next-card', (el) => !!el.previousElementSibling?.closest('.turn, .change-card, .change-fold') || el.previousElementSibling?.classList.contains('turn')));
+    assert.equal(await t.page.$$eval('.next-card', (els) => els.length), 1);
+    await t.page.evaluate(() => document.querySelector('.next-card').scrollIntoView({ block: 'end' }));
+    await sleep(150);
+    await t.shot(theme === 'dark' ? '102-suggested-next' : '103-suggested-next-light');
+    await t.clearPosted();
+    for (const b of await t.page.$$('.next-actions button')) await b.click();
+    assert.deepEqual(await t.posted('suggestion'), [
+      { type: 'suggestion', id: 'next_1', action: 'new' },
+      { type: 'suggestion', id: 'next_1', action: 'here' },
+      { type: 'suggestion', id: 'next_1', action: 'dismiss' },
+    ]);
+    // Never while a turn runs, and not in another session.
+    await t.host({ type: 'patch', patch: { activity: 'busy' } });
+    await t.page.waitForFunction(() => !document.querySelector('.next-card'));
+    await t.host({ type: 'patch', patch: { activity: 'idle', suggestion: { ...suggestion, sessionId: 'ses_other' } } });
+    await sleep(100);
+    assert.equal(await t.page.$('.next-card'), null);
+    await t.host({ type: 'patch', patch: { suggestion: null } });
+    await sleep(50);
+    assert.equal(await t.page.$('.next-card'), null);
+    assert.deepEqual(t.consoleErrors, []);
+    await t.page.close();
+  }
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

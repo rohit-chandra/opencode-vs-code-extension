@@ -142,6 +142,12 @@ export interface Engine {
    */
   turnNote?(sessionId: string): string | undefined;
   /**
+   * A next prompt the engine's backend suggested itself at the end of the session's latest turn
+   * (Claude Code's `prompt_suggestion` messages), returned once. The chat's "Suggested next"
+   * card uses it instead of asking the model again.
+   */
+  takeSuggestion?(sessionId: string): string | undefined;
+  /**
    * The user has started writing a message: get ready for it, so the reply starts sooner (an
    * engine that starts a process per conversation starts it now). Without a session id the
    * message will open a new conversation. Must not call the model, and must not fail loudly.

@@ -61,14 +61,18 @@ export function runJsonl(run: JsonlRun): Promise<{ code: number | null; stderr: 
 
 /**
  * Prompt text for agents that read files themselves: files are referenced by path,
- * selections and pasted text are inlined. Images are returned separately.
+ * selections and pasted text are inlined. Images are returned separately. A PDF with its text
+ * (added from the + menu) is referenced by path for an agent that `readsPdf` (Claude Code's Read
+ * tool does), and inlined as text for the others.
  */
-export function promptForAgent(input: PromptInput): { text: string; images: Attachment[] } {
+export function promptForAgent(input: PromptInput, options: { readsPdf?: boolean } = {}): { text: string; images: Attachment[] } {
   const images: Attachment[] = [];
   const refs: string[] = [];
   const inline: string[] = [];
   for (const a of input.attachments) {
     if (isImageMime(a.mime)) images.push(a);
+    // A PDF from the + menu carries its text: an agent that cannot read PDFs gets that instead of the path.
+    else if (a.mime === 'application/pdf' && a.text !== undefined && !options.readsPdf) inline.push(`<attachment name="${a.name}" path="${a.path ?? ''}">\n${a.text}\n</attachment>`);
     else if (a.path) refs.push(`- ${a.path}${a.range ? ` (lines ${a.range.startLine}-${a.range.endLine})` : ''}`);
     else if (a.text !== undefined) inline.push(`<attachment name="${a.name}">\n${a.text}\n</attachment>`);
     if (a.path && a.kind === 'selection' && a.text !== undefined) inline.push(`<selection file="${a.name}">\n${a.text}\n</selection>`);

@@ -21,6 +21,7 @@ const EMPTY: ViewState = {
   otherSessions: [],
   allSessions: undefined,
   peek: undefined,
+  suggestion: undefined,
   sessionId: undefined,
   bookmarks: [],
   messages: [],

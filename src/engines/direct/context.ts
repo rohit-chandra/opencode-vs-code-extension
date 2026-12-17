@@ -18,6 +18,7 @@ export function estimateTokens(messages: WireMessage[]): number {
     for (const b of m.blocks) {
       if (b.type === 'text') chars += b.text.length;
       else if (b.type === 'image') images++;
+      else if (b.type === 'document') chars += b.text.length;
       else if (b.type === 'tool_call') chars += b.name.length + b.args.length + 24;
       else chars += b.name.length + b.text.length + 24;
     }
@@ -44,7 +45,7 @@ export function isContextOverflow(err: unknown): boolean {
 export function turnStarts(messages: WireMessage[]): number[] {
   const out: number[] = [];
   messages.forEach((m, i) => {
-    if (m.role === 'user' && m.blocks.some((b) => b.type === 'text' || b.type === 'image')) out.push(i);
+    if (m.role === 'user' && m.blocks.some((b) => b.type === 'text' || b.type === 'image' || b.type === 'document')) out.push(i);
   });
   return out;
 }

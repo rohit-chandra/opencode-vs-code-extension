@@ -1,6 +1,7 @@
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { ChangesState } from './changes';
 import type { FeedbackKind } from './feedback';
+import type { NextTask } from './followUp';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
 import type {
@@ -47,6 +48,8 @@ export interface ViewState {
   allSessions: SessionInfo[] | undefined;
   /** A session of another project that is open to read. Continuing it happens in its own folder. */
   peek: { session: SessionInfo; messages: ChatMessage[] } | undefined;
+  /** "Suggested next": one task the agent left alone in the latest turn of the open session (see `followUp.ts`). */
+  suggestion: NextTask | undefined;
   sessionId: string | undefined;
   messages: ChatMessage[];
   activity: SessionActivity;
@@ -209,6 +212,10 @@ export type WebviewToHost =
   /** `files`: what a drop carried of the files themselves, for paths the extension's machine cannot read. */
   | { type: 'addPaths'; paths: string[]; files?: Attachment[] }
   | { type: 'removeAttachment'; id: string }
+  /** The + menu's terminal, GitHub and PDF items; `url` is a pasted GitHub link. */
+  | { type: 'addContext'; kind: 'terminalOutput' | 'terminalSelection' | 'github' | 'pdf'; url?: string }
+  /** The buttons of the "Suggested next" card. */
+  | { type: 'suggestion'; id: string; action: 'new' | 'here' | 'dismiss' }
   | { type: 'searchFiles'; requestId: number; query: string }
   | { type: 'mcpToggle'; name: string; enabled: boolean }
   | { type: 'mcpRefresh' }

@@ -2,11 +2,13 @@
 // Webview UI tests: load the real webview bundle in headless Chrome with a mocked VS Code
 // API, drive it like a user would, assert on what it renders and posts, and save screenshots.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { agentsState, base, conversation, foldState, nestedAgentsState, stepsState, turnState, usageSummary } from './fixtures.mjs';
+import * as fixtures from './fixtures.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const outDir = path.join(root, 'test-results', 'ui');
@@ -4993,6 +4995,16 @@ await test('MCP form: fields from the schema, checks before Send, Decline and Ca
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });
+
+// More tests live in test/ui/suites/*.mjs, one file per feature, so branches add files instead of
+// editing this one. Each exports `default async function ({ test, open, ... })`.
+const suitesDir = path.join(root, 'test', 'ui', 'suites');
+if (existsSync(suitesDir)) {
+  for (const f of readdirSync(suitesDir).filter((n) => n.endsWith('.mjs')).sort()) {
+    const suite = await import(pathToFileURL(path.join(suitesDir, f)).href);
+    await suite.default({ test, open, sleep, slashMenu, menuRow, modelPopup, assert, fixtures, outDir, origin });
+  }
+}
 
 await browser.close();
 server.close();

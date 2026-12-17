@@ -10,7 +10,7 @@
 !dist/mermaid.js
 !dist/katex.js
 !dist/katex.css
-!dist/katex-fonts/**
+!dist/katex-fonts/*.woff2
 !dist/THIRD_PARTY_NOTICES.txt
 !media/icon.png
 !media/icon-attention.png

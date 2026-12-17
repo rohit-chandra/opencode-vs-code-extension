@@ -1304,7 +1304,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
     ['While agents work', 'awake'],
-    ['View', 'usage'],
+    ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
   ]);
   const rowText = (id) => t.page.$eval(`.cmd-menu [data-row="${id}"]`, (el) => [el.querySelector('.cmd-label').textContent, el.querySelector('.cmd-hint')?.textContent ?? '', el.querySelector('.cmd-value-text')?.textContent ?? '']);

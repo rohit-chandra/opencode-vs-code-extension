@@ -166,7 +166,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       ],
     },
   ];
-  const matches = (title: string, r: Row | 'effort' | 'fileLinks') => !q || (r === 'effort' ? 'effort' : r === 'fileLinks' ? 'open file links here side preview' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
+  const matches = (title: string, r: Row | 'effort' | 'fileLinks') => !q || (r === 'effort' ? 'effort' : r === 'fileLinks' ? 'open file links editor tab side' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
   const shown = view === 'root' ? sections.map((sec) => ({ ...sec, rows: sec.rows.filter((r) => matches(sec.title, r)) })).filter((sec) => sec.rows.length) : [];
   // Typing also looks through the slash commands; "Slash commands" lists them all.
   const commands = view === 'commands' ? filterCommands(s.commands, q, 200) : view === 'root' && q ? filterCommands(s.commands, q, 12) : [];

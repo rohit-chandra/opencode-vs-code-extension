@@ -170,6 +170,14 @@ export const OPEN_PROTECTED = 'openhub-open-protected';
 
 const ENGINE_ORDER: EngineId[] = ['claude-code', 'opencode', 'vscode-lm', 'direct', 'codex'];
 const ENGINE_NAMES: Record<EngineId, string> = { 'claude-code': 'Claude Code', opencode: 'opencode', 'vscode-lm': 'Copilot / VS Code', direct: 'Direct BYOK', codex: 'Codex' };
+/** How the command guard reaches each engine's commands, said plainly in the panel. */
+const GUARD_BY_ENGINE: Record<EngineId, { level: 'blocked' | 'partly'; word: string; note: string }> = {
+  'claude-code': { level: 'blocked', word: 'Asks first', note: 'Unless your Claude settings allow Bash: then it is stopped as it starts' },
+  opencode: { level: 'partly', word: 'Asks first if opencode asks', note: "opencode runs commands without asking by default; set its bash permission to ask so the guard sees them" },
+  'vscode-lm': { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
+  direct: { level: 'blocked', word: 'Asks first', note: 'MCP tools that run commands' },
+  codex: { level: 'partly', word: 'Stops', note: 'Codex runs commands without asking; a dangerous one stops the reply, and may already have run' },
+};
 const LEVEL_WORDS = { blocked: 'Blocked', partly: 'Partly', none: "Can't block" } as const;
 
 /** `/` › Options › Protected files. */
@@ -218,6 +226,20 @@ export function ProtectedPanel({ s, onClose }: { s: ViewState; onClose: () => vo
             </li>
           );
         })}
+      </ul>
+      <h3 class="guard-section">Command guard {g.guardOn ? '' : '(off)'}</h3>
+      <ul class="engine-protection guard-engines">
+        {ENGINE_ORDER.map((e) => (
+          <li key={e} data-engine={e}>
+            <span class={`engine-dot e-${e}`} aria-hidden="true" />
+            <div>
+              <div>
+                {ENGINE_NAMES[e]} · <span class={`level ${GUARD_BY_ENGINE[e].level}`}>{GUARD_BY_ENGINE[e].word}</span>
+              </div>
+              <div class="row-sub">{GUARD_BY_ENGINE[e].note}</div>
+            </div>
+          </li>
+        ))}
       </ul>
       <p class="guard-caveat">
         <IconWarn size={12} /> A shell command like <code>cat .env</code> can still read a file. {g.guardOn ? 'The command guard warns about those, but can\'t catch every way.' : 'The command guard is off ("opencodeHub.commandGuard.enabled"), so nothing warns about those.'}

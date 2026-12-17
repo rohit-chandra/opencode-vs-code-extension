@@ -156,6 +156,29 @@ describe('secret check: no path skips the gate (ChatController + Direct BYOK)', 
     expect(seen()).not.toContain(TOKEN);
   });
 
+  it('Saved secrets panel: copy clears the clipboard after a while, remove stops the agent, a deleted session takes its secrets', async () => {
+    const { host, controller, say } = await setup();
+    controller.clipboardClearMs = 80;
+    await say(`For wiki.example.com, my token: ${LABELLED}`, { secrets: [{ value: LABELLED, action: 'save', name: 'wiki-pat', site: 'wiki.example.com', keep: 'session' }] });
+    await controller.vault.save({ name: 'jira-token', site: 'jira.example.com', keep: 'forever' }, 'Zz9-jira-value-123');
+    await controller.handleMessage({ type: 'vaultAction', action: 'copy', name: 'jira-token' });
+    expect(host.copied.at(-1)).toBe('Zz9-jira-value-123');
+    await sleep(200);
+    expect(host.copied.at(-1)).toBe('');
+    // Something else copied since: left alone.
+    await controller.handleMessage({ type: 'vaultAction', action: 'copy', name: 'jira-token' });
+    await host.copy('mine');
+    await sleep(200);
+    expect(host.copied.at(-1)).toBe('mine');
+    await controller.handleMessage({ type: 'vaultAction', action: 'remove', name: 'jira-token' });
+    expect(controller.vault.get('jira-token')).toBeUndefined();
+    expect(host.view!.secrets.saved.map((e) => e.name)).toEqual(['wiki-pat']);
+    // Deleting the session removes its "This session" secret.
+    host.confirms.push(true);
+    await controller.handleMessage({ type: 'deleteSession', sessionId: host.view!.sessionId! });
+    await host.until(() => controller.vault.size === 0, 5000, 'the session secret to go');
+  });
+
   it('does nothing with the check off', async () => {
     const { say, seen } = await setup({ 'secrets.check': false });
     await say(`plain ${TOKEN}`);

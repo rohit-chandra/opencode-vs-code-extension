@@ -13,6 +13,8 @@ export interface ChangeHost {
   log: Logger;
   storageDir: string | undefined;
   cwd(): string | undefined;
+  /** The folder a session works in when it is not the project folder (a worktree session). */
+  cwdFor?(engine: EngineId, sessionId: string): string | undefined;
   openDiff(left: DiffSide, right: DiffSide, title: string): Promise<void>;
   /** Remove a file the agent created (to the bin where the system has one). */
   deleteFile(absolute: string): Promise<void>;
@@ -56,8 +58,8 @@ const NOTE_MAX_CHARS = 4000;
  * those changes: open a file as a diff, keep it, or put it back.
  */
 export class ChangeTracker {
-  private snaps: Snapshots | undefined;
-  private snapsFor: string | undefined;
+  /** One snapshot store per folder: the project's, and each worktree's. */
+  private snaps = new Map<string, Snapshots>();
   private pending = new Map<string, Pending>();
   private cache = new Map<string, Stored>();
   private open: { engine: EngineId; sessionId: string } | undefined;
@@ -65,14 +67,16 @@ export class ChangeTracker {
 
   constructor(private readonly host: ChangeHost) {}
 
-  private snapshots(): Snapshots | undefined {
-    const cwd = this.host.cwd();
+  /** The snapshots of the folder a session works in (the open session's without arguments). */
+  private snapshots(engine = this.open?.engine, sessionId = this.open?.sessionId): Snapshots | undefined {
+    const cwd = (engine && sessionId ? this.host.cwdFor?.(engine, sessionId) : undefined) ?? this.host.cwd();
     if (!this.host.storageDir || !Snapshots.usable(cwd)) return undefined;
-    if (!this.snaps || this.snapsFor !== cwd) {
-      this.snaps = new Snapshots({ storageDir: this.host.storageDir, cwd: cwd!, log: this.host.log });
-      this.snapsFor = cwd;
+    let snaps = this.snaps.get(cwd!);
+    if (!snaps) {
+      snaps = new Snapshots({ storageDir: this.host.storageDir, cwd: cwd!, log: this.host.log });
+      this.snaps.set(cwd!, snaps);
     }
-    return this.snaps;
+    return snaps;
   }
 
   /* ------------------------------------------------------------ turns */
@@ -82,7 +86,7 @@ export class ChangeTracker {
    * engine when the user changed files the agent had changed since its last turn (or undid them).
    */
   async begin(engine: EngineId, sessionId: string, messages: readonly ChatMessage[]): Promise<Attachment | undefined> {
-    const snaps = this.snapshots();
+    const snaps = this.snapshots(engine, sessionId);
     if (!snaps) return undefined;
     const before = snaps.snapshot().catch(() => undefined);
     this.pending.set(key(engine, sessionId), { before, known: new Set(messages.map((m) => m.id)), at: Date.now() });
@@ -109,7 +113,7 @@ export class ChangeTracker {
     const pending = this.pending.get(k);
     if (!pending) return;
     this.pending.delete(k);
-    const snaps = this.snapshots();
+    const snaps = this.snapshots(engine, sessionId);
     const before = await pending.before;
     if (!snaps || !before) return;
     const after = await snaps.snapshot();

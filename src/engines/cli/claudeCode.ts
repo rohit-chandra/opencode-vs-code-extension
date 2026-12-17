@@ -362,7 +362,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     await this.procs.stop(sessionId);
     const res = await runCapture(this.exe, ['-p', '--resume', claudeSession, '--rewind-files', at.uuid], {
       env: checkpointEnv(await this.runEnv()),
-      cwd: this.ctx.cwd() ?? this.ctx.storageDir,
+      cwd: this.cwdOf(session) ?? this.ctx.storageDir,
       timeoutMs: 120_000,
     });
     const said = `${res.stdout}\n${res.stderr}`.trim();
@@ -383,10 +383,10 @@ export class ClaudeCodeEngine extends LocalEngine {
    * and no commands makes it start at once and run none of the user's hooks. A CLI too old to
    * know these flags fails the run, and the session is named after the user's own words.
    */
-  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (!this.exe) return undefined;
     // Plain words only: the CLI is a .cmd shim on some Windows installs, where arguments pass through cmd.exe.
-    const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--tools', '', '--system-prompt', TITLE_SYSTEM_PROMPT];
+    const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--tools', '', '--system-prompt', request.system ?? TITLE_SYSTEM_PROMPT];
     if (request.model && request.model.modelId !== 'default') args.push('--model', request.model.modelId);
     const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: 60_000, stop: signal });
     if (signal?.aborted) return undefined;
@@ -422,7 +422,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (typeof resume !== 'string' || !resume) return undefined;
     const args = ['-p', '--output-format', 'json', '--resume', resume, '--fork-session', '--no-session-persistence', '--permission-mode', 'plan', '--disable-slash-commands'];
     if (request.model && request.model.modelId !== 'default') args.push('--model', request.model.modelId);
-    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: 5 * 60_000, stop: signal });
+    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.cwdOf(session) ?? this.ctx.storageDir, input: request.text, timeoutMs: 5 * 60_000, stop: signal });
     if (signal?.aborted) return undefined;
     const start = res.stdout.indexOf('{');
     let out: ClaudeResult | undefined;
@@ -444,7 +444,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /* ------------------------------------------------------------------ turn */
 
   /** What a `claude` process for this message is started with, apart from which conversation it continues. */
-  private async launchSpec(input: Pick<PromptInput, 'model' | 'effort'>): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
+  private async launchSpec(input: Pick<PromptInput, 'model' | 'effort'>, cwd: string | undefined = this.ctx.cwd()): Promise<{ spec: LaunchSpec; servers: McpDefs; strict: boolean; mode: string }> {
     // `--replay-user-messages` makes the CLI report the id it gave the prompt, which is the
     // restore point for "Rewind code to here".
     const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages'];
@@ -463,7 +463,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (strict) args.push('--strict-mcp-config');
     args.push('--permission-prompt-tool', APPROVER_TOOL);
     // `defs` is what the CLI reads itself when nothing is switched off: a server added or changed there counts too.
-    return { spec: { exe: this.exe!, args, cwd: this.ctx.cwd() ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : defs } }, servers, strict, mode };
+    return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : defs } }, servers, strict, mode };
   }
 
   /** The arguments that pick the conversation: none for a new one, `--resume` (and the fork's) otherwise. */
@@ -502,7 +502,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   /** One process for this message: started, given the message, and gone when the reply is over. */
   private async runTurnOnce(turn: Turn): Promise<void> {
     const { session, input, assistant, signal } = turn;
-    const { spec, servers, mode } = await this.launchSpec(turn.input);
+    const { spec, servers, mode } = await this.launchSpec(turn.input, this.cwdOf(turn.session));
     const args = [...spec.args, ...this.resumeArgs(session)];
     const resume = session.meta.claudeSessionId as string | undefined;
     const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
@@ -552,7 +552,7 @@ export class ClaudeCodeEngine extends LocalEngine {
   private async runTurnKept(turn: Turn): Promise<void> {
     const { session, input, assistant, signal } = turn;
     const sid = session.info.id;
-    const { spec, servers, mode } = await this.launchSpec(turn.input);
+    const { spec, servers, mode } = await this.launchSpec(turn.input, this.cwdOf(turn.session));
     const line = await userLine(input);
     // A process that is being started ahead for this message: wait for it instead of starting a second.
     await this.preparing.get(sid);
@@ -659,7 +659,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       try {
         const session = sessionId ? await this.store.get(sessionId) : undefined;
         if (sessionId && (!session || session.meta.forkPending)) return;
-        const { spec, servers } = await this.launchSpec(input);
+        const { spec, servers } = await this.launchSpec(input, this.cwdOf(session));
         const kept = this.procs.get(id);
         if (kept?.alive && kept.key === launchKey(spec)) return;
         // Not for a reply that is winding down, and never under a reply that has begun meanwhile.

@@ -40,6 +40,16 @@ export class ReviewSurfaces implements vscode.Disposable {
     await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title, { preview: true });
   }
 
+  /** Several files as one multi-file diff editor (`vscode.changes`); one diff where the editor has none. */
+  async openChanges(title: string, files: { left: DiffSide; right: DiffSide; label: string }[]): Promise<void> {
+    const list = files.map((f) => [this.uriOf(f.right), this.uriOf(f.left), this.uriOf(f.right)] as [vscode.Uri, vscode.Uri, vscode.Uri]);
+    try {
+      await vscode.commands.executeCommand('vscode.changes', title, list);
+    } catch {
+      if (files[0]) await vscode.commands.executeCommand('vscode.diff', list[0][1], list[0][2], `${title}: ${files[0].label}`, { preview: true });
+    }
+  }
+
   async deleteFile(absolute: string): Promise<void> {
     await vscode.workspace.fs.delete(vscode.Uri.file(absolute), { useTrash: true });
   }
@@ -63,7 +73,7 @@ export class ReviewSurfaces implements vscode.Disposable {
     const uri = vscode.Uri.from({ scheme: SNAPSHOT_SCHEME, path: `/${++this.counter}/${name}` });
     this.docs.set(uri.toString(), side.content);
     // Only the last few are kept: a review opens one or two at a time.
-    if (this.docs.size > 40) this.docs.delete(this.docs.keys().next().value as string);
+    if (this.docs.size > 400) this.docs.delete(this.docs.keys().next().value as string);
     return uri;
   }
 

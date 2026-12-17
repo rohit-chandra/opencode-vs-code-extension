@@ -415,7 +415,12 @@ export class OpencodeV2 {
 
   async listSessions(): Promise<SessionInfo[]> {
     // Every page: a project with more sessions than one page holds must not lose the older ones.
-    return (await this.sessionPages(this.directory)).map((s) => this.remember(s)).sort((a, b) => b.updatedAt - a.updatedAt);
+    const pages = await this.sessionPages(this.directory);
+    for (const dir of this.extraDirs) {
+      const more = await this.sessionPages(dir).catch(() => [] as V2Session[]);
+      for (const m of more) if (!pages.some((x) => x.id === m.id)) pages.push(m);
+    }
+    return pages.map((s) => this.remember(s)).sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async listAllSessions(): Promise<SessionInfo[]> {
@@ -430,10 +435,19 @@ export class OpencodeV2 {
     return mapV2Messages(session.id, await this.rawMessages(session.id));
   }
 
-  async createSession(title?: string): Promise<SessionInfo> {
+  /** Worktree folders of this project whose sessions are listed too (`useDirectories`). */
+  private extraDirs: string[] = [];
+
+  useDirectories(directories: string[]): void {
+    this.extraDirs = directories;
+  }
+
+  async createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo> {
     const body: Record<string, unknown> = {};
     if (title) body.title = title;
-    if (!this.owned && this.directory) body.location = { directory: this.directory };
+    // A worktree session keeps its folder (`location`): its tools run there.
+    if (options?.directory) body.location = { directory: options.directory };
+    else if (!this.owned && this.directory) body.location = { directory: this.directory };
     return this.remember((await this.client.post<{ data: V2Session }>('api/session', body)).data);
   }
 

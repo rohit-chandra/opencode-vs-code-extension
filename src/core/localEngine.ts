@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { Emitter } from './emitter';
 import type { Disposable } from './emitter';
 import type { Engine, EngineContext } from './engine';
@@ -417,12 +418,22 @@ export abstract class LocalEngine implements Engine {
     return [...kept, ...listed].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async createSession(title?: string): Promise<SessionInfo> {
+  async createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo> {
     const now = Date.now();
     const info: SessionInfo = { id: newId('ses'), engine: this.id, title: title ?? 'New session', createdAt: now, updatedAt: now };
-    await this.store.put({ info, messages: [], meta: {} });
+    await this.store.put({ info, messages: [], meta: options?.directory ? { directory: options.directory } : {} });
     this.emit({ type: 'session.updated', session: info });
     return info;
+  }
+
+  /**
+   * The folder a session's agent works in: its worktree (`meta.directory`, see `createSession`)
+   * while that folder is there, else the project folder.
+   */
+  protected cwdOf(session: { meta: Record<string, unknown> } | undefined): string | undefined {
+    const dir = session?.meta.directory;
+    if (typeof dir === 'string' && dir && existsSync(dir)) return dir;
+    return this.ctx.cwd();
   }
 
   async deleteSession(sessionId: string): Promise<void> {

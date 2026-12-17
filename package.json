@@ -605,6 +605,11 @@
           "default": true,
           "markdownDescription": "Give a new chat session a short name of its own, once, after its first reply: the session's model is asked for a title of a few words (one small extra request), and when it cannot be asked the name is your first message, tidied up. A session that says nothing yet (\"hi\") is named after a later reply. Sessions that already exist, sessions an engine has named itself, and sessions you have renamed are never renamed. Turn this off to keep the name as the first message, as before."
         },
+        "opencodeHub.worktrees.folder": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Where **New session in a worktree** puts its worktrees. Empty: a folder next to the project, `<project>.worktrees/<session>`. A relative path is taken from the project folder; add it to `.gitignore` if it is inside the project."
+        },
         "opencodeHub.claudeCode.path": {
           "type": "string",
           "default": "",

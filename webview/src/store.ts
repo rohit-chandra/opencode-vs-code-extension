@@ -64,6 +64,8 @@ const EMPTY: ViewState = {
   steered: [],
   steerNoAsk: [],
   changes: { turns: [], session: [] },
+  worktrees: { available: false, list: [] },
+  compare: { runs: [] },
 };
 
 /** A side question as the sheet shows it. */

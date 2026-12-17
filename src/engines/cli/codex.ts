@@ -333,7 +333,7 @@ export class CodexEngine extends LocalEngine {
       const { code, stderr } = await runJsonl({
         file: this.exe,
         args,
-        cwd: this.ctx.cwd() ?? this.ctx.storageDir,
+        cwd: this.cwdOf(session) ?? this.ctx.storageDir,
         env,
         stdin: text,
         signal,

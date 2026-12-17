@@ -1,3 +1,4 @@
+import { compareKind, compareLabel } from '../../../src/shared/compare';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
@@ -7,7 +8,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconAgent, IconClip, IconClock, IconClose, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
+import { IconAgent, IconClip, IconClock, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
 import { pastedGithubLink } from '../../../src/shared/context';
 import { AgentsPill } from './AgentMap';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
@@ -563,7 +564,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             onClick={() => toggleMenu('model')}
           >
             <span class={`dot ${engineStatus?.state ?? 'idle'}`} />
-            <span class="chip-name">{s.model ? shortModelName(modelName) : modelName}</span>
+            <span class="chip-name">{s.model ? (s.compare.next ? compareLabel(shortModelName(modelName), shortModelName(s.compare.next.name)) : shortModelName(modelName)) : modelName}</span>
             {source?.provider && (
               <span class="chip-source">
                 <span class="chip-sep"> · </span>
@@ -603,6 +604,15 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
               </span>
             )}
           </button>
+          {s.compare.next && (
+            <span class="pill compare-tag" title={`The next message also goes to ${s.compare.next.name} (${ENGINE_LABELS[s.compare.next.engine]}), then Compare turns itself off. ${compareKind({ engine: s.engine, agent: s.agent, worktrees: s.worktrees.available }) === 'agents' ? 'In this mode both work as agents, each in a worktree of its own: your folder stays as it is until you keep one.' : 'It answers read-only.'}`}>
+              <IconCompare size={12} />
+              <span class="pill-text">Compare once</span>
+              <button type="button" class="icon-btn" aria-label="Do not compare" title="Do not compare" onClick={() => send({ type: 'compareClear' })}>
+                <IconClose size={10} />
+              </button>
+            </span>
+          )}
           {s.agents.length > 0 && (
             <span class="menu-anchor agent-anchor">
               <button type="button" class={`pill agent-btn ${menu === 'agent' ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'agent'} title={`Agent: ${s.agent ?? 'none chosen'}`} aria-label={`Agent: ${s.agent ?? 'none chosen'}`} onClick={() => toggleMenu('agent')}>

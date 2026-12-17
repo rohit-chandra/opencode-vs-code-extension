@@ -18,6 +18,7 @@ import { ENGINE_LABELS, usedTokens } from './shared/types';
 import type { EngineId } from './shared/types';
 import { ChatViewProvider } from './ui/chatView';
 import { AttentionSurfaces } from './ui/attentionSurfaces';
+import { CompareTab } from './ui/compareTab';
 import { ReviewSurfaces } from './ui/reviewSurfaces';
 import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
@@ -317,7 +318,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const session = await vscode.authentication.getSession('github', ['repo'], create ? { createIfNone: true } : { silent: true });
       return session?.accessToken;
     },
+    openWindow: async (directory) => {
+      const here = vscode.workspace.workspaceFolders?.[0]?.uri;
+      const uri = here && here.scheme !== 'file' ? here.with({ path: directory.replace(/\\/g, '/') }) : vscode.Uri.file(directory);
+      await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: true });
+    },
+    openChanges: (title, files) => review.openChanges(title, files),
+    showCompare: (run, reveal) => compareTab.show(run, reveal),
   };
+  // The side-by-side tab of a comparison; its buttons go to the controller like the chat's.
+  const compareTab = new CompareTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)));
+  context.subscriptions.push(compareTab);
   const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
     await host.focusView();
     await controller.openAnySession(sessionId, engine);

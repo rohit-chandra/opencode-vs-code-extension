@@ -1,5 +1,7 @@
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { ChangesState } from './changes';
+import type { CompareAction, CompareRun, CompareState } from './compare';
+import type { WorktreeAction, WorktreeState } from './worktree';
 import type { FeedbackKind } from './feedback';
 import type { NextTask } from './followUp';
 import type { AwakeMode, AwakeState } from './keepAwake';
@@ -113,6 +115,10 @@ export interface ViewState {
   steerNoAsk: EngineId[];
   /** What the agent changed in the workspace in the open session, turn by turn, and the review of it. */
   changes: ChangesState;
+  /** Whether this folder can have worktree sessions, and the ones it has (see `src/shared/worktree.ts`). */
+  worktrees: WorktreeState;
+  /** "Compare with…": the model the next message is compared with, and the comparisons of the open session. */
+  compare: CompareState;
 }
 
 export type HostToWebview =
@@ -133,10 +139,19 @@ export type HostToWebview =
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
   | { type: 'visible'; visible: boolean }
   /** A short sound with a notification, when the user turned it on. */
-  | { type: 'chime' };
+  | { type: 'chime' }
+  /** The side-by-side tab of a comparison (only that tab gets it). */
+  | { type: 'compareTab'; run: CompareRun };
 
 export type WebviewToHost =
   | { type: 'ready' }
+  /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */
+  | { type: 'worktreeNext'; on: boolean }
+  | { type: 'worktreeAction'; engine: EngineId; sessionId: string; action: WorktreeAction }
+  /** "Compare with…" in the model popup: pick the second model for the next message. */
+  | { type: 'compareWith' }
+  | { type: 'compareClear' }
+  | { type: 'compareAction'; runId: string; action: CompareAction; side?: 'a' | 'b' | 'c' }
   /** Open a changed file as a diff and review from there: of a turn, or of the whole session without `turnId`. */
   | { type: 'reviewChanges'; turnId?: string; path?: string }
   /** Mark changed files as kept (all of the turn's or session's without `paths`). Nothing is committed. */

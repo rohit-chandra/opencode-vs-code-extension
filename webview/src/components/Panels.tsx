@@ -7,7 +7,7 @@ import { engineBrand } from '../../../src/shared/providerColors';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { McpServerInfo, TokenUsage, UsageRow } from '../../../src/shared/types';
 import { compact, contextAfter, costText, dayLabel, money, relativeTime, tokensAll, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn } from '../icons';
+import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, IconPencil, IconPlus, IconRefresh, IconSearch, IconTrash, IconWarn, IconBranch } from '../icons';
 import { folderName, otherProjects } from '../../../src/shared/projects';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
@@ -183,6 +183,15 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                         {ENGINE_LABELS[x.engine]}
                       </span>
                     )}
+                    {(() => {
+                      const wt = s.worktrees.list.find((w) => w.engine === x.engine && w.sessionId === x.id);
+                      return wt ? (
+                        <span class="branch-tag" title={`Works in the worktree ${wt.path}`}>
+                          <IconBranch size={10} />
+                          {wt.branch}
+                        </span>
+                      ) : null;
+                    })()}
                     {relativeTime(x.updatedAt)}
                     {u ? `, ${compact(tokensAll(u.usage))} tokens${u.usage.cost ? `, ${money(u.usage.cost)}` : ''}` : ''}
                   </span>

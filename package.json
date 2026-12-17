@@ -610,6 +610,11 @@
           "default": true,
           "markdownDescription": "After a turn that ran tools or changed files, and whose answer says something was left undone, show one **Suggested next** task under the reply: **Start in new session**, **Here** (sends it as your next message) or **Dismiss**. It costs one small extra request to the session's model, only for such turns; Claude Code's own suggestion is used when it makes one. Turn this off to never see it."
         },
+        "opencodeHub.worktrees.folder": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Where **New session in a worktree** puts its worktrees. Empty: a folder next to the project, `<project>.worktrees/<session>`. A relative path is taken from the project folder; add it to `.gitignore` if it is inside the project."
+        },
         "opencodeHub.claudeCode.path": {
           "type": "string",
           "default": "",

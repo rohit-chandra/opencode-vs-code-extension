@@ -150,7 +150,8 @@ export class VscodeLmEngine extends LocalEngine {
     const modelKey = `${input.model.providerId}/${input.model.modelId}`;
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
-    const system = [DEFAULT_SYSTEM_PROMPT, this.ctx.cwd() ? `Workspace folder: ${this.ctx.cwd()}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const cwd = this.cwdOf(turn.session);
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
 
     const cts = new this.vs.CancellationTokenSource();
     const onAbort = () => cts.cancel();

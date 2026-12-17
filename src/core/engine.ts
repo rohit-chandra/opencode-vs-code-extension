@@ -72,7 +72,18 @@ export interface Engine {
   dispose(): Promise<void>;
 
   listSessions(): Promise<SessionInfo[]>;
-  createSession(title?: string): Promise<SessionInfo>;
+  /**
+   * `directory`: the folder the session's agent works in, when it is not the project folder (a
+   * git worktree, see `src/core/worktrees.ts`). The engine keeps it with the session: every turn,
+   * side question and rewind of that session runs there.
+   */
+  createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo>;
+  /**
+   * Folders of worktree sessions of this project, so an engine whose server lists and streams
+   * sessions per folder (opencode) lists theirs too and follows their events. Called whenever
+   * the list changes; engines that keep their sessions themselves do not need it.
+   */
+  useDirectories?(directories: string[]): void;
   deleteSession(sessionId: string): Promise<void>;
   renameSession(sessionId: string, title: string): Promise<void>;
   getMessages(sessionId: string): Promise<ChatMessage[]>;
@@ -83,9 +94,10 @@ export interface Engine {
    * events and leaves no session behind in the backend's own store. Returns the model's answer
    * as it came (the caller tidies it); rejects, or resolves to undefined, when it cannot be asked.
    * Engines that cannot do this cleanly leave the method out, and the session is named after
-   * the user's own words instead.
+   * the user's own words instead. `system`: the call is not for a name (a comparison, a copy of
+   * the conversation): engines that give the call a naming instruction of their own use this instead.
    */
-  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
+  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
   /**
    * A side question: answered from the session as it stands (the model reads the conversation)
    * without adding anything to it, in this history or the backend's own, and without tools or

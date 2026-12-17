@@ -18,7 +18,7 @@ import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { shortAge } from './format';
 import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
-import { IconAwake, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
+import { IconAwake, IconBranch, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef } from '../../src/shared/types';
 import { setPreviews } from './markdown';
@@ -133,6 +133,18 @@ function AccountPrompt({ s, bar }: { s: ViewState; bar?: boolean }) {
 export function App() {
   const s = useStore();
   const [panel, setPanel] = useState<PanelName>('none');
+  // The "+" menu of the header (New session, New session in a worktree), where worktrees can be made.
+  const [newMenu, setNewMenu] = useState(false);
+  useEffect(() => {
+    if (!newMenu) return;
+    const close = (e: MouseEvent) => {
+      if (!e.composedPath().some((el) => el instanceof HTMLElement && el.classList.contains('new-anchor'))) setNewMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setNewMenu(false);
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', esc);
+    return () => (window.removeEventListener('click', close), window.removeEventListener('keydown', esc));
+  }, [newMenu]);
   const [toast, setToast] = useState<typeof s.notice>();
   const [openModels, setOpenModels] = useState(0);
   const [detail, setDetail] = useState<ModelRef>();
@@ -186,7 +198,9 @@ export function App() {
 
   const engine = s.engines.find((e) => e.engine === s.engine);
   const session = s.sessions.find((x) => x.id === s.sessionId);
-  const empty = s.messages.length === 0;
+  const worktree = s.sessionId ? s.worktrees.list.find((w) => w.engine === s.engine && w.sessionId === s.sessionId) : undefined;
+  const agentWorktrees = s.compare.runs.filter((r) => r.kind === 'agents' && !r.kept && !r.discarded).reduce((n, r) => n + r.sides.filter((x) => x.worktree).length, 0);
+  const empty = s.messages.length === 0 && s.compare.runs.length === 0;
   const drag = useFileDrag(s.sessionId);
   const agents = useAgents(s);
   const waiting = historyCount(s);
@@ -224,6 +238,29 @@ export function App() {
           <span class="session-title">{session?.title ?? 'New session'}</span>
           <IconChevron size={12} />
         </button>
+        {worktree ? (
+          <span class="branch-chip" tabIndex={0} title={`This session works in its own git worktree: ${worktree.path}, branch ${worktree.branch} (from ${worktree.base}). Your project folder is not touched.`}>
+            <IconBranch size={12} />
+            <span class="branch-name">{worktree.branch.replace(/^openhub\//, '')}</span>
+          </span>
+        ) : (
+          !s.sessionId &&
+          s.worktrees.next && (
+            <span class="branch-chip next" title="The first message makes a git worktree on a new branch for this session.">
+              <IconBranch size={12} />
+              <span class="branch-name">new worktree</span>
+              <button type="button" class="icon-btn" aria-label="Start in the project folder instead" title="Start in the project folder instead" onClick={() => send({ type: 'worktreeNext', on: false })}>
+                <IconClose size={10} />
+              </button>
+            </span>
+          )
+        )}
+        {agentWorktrees > 0 && (
+          <span class="branch-chip" title={`${agentWorktrees} agents of a comparison are working in worktrees of their own.`}>
+            <IconBranch size={12} />
+            <span class="branch-name">{agentWorktrees} worktrees</span>
+          </span>
+        )}
         <span class="spacer" />
         {(s.keepAwake.holding || s.keepAwake.note) && (
           <span
@@ -240,9 +277,40 @@ export function App() {
           <IconHistory />
           {waiting > 0 && <span class="count-badge">{waiting}</span>}
         </button>
-        <button type="button" class="icon-btn" title="New session" aria-label="New session" onClick={() => (setPanel('none'), send({ type: 'newSession' }))}>
-          <IconPlus />
-        </button>
+        <span class="menu-anchor new-anchor">
+          <button
+            type="button"
+            class={`icon-btn ${newMenu ? 'on' : ''}`}
+            title="New session"
+            aria-label="New session"
+            aria-haspopup={s.worktrees.available ? 'menu' : undefined}
+            aria-expanded={s.worktrees.available ? newMenu : undefined}
+            onClick={() => {
+              setPanel('none');
+              if (s.worktrees.available) return setNewMenu(!newMenu);
+              send({ type: 'newSession' });
+            }}
+          >
+            <IconPlus />
+          </button>
+          {newMenu && (
+            <div class="menu new-menu" role="menu" aria-label="New session">
+              <button type="button" role="menuitem" class="menu-item" onClick={() => (setNewMenu(false), send({ type: 'worktreeNext', on: false }), send({ type: 'newSession' }))}>
+                <IconPlus size={13} />
+                <span class="menu-text">
+                  <span class="menu-label">New session</span>
+                </span>
+              </button>
+              <button type="button" role="menuitem" class="menu-item two-line new-worktree" onClick={() => (setNewMenu(false), send({ type: 'newSession' }), send({ type: 'worktreeNext', on: true }))}>
+                <IconBranch size={13} />
+                <span class="menu-text">
+                  <span class="menu-label">New session in a worktree</span>
+                  <span class="menu-desc">Its own branch and folder, so two agents can edit at once</span>
+                </span>
+              </button>
+            </div>
+          )}
+        </span>
       </header>
 
       <div class="body">

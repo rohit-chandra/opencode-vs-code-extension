@@ -246,6 +246,8 @@ export class OpencodeEngine implements Engine {
     this.stopCredentialWatch();
     this.sseAbort?.abort();
     this.sseAbort = undefined;
+    for (const a of this.dirStreams.values()) a.abort();
+    this.dirStreams.clear();
     this.server?.stop();
     this.server = undefined;
     this.serverOsAsked = undefined;
@@ -259,26 +261,69 @@ export class OpencodeEngine implements Engine {
     this.emitter.dispose();
   }
 
-  private api(): OpencodeClient {
+  /** A client for the project folder, or, with a session of a worktree (OpenCode 1), for that session's folder. */
+  private api(sessionId?: string): OpencodeClient {
     if (!this.client) throw new EngineError(this.state.detail ?? 'opencode is not running.');
-    return this.client;
+    const dir = sessionId ? this.sessionDirs.get(sessionId) : undefined;
+    return dir ? new OpencodeClient({ ...this.client.conn, directory: dir }) : this.client;
+  }
+
+  /* ------------------------------------------------------- worktree folders */
+
+  /**
+   * OpenCode 1 serves each folder as an instance of its own: a session made in a worktree is
+   * listed, prompted and streamed only with that folder as `directory`. So the folder of each
+   * such session is kept here (`sessionDirs`), and each worktree folder gets an event stream
+   * of its own (`dirStreams`). OpenCode 2 keeps the folder with the session (`location`).
+   */
+  private sessionDirs = new Map<string, string>();
+  private extraDirs: string[] = [];
+  private dirStreams = new Map<string, AbortController>();
+
+  useDirectories(directories: string[]): void {
+    this.extraDirs = [...new Set(directories)];
+    if (this.v2) return this.v2.useDirectories(this.extraDirs);
+    this.syncDirStreams();
+  }
+
+  private syncDirStreams(): void {
+    if (!this.client || this.v2) return;
+    for (const [dir, abort] of this.dirStreams) {
+      if (!this.extraDirs.includes(dir)) {
+        abort.abort();
+        this.dirStreams.delete(dir);
+      }
+    }
+    for (const dir of this.extraDirs) if (!this.dirStreams.has(dir)) this.dirStreams.set(dir, this.stream(new OpencodeClient({ ...this.client.conn, directory: dir }).url('event'), false));
+  }
+
+  private remember(session: OcSession): OcSession {
+    const main = this.client?.conn.directory;
+    if (session.id && session.directory && main && session.directory !== main && this.extraDirs.includes(session.directory)) this.sessionDirs.set(session.id, session.directory);
+    return session;
   }
 
   /* ------------------------------------------------------------------ events */
 
   private listen(): void {
     const client = this.api();
+    this.sseAbort = this.stream(this.v2 ? this.v2.eventsUrl() : client.url('event'), true);
+    this.syncDirStreams();
+  }
+
+  /** Read one event stream until it is aborted, reconnecting with a growing delay. `main`: the project's own, whose reconnect re-syncs the chat. */
+  private stream(url: string, main: boolean): AbortController {
+    const client = this.api();
     const abort = new AbortController();
-    this.sseAbort = abort;
     void (async () => {
       let delay = 500;
       let first = true;
       while (!abort.signal.aborted) {
         try {
-          const res = await fetch(this.v2 ? this.v2.eventsUrl() : client.url('event'), { headers: client.headers({ accept: 'text/event-stream' }), signal: abort.signal });
+          const res = await fetch(url, { headers: client.headers({ accept: 'text/event-stream' }), signal: abort.signal });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           delay = 500;
-          if (!first) this.setStatus('ready'); // tells the controller to re-sync after a reconnect
+          if (!first && main) this.setStatus('ready'); // tells the controller to re-sync after a reconnect
           first = false;
           for await (const msg of readSse(res, abort.signal)) {
             if (!msg.data) continue;
@@ -306,6 +351,7 @@ export class OpencodeEngine implements Engine {
         delay = Math.min(delay * 2, 10_000);
       }
     })();
+    return abort;
   }
 
   private handleEvent(event: OcEvent): void {
@@ -323,7 +369,7 @@ export class OpencodeEngine implements Engine {
       case 'session.updated': {
         const info = p.info as OcSession | undefined;
         if (info?.id && info.parentID) this.subagents.child(info.id);
-        if (info?.id) this.emitter.fire({ type: 'session.updated', session: mapSession(info) });
+        if (info?.id) this.emitter.fire({ type: 'session.updated', session: mapSession(this.remember(info)) });
         break;
       }
       case 'session.deleted': {
@@ -424,6 +470,13 @@ export class OpencodeEngine implements Engine {
     // Without a limit the server answers with the 100 most recent sessions only: older ones would
     // be missing from the history although the terminal still has them.
     const sessions = await this.api().get<OcSession[]>('session', { roots: true, limit: SESSION_LIMIT });
+    // Sessions of the worktrees of this project are listed per folder.
+    for (const dir of this.extraDirs) {
+      const more = await this.api()
+        .get<OcSession[]>('session', { roots: true, limit: SESSION_LIMIT, directory: dir })
+        .catch(() => [] as OcSession[]);
+      for (const m of more) if (!sessions.some((x) => x.id === m.id)) sessions.push(this.remember(m));
+    }
     return sessions
       .filter((s) => !s.parentID)
       .map(mapSession)
@@ -445,19 +498,23 @@ export class OpencodeEngine implements Engine {
     return raw.map((m) => mapMessage(m.info, m.parts));
   }
 
-  async createSession(title?: string): Promise<SessionInfo> {
-    if (this.v2) return this.v2.createSession(title);
-    return mapSession(await this.api().post<OcSession>('session', title ? { title } : {}));
+  async createSession(title?: string, options?: { directory?: string }): Promise<SessionInfo> {
+    if (this.v2) return this.v2.createSession(title, options);
+    const dir = options?.directory;
+    if (dir && !this.extraDirs.includes(dir)) this.useDirectories([...this.extraDirs, dir]);
+    const created = await this.api().post<OcSession>('session', title ? { title } : {}, dir ? { query: { directory: dir } } : {});
+    if (dir && created?.id) this.sessionDirs.set(created.id, dir);
+    return mapSession(created);
   }
 
   async deleteSession(sessionId: string): Promise<void> {
     if (this.v2) return this.v2.deleteSession(sessionId);
-    await this.api().request('DELETE', `session/${sessionId}`);
+    await this.api(sessionId).request('DELETE', `session/${sessionId}`);
   }
 
   async renameSession(sessionId: string, title: string): Promise<void> {
     if (this.v2) return this.v2.renameSession(sessionId, title);
-    await this.api().request('PATCH', `session/${sessionId}`, { body: { title } });
+    await this.api(sessionId).request('PATCH', `session/${sessionId}`, { body: { title } });
   }
 
   /**
@@ -467,8 +524,10 @@ export class OpencodeEngine implements Engine {
    * a child is in no history list and is not named by opencode itself, its events are dropped
    * here, and it is deleted as soon as the answer is read. The session being named is not touched.
    */
-  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string; system?: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
+    // Not a name: the read-only plan agent answers, with the instruction in front of the request.
+    if (request.system) return this.askInScratch(sessionId, `${request.system}\n\n${request.text}`, 'plan', request.model, 5 * 60_000, signal);
     return this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal);
   }
 
@@ -491,7 +550,7 @@ export class OpencodeEngine implements Engine {
    * The session it hangs under is not touched.
    */
   private async askInScratch(sessionId: string, text: string, agent: string, model: ModelRef | undefined, timeoutMs: number, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
-    const api = this.api();
+    const api = this.api(sessionId);
     if (signal?.aborted) return undefined;
     const marker = `OpenHub title request ${newId('tmp')}`;
     this.scratchTitles.add(marker);
@@ -525,10 +584,10 @@ export class OpencodeEngine implements Engine {
 
   async getMessages(sessionId: string): Promise<ChatMessage[]> {
     if (this.v2) return this.v2.getMessages(sessionId);
-    const raw = await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${sessionId}/message`);
+    const raw = await this.api(sessionId).get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${sessionId}/message`);
     const messages = raw.map((m) => mapMessage(m.info, m.parts));
     // What the sub-agents of this conversation did is in their own sessions.
-    await hydrateAgents(messages, async (child) => ({ messages: (await this.api().get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${child}/message`)).map((m) => mapMessage(m.info, m.parts)) }));
+    await hydrateAgents(messages, async (child) => ({ messages: (await this.api(sessionId).get<{ info: OcMessageInfo; parts: OcPart[] }[]>(`session/${child}/message`)).map((m) => mapMessage(m.info, m.parts)) }));
     this.subagents.adopt(sessionId, messages);
     for (const m of raw) {
       this.roles.set(m.info.id, m.info.role);
@@ -548,13 +607,13 @@ export class OpencodeEngine implements Engine {
 
   private async replayPending(sessionId: string): Promise<void> {
     try {
-      const perms = await this.api().get<{ id: string; sessionID: string }[]>('permission');
+      const perms = await this.api(sessionId).get<{ id: string; sessionID: string }[]>('permission');
       for (const p of perms ?? []) if (p.sessionID === sessionId) this.emitter.fire({ type: 'permission.asked', request: mapPermission(p as never) });
     } catch {
       /* endpoint missing on older servers */
     }
     try {
-      const questions = await this.api().get<{ id: string; sessionID: string }[]>('question');
+      const questions = await this.api(sessionId).get<{ id: string; sessionID: string }[]>('question');
       for (const q of questions ?? []) if (q.sessionID === sessionId) this.emitter.fire({ type: 'question.asked', request: mapQuestion(q as never) });
     } catch {
       /* endpoint missing on older servers */
@@ -713,7 +772,7 @@ export class OpencodeEngine implements Engine {
     if (input.text) parts.push({ type: 'text', text: input.text });
     parts.push(...(await this.fileParts(input.attachments)));
     if (parts.length === 0) return;
-    await this.api().post(`session/${sessionId}/prompt_async`, {
+    await this.api(sessionId).post(`session/${sessionId}/prompt_async`, {
       parts,
       model: input.model ? { providerID: input.model.providerId, modelID: input.model.modelId } : undefined,
       agent: input.agent,
@@ -728,7 +787,7 @@ export class OpencodeEngine implements Engine {
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
     // This call only returns once the command's turn has finished, so do not block on it;
     // progress arrives through the event stream.
-    this.api()
+    this.api(sessionId)
       .post(
         `session/${sessionId}/command`,
         {
@@ -754,13 +813,13 @@ export class OpencodeEngine implements Engine {
 
   async abort(sessionId: string): Promise<void> {
     if (this.v2) return this.v2.abort(sessionId);
-    await this.api().post(`session/${sessionId}/abort`);
+    await this.api(sessionId).post(`session/${sessionId}/abort`);
   }
 
   async sessionActivity(sessionId: string): Promise<SessionActivity> {
     if (this.v2) return this.v2.sessionActivity(sessionId);
     // A failed request is not "idle": the caller decides what an unknown state means.
-    const all = await this.api().get<Record<string, { type?: string }>>('session/status');
+    const all = await this.api(sessionId).get<Record<string, { type?: string }>>('session/status');
     const type = all[sessionId]?.type;
     return type === 'busy' ? 'busy' : type === 'retry' ? 'retry' : 'idle';
   }
@@ -768,10 +827,10 @@ export class OpencodeEngine implements Engine {
   async replyPermission(sessionId: string, requestId: string, reply: PermissionReply): Promise<void> {
     if (this.v2) return this.v2.replyPermission(sessionId, requestId, reply);
     try {
-      await this.api().post(`permission/${requestId}/reply`, { reply });
+      await this.api(sessionId).post(`permission/${requestId}/reply`, { reply });
     } catch (err) {
       // opencode < 1.1 used a session-scoped endpoint.
-      await this.api()
+      await this.api(sessionId)
         .post(`session/${sessionId}/permissions/${requestId}`, { response: reply })
         .catch(() => {
           throw err;
@@ -782,19 +841,19 @@ export class OpencodeEngine implements Engine {
 
   async replyQuestion(sessionId: string, requestId: string, answers: string[][] | null): Promise<void> {
     if (this.v2) return this.v2.replyQuestion(sessionId, requestId, answers);
-    if (answers === null) await this.api().post(`question/${requestId}/reject`);
-    else await this.api().post(`question/${requestId}/reply`, { answers });
+    if (answers === null) await this.api(sessionId).post(`question/${requestId}/reject`);
+    else await this.api(sessionId).post(`question/${requestId}/reply`, { answers });
     this.emitter.fire({ type: 'question.resolved', sessionId, requestId });
   }
 
   async forkSession(sessionId: string, messageId?: string): Promise<SessionInfo> {
     if (this.v2) return this.v2.forkSession(sessionId, messageId);
-    return mapSession(await this.api().post<OcSession>(`session/${sessionId}/fork`, messageId ? { messageID: messageId } : {}));
+    return mapSession(this.remember(await this.api(sessionId).post<OcSession>(`session/${sessionId}/fork`, messageId ? { messageID: messageId } : {})));
   }
 
   async shareSession(sessionId: string, share: boolean): Promise<SessionInfo> {
     if (this.v2) throw new EngineError('This opencode version has no share links.');
-    const s = share ? await this.api().post<OcSession>(`session/${sessionId}/share`) : await this.api().request<OcSession>('DELETE', `session/${sessionId}/share`);
+    const s = share ? await this.api(sessionId).post<OcSession>(`session/${sessionId}/share`) : await this.api(sessionId).request<OcSession>('DELETE', `session/${sessionId}/share`);
     return mapSession(s);
   }
 
@@ -803,7 +862,7 @@ export class OpencodeEngine implements Engine {
     const m = model ?? (await this.defaultModel());
     if (!m) throw new EngineError('Pick a model before compacting.');
     this.emitter.fire({ type: 'session.status', sessionId, activity: 'busy' });
-    this.api()
+    this.api(sessionId)
       .post(`session/${sessionId}/summarize`, { providerID: m.providerId, modelID: m.modelId }, { timeoutMs: 0 })
       .catch((err) => this.emitter.fire({ type: 'error', sessionId, message: errorMessage(err) }))
       .finally(() => this.emitter.fire({ type: 'session.status', sessionId, activity: 'idle' }));
@@ -817,7 +876,7 @@ export class OpencodeEngine implements Engine {
       messageId = this.lastUserMessage.get(sessionId);
     }
     if (!messageId) throw new EngineError('Nothing to undo.');
-    await this.api().post(`session/${sessionId}/revert`, { messageID: messageId });
+    await this.api(sessionId).post(`session/${sessionId}/revert`, { messageID: messageId });
   }
 
   /**
@@ -828,23 +887,23 @@ export class OpencodeEngine implements Engine {
   async rewindFiles(sessionId: string, messageId: string): Promise<RewindResult> {
     if (this.v2) return this.v2.rewindFiles(sessionId, messageId);
     type Raw = { info: OcMessageInfo; parts: OcPart[] }[];
-    const raw = await this.api().get<Raw>(`session/${sessionId}/message`);
+    const raw = await this.api(sessionId).get<Raw>(`session/${sessionId}/message`);
     const at = raw.findIndex((m) => m.info.id === messageId);
     if (at < 0) throw new EngineError('That message is no longer in this session.');
-    const copy = await this.api().post<OcSession>(`session/${sessionId}/fork`, {});
+    const copy = await this.api(sessionId).post<OcSession>(`session/${sessionId}/fork`, {});
     try {
-      const target = (await this.api().get<Raw>(`session/${copy.id}/message`))[at];
+      const target = (await this.api(sessionId).get<Raw>(`session/${copy.id}/message`))[at];
       if (!target || target.info.role !== 'user') throw new EngineError('opencode could not find that message in its copy of the session.');
-      await this.api().post(`session/${copy.id}/revert`, { messageID: target.info.id });
+      await this.api(sessionId).post(`session/${copy.id}/revert`, { messageID: target.info.id });
     } finally {
-      await this.api().request('DELETE', `session/${copy.id}`).catch((err) => this.ctx.log.warn(`Could not remove the copy used for rewinding: ${errorMessage(err)}`));
+      await this.api(sessionId).request('DELETE', `session/${copy.id}`).catch((err) => this.ctx.log.warn(`Could not remove the copy used for rewinding: ${errorMessage(err)}`));
     }
     return {};
   }
 
   async redo(sessionId: string): Promise<void> {
     if (this.v2) return this.v2.redo(sessionId);
-    await this.api().post(`session/${sessionId}/unrevert`);
+    await this.api(sessionId).post(`session/${sessionId}/unrevert`);
   }
 
   /* ------------------------------------------------------------------- mcp */

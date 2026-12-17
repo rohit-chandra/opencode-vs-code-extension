@@ -248,7 +248,8 @@ export class DirectEngine extends LocalEngine {
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
-    const system = [DEFAULT_SYSTEM_PROMPT, this.ctx.cwd() ? `Workspace folder: ${this.ctx.cwd()}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const cwd = this.cwdOf(turn.session);
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
     const pricing = provider.pricing?.[input.model.modelId];
 

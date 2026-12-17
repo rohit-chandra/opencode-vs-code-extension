@@ -219,3 +219,29 @@ export const IconGithub = svg(
 export const IconDocument = svg(<path d="M4 2.5h5l3 3v8H4v-11ZM9 2.5v3h3M6 8.5h4M6 11h2.5" />);
 /** Rays from a point: a suggestion. */
 export const IconSpark = svg(<path d="M8 2v2.5M8 11.5V14M2 8h2.5M11.5 8H14M3.8 3.8l1.7 1.7M10.5 10.5l1.7 1.7M3.8 12.2l1.7-1.7M10.5 5.5l1.7-1.7" />);
+
+/** Two columns side by side: comparing models. */
+export const IconCompare = svg(
+  <>
+    <rect x="2.5" y="3" width="4.5" height="10" rx="1" />
+    <rect x="9" y="3" width="4.5" height="10" rx="1" />
+  </>,
+);
+/** A git branch: a worktree session. */
+export const IconBranch = svg(
+  <>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="5.5" r="1.5" />
+    <path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4" />
+  </>,
+);
+/** Two branches joining: merge. */
+export const IconMerge = svg(
+  <>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="10.5" r="1.5" />
+    <path d="M4.5 5v6M4.5 5c0 3 3 5.5 5.5 5.5" />
+  </>,
+);

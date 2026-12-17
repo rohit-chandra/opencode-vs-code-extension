@@ -416,3 +416,8 @@
   flex: none;
   width: 92px;
 }
+
+/* Agent Smith sits on the message box, over the card's last line: keep this line clear of him. */
+.wf-test-card .wf-note {
+  padding-right: 56px;
+}

@@ -164,6 +164,8 @@
   color: var(--oh-muted);
 }
 .danger-rules {
+  /* Agent Smith sits on the message box, over the card's last line: keep this line clear of him. */
+  padding-right: 56px;
   font-size: 0.88em;
   color: var(--oh-muted);
 }

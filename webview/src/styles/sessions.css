@@ -193,15 +193,15 @@
   font-size: 0.88em;
 }
 
-/* Six actions do not fit beside a row's two lines: they show over its end while it is hovered or focused. */
+/* Six actions do not fit beside a row's two lines: they show over the end of its title while it is hovered or focused. */
 .sheet .row.session {
   position: relative;
 }
 .sheet .row.session > .row-actions {
   position: absolute;
   right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
+  /* Over the title line, so the flag, engine and time below stay readable. */
+  top: 3px;
   padding-left: 10px;
   border-radius: 4px;
   background: linear-gradient(var(--oh-hover), var(--oh-hover)), var(--vscode-sideBar-background, var(--vscode-editor-background));

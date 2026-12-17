@@ -14,6 +14,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Fork and rewind](#fork-and-rewind) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
+|  | [Queue and steering](#queue-and-steering) |  |  |
 |  | [`!` commands](#-commands) |  |  |
 |  | [Quote and side questions](#quote-and-side-questions) |  |  |
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
@@ -474,18 +475,39 @@ A computer that goes to sleep stops the agents working on it. OpenHub keeps it a
 The clock next to **Send**, in the message box, schedules the message in the box, with its attachments and the model, agent and effort that are selected:
 
 - **In 30 minutes**, **In 1 hour**, **In 3 hours**, **This evening**, **Tomorrow at 9:00**, or **Choose date and time…**
-- **When this reply is done** (offered while a reply is being written) queues the message behind it. Several queued messages go out one after the other.
+- **When this reply is done** (offered while a reply is being written) queues the message behind it, like pressing Send during a reply. Queued messages have a list of their own: see [Queue and steering](#queue-and-steering).
 - From the keyboard: `/later 30m run the tests`, `/later 1h30m …`, `/later 14:30 …`, `/later 9am …`, `/later tomorrow 9am …`, `/later 2026-12-01 14:30 …`, `/later next …` (after the current reply).
 
 What is waiting is listed under **Scheduled**, above the message box, with a countdown. Each entry can be sent now, taken back into the message box to change it, moved to another time, or cancelled. A clock marks the session in the sessions list.
 
-When the time comes, the chat opens that message's conversation (switching engine if it has to) and sends it, exactly as if you had pressed Send, so approvals and questions work as usual. It never interrupts: while a reply is being written, anywhere in the chat, the message waits for it to finish. A message queued behind a reply that you **stop** is not sent by itself; it stays under Scheduled until you send it.
+When the time comes, the chat opens that message's conversation (switching engine if it has to) and sends it, exactly as if you had pressed Send, so approvals and questions work as usual. It never interrupts: while a reply is being written, anywhere in the chat, the message waits for it to finish. A message queued behind a reply that you **stop** is not sent by itself; it stays in its list until you send it (unless you stopped the reply with **Stop and send**, below).
 
 Things to know:
 
 - Scheduled messages are kept on your computer, in VS Code's own storage for the workspace. Nothing is sent to a server to wait there.
 - VS Code has to be open, with the chat loaded, at that time. Scheduling does not wake a sleeping computer. A message whose time passed while VS Code was closed is sent when the chat is next running; turn `opencodeHub.chat.sendLater.sendMissed` off to keep such messages until you send them yourself.
 - A message that could not be sent (the engine is not available, you are signed out) stays in the list with the reason.
+
+### Queue and steering
+
+A message you send while a reply is being written is not lost and does not interrupt: it goes under **Queued**, over the message box, and goes out when the reply is done. Several go out one after the other, in the order of the list.
+
+- **Change one where it is**: the pencil turns it into a small text box (`Enter` saves, `Esc` cancels). What you are typing in the message box stays there.
+- **Reorder**: drag a message by its handle, or press `Alt+↑` / `Alt+↓` on it.
+- **Remove**: the bin. **Undo** next to the list's title brings it back, for a few seconds.
+- **Send later**: the clock moves it off the queue to a time of its own, under Scheduled.
+- Queued messages of another conversation are listed under Scheduled, with where they go.
+
+**Steer now** hands a message to the agent while it works, instead of after: it reads it after its current step (a command, a file edit) and takes it into account in the same reply. Hover a queued message for **Steer now**, or press `Ctrl+Enter` (`Cmd+Enter` on a Mac) in the message box during a reply; `Enter` still queues. Until the agent has read it, the message waits at the end of the reply, dashed, with "Reaches the agent after its current step". Then it takes its place in the conversation, marked "Steered in after 3 steps", and stays marked when you open the conversation again. If the reply ends before the agent reads it, it goes first in the queue instead.
+
+| Engine | Steer now |
+|---|---|
+| Claude Code | During the reply: the message is written to the Claude Code process the chat keeps open for the conversation (`opencodeHub.claudeCode.keepProcess`, on by default), and Claude reads it after the current tool call. With that setting off: Stop and send |
+| OpenCode 2 | During the reply: it goes to the session's inbox, and the server gives it to the model after the current step |
+| Direct BYOK, Copilot | During the reply: OpenHub runs the agent loop itself and adds the message to the next request |
+| OpenCode 1, Codex | **Stop and send**: they cannot take a message during a reply, so the reply is stopped and the message is sent straight after. What was done stays. A card asks first; tick **Don't ask again for …** to skip it for that engine |
+
+After a Stop and send, the rest of the queue goes on as usual; after a plain Stop it waits for you.
 
 ### Visual answers (HTML previews)
 
@@ -511,7 +533,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 | The ring | How full the model's context window is; click it for the usage panel |
 | The shield, **Ask** or **Auto** | See [Ask or Auto](#ask-or-auto) |
 | The clock | [Send later](#send-later) |
-| The arrow | Send. While a reply is being written it is a Stop button (`Esc`) |
+| The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
 
@@ -869,6 +891,7 @@ A custom provider looks like this:
 - A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.
 - `!` command cards stay in the window they were run in; after a reload the logs in `.openhub/shell/` are still there, the cards are not. Interactive commands (ones that wait for you to type) cannot be answered from the chat: run those in the terminal.
 - Keeping the computer awake works only while VS Code is open, and on battery it lets the computer sleep.
+- Steer now cannot be taken back once the agent has the message. OpenCode 1 and Codex cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
 
 ## Development
 

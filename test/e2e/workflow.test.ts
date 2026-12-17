@@ -146,6 +146,32 @@ describe('workflow: budget, debugger and test context (ChatController + Direct B
     expect(host.view!.attachments).toEqual([]);
   });
 
+  it('never sends a token found in debugger variables or test output to the model', async () => {
+    const { mock, host, controller, say } = await setup();
+    // The mock model server is on 127.0.0.1, which counts as a local model (no check): here it plays a remote one.
+    (controller as unknown as { isLocalModel: () => boolean }).isLocalModel = () => false;
+    const token = 'ghp_' + 'Zq8Lm2Rt5Vx9Kc3Nb7Hd1Pf4Wy6Ja0Se2Ug8';
+    controller.workflow.setDebug({ file: 'refund.ts', line: 42 });
+    host.debug = {
+      snapshot: {
+        session: 'Launch refund',
+        type: 'node',
+        reason: 'breakpoint',
+        frames: [{ name: 'applyCoupon', file: path.join(host.cwd()!, 'src', 'refund.ts'), line: 42 }],
+        moreFrames: 0,
+        scopes: [{ name: 'Local', variables: [{ name: 'githubToken', value: `"${token}"` }], more: 0 }],
+      },
+    };
+    await controller.handleMessage({ type: 'workflow', action: { kind: 'addDebug' } });
+    await say('Why does the request fail?');
+    controller.workflow.terminalRunEnded({ terminal: 'zsh', command: 'npx vitest run', output: ` FAIL  src/gh.test.ts > lists PRs\nError: Bad credentials for token ${token}\n      Tests  1 failed (1)\n`, exitCode: 1, startedAt: Date.now() - 2000, endedAt: Date.now(), cwd: host.cwd() });
+    await controller.handleMessage({ type: 'workflow', action: { kind: 'testCardFix' } });
+    await say('Fix it');
+    const seen = JSON.stringify(mock.log);
+    expect(seen).toContain('githubToken');
+    expect(seen).not.toContain(token);
+  });
+
   it('offers a failing terminal test run, and says Direct BYOK cannot rerun it', async () => {
     const { host, controller, mock, say } = await setup();
     const run = (command: string, exitCode: number, output: string): TerminalRun => ({ terminal: 'zsh', command, output, exitCode, startedAt: Date.now() - 2000, endedAt: Date.now(), cwd: host.cwd() });

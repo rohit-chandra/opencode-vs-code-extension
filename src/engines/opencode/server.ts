@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { EngineContext } from '../../core/engine';
 import { EngineError } from '../../core/engine';
-import { findExecutable, killTree, spawnCli } from '../../core/process';
+import { signInVars } from '../../core/cleanEnv';
+import { findExecutable, killTree, runCapture, spawnCli } from '../../core/process';
+import { opencodeV1Permission, opencodeV2Rules } from '../../shared/protectedFiles';
 import type { OpencodeConnection } from './client';
 
 export interface RunningServer {
@@ -45,18 +47,25 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
     const password = ctx.config<string>('opencode.serverPassword', '') || (ctx.env ?? process.env).OPENCODE_SERVER_PASSWORD || undefined;
     const connection: OpencodeConnection = { baseUrl: attachUrl, directory, password, username: (ctx.env ?? process.env).OPENCODE_SERVER_USERNAME };
     const { version, api } = await probe(connection);
+    // Not ours: its environment and permission rules are whatever it was started with.
+    ctx.safety?.external('opencode');
+    ctx.safety?.noteProtection('opencode', { level: 'none', note: "OpenHub didn't start this opencode server, so its rules are its own", allowOnce: false });
     ctx.log.info(`Attached to opencode server ${attachUrl} (v${version ?? '?'}, ${api} API)`);
     return { connection, owned: false, version, api, stop: () => undefined, onExit: () => undefined };
   }
 
-  const env = { ...(ctx.env ?? process.env) };
-  const exe = await findExecutable('opencode', ctx.config<string>('opencode.path', ''), env);
+  const base = { ...(ctx.env ?? process.env) };
+  const exe = await findExecutable('opencode', ctx.config<string>('opencode.path', ''), base);
   if (!exe) {
     throw new EngineError(
       'opencode is not installed (or not on PATH).',
       'Install it from https://opencode.ai (or `npm i -g @opencode/cli`; `npm i -g opencode-ai` for OpenCode 1), or set "opencodeHub.opencode.path". You can also switch to another engine with /engine.',
     );
   }
+  // Without secrets that opencode does not sign in with (see `src/core/cleanEnv.ts`), and with the
+  // rules that keep protected files from its file tools.
+  const env = ctx.safety ? ctx.safety.env('opencode', base, { signIn: signInVars('opencode', base) }) : base;
+  if (ctx.safety) await protectFiles(ctx, exe, directory, env);
   // Protect the local server: it can run tools in the workspace, so do not leave it open to other local processes.
   const password = randomBytes(24).toString('base64url');
   env.OPENCODE_SERVER_PASSWORD = password;
@@ -133,6 +142,42 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
     },
     onExit: (l) => exitListeners.push(l),
   };
+}
+
+/**
+ * Make opencode ask before its file tools open a protected file; OpenHub answers those requests
+ * (refused, unless the user allowed one read). OpenCode 1 merges `OPENCODE_PERMISSION` over the
+ * user's own rules; OpenCode 2 reads more rules from `OPENCODE_CONFIG_CONTENT` (added to any the
+ * user put there). The two refuse each other's format, so the version is asked first.
+ */
+async function protectFiles(ctx: EngineContext, exe: string, directory: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const safety = ctx.safety!;
+  const patterns = safety.activePatterns();
+  if (!patterns.length) {
+    safety.noteProtection('opencode', { level: 'none', note: 'Protected files are switched off', allowOnce: false });
+    return;
+  }
+  const res = await runCapture(exe, ['--version'], { env, timeoutMs: 15_000 }).catch(() => undefined);
+  const major = majorOf((res?.stdout ?? '').trim().split(/\s+/).pop() ?? '');
+  const paths = safety.paths(directory);
+  try {
+    if (major >= 2) {
+      const own = env.OPENCODE_CONFIG_CONTENT ? (JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>) : {};
+      const rules = Array.isArray(own.permissions) ? own.permissions : [];
+      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, permissions: [...rules, ...opencodeV2Rules(patterns, paths)] });
+    } else {
+      const own = env.OPENCODE_PERMISSION ? (JSON.parse(env.OPENCODE_PERMISSION) as Record<string, Record<string, string> | string>) : {};
+      const ours = opencodeV1Permission(patterns, paths);
+      const merged: Record<string, unknown> = { ...own };
+      for (const key of ['read', 'edit'] as const) merged[key] = typeof own[key] === 'object' ? { ...(own[key] as Record<string, string>), ...ours[key] } : ours[key];
+      env.OPENCODE_PERMISSION = JSON.stringify(merged);
+    }
+    safety.noteProtection('opencode', { level: 'blocked', note: 'Its file tools are refused', allowOnce: true });
+  } catch (err) {
+    // The user's own value is not JSON: leave it, and say that nothing was added.
+    ctx.log.warn(`Protected files: could not add opencode's rules (${err instanceof Error ? err.message : String(err)}).`);
+    safety.noteProtection('opencode', { level: 'none', note: 'Your OPENCODE_CONFIG_CONTENT or OPENCODE_PERMISSION is not JSON, so no rules could be added', allowOnce: false });
+  }
 }
 
 /** JSON of a response, or undefined when it is something else (OpenCode 2 answers unknown routes with its web app). */

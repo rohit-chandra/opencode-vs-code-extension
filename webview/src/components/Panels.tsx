@@ -13,7 +13,7 @@ import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
 import { AttentionMark, AttentionRow, attentionKey } from './Attention';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes';
+export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'protected';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);

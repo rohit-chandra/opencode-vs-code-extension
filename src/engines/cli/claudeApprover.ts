@@ -42,6 +42,8 @@ export interface TurnCallbacks {
   plan?: AskPlan;
   /** The permission mode an approved plan switches to (Claude Code's `setMode`), when one is needed. */
   buildMode?: string;
+  /** A call the command guard flags: always asked about, and never remembered as "always". */
+  dangerous?: (tool: string, input: Record<string, unknown>) => boolean;
 }
 
 interface Bridge {
@@ -156,9 +158,10 @@ export class ClaudeApprover {
       if (turn.buildMode) approved.updatedPermissions = [{ type: 'setMode', mode: turn.buildMode, destination: 'session' }];
       return reply(200, approved);
     }
-    if (bridge.always.has(tool)) return reply(200, { behavior: 'allow', updatedInput: input });
+    const dangerous = turn.dangerous?.(tool, input) ?? false;
+    if (bridge.always.has(tool) && !dangerous) return reply(200, { behavior: 'allow', updatedInput: input });
     const answer = await turn.ask(describe(tool, input, body.tool_use_id)).catch((): PermissionReply => 'reject');
-    if (answer === 'always') bridge.always.add(tool);
+    if (answer === 'always' && !dangerous) bridge.always.add(tool);
     reply(200, answer === 'reject' ? { behavior: 'deny', message: 'The user denied this action. Do not retry it; ask the user how to proceed instead.' } : { behavior: 'allow', updatedInput: input });
   }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanEnv, secretKind, signInVars } from '../../src/core/cleanEnv';
 import { checkCommand, commandOf } from '../../src/shared/commandGuard';
+import type { GuardOptions } from '../../src/shared/commandGuard';
 import { DEFAULT_PROTECTED, claudeDenyRules, opencodeV1Permission, opencodeV2Rules, protectedArg, protectedBy, shortFile } from '../../src/shared/protectedFiles';
 
 const ctx = { cwd: '/work/app', home: '/home/me' };
@@ -106,7 +107,7 @@ describe('protected files', () => {
 
 describe('command guard', () => {
   const o = { ...ctx, protectedPatterns: DEFAULT_PROTECTED };
-  const danger = (c: string, opts = o) => checkCommand(c, opts)?.rule;
+  const danger = (c: string, opts: GuardOptions = o) => checkCommand(c, opts)?.rule;
 
   it('flags deletes outside the project, of home or of the root', () => {
     expect(checkCommand('rm -rf ./dist ../shared/cache', o)).toEqual({ rule: 'delete outside the project', reason: 'Deletes files outside this project (../shared/cache) with no way back.', emphasis: 'outside this project' });

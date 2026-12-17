@@ -278,6 +278,7 @@ export function mapV2Permission(p: V2Permission): PermissionRequest {
     title: p.message || `Allow ${kind}${short ? `: ${resources[0]}` : ''}?`,
     detail: detail ? (detail.length > 4000 ? detail.slice(0, 4000) + '\n…' : detail) : undefined,
     callId: p.source?.id,
+    ...(kind === 'read' || kind === 'edit' ? { paths: resources } : {}),
   };
 }
 

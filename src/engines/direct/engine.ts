@@ -1,3 +1,4 @@
+import { blockedMessage } from '../../shared/protectedFiles';
 import { promises as fs } from 'node:fs';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
@@ -348,14 +349,22 @@ export class DirectEngine extends LocalEngine {
           done(`Unknown tool "${call.name}".`, true);
           continue;
         }
-        if (!this.allowed.has(tool.name)) {
+        // Protected files (`.env`, keys): refused before anyone is asked, unless the user allowed one read.
+        const blocked = this.ctx.safety?.blockedArg(session.info.id, args, this.cwdOf(session));
+        if (blocked) {
+          done(blockedMessage(blocked.path), true);
+          continue;
+        }
+        // A dangerous command is asked about even after "Always allow" for its tool.
+        const dangerous = !!this.ctx.safety?.requestDanger({ kind: 'mcp' }, args, this.cwdOf(session));
+        if (!this.allowed.has(tool.name) || dangerous) {
           const reply = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(args, null, 2), callId: call.id }, signal);
           if (signal.aborted) return;
           if (reply === 'reject') {
             done('The user declined this tool call.', true);
             continue;
           }
-          if (reply === 'always') this.allowed.add(tool.name);
+          if (reply === 'always' && !dangerous) this.allowed.add(tool.name);
         }
         assistant.tool(call.id, { status: 'running' });
         try {

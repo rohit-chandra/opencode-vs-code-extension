@@ -1,3 +1,4 @@
+import type { CommandDanger } from './commandGuard';
 /**
  * Normalized data model shared by the extension host and the webview.
  * Every engine (opencode, direct BYOK, Claude Code, Codex, VS Code LM) maps its own
@@ -360,6 +361,10 @@ export interface PermissionRequest {
   detail?: string;
   /** Tool call this request belongs to, if known. */
   callId?: string;
+  /** Files the request is about (opencode's read and edit requests), for the protected-files check. */
+  paths?: string[];
+  /** Set by the chat when the command guard flags the command: drawn as the red card, never auto-approved. */
+  danger?: CommandDanger;
 }
 
 export interface QuestionItem {

@@ -1,5 +1,6 @@
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
 import { applyMessageEvent } from '../../src/shared/reducer';
+import { GUARD_DEFAULT } from '../../src/shared/guard';
 import type { ChatMessage } from '../../src/shared/types';
 
 interface VsCodeApi {
@@ -67,6 +68,7 @@ const EMPTY: ViewState = {
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
   plan: undefined,
+  guard: GUARD_DEFAULT,
 };
 
 /** A side question as the sheet shows it. */

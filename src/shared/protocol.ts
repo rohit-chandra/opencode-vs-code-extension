@@ -3,6 +3,7 @@ import type { ChangesState } from './changes';
 import type { CompareAction, CompareRun, CompareState } from './compare';
 import type { WorktreeAction, WorktreeState } from './worktree';
 import type { FeedbackKind } from './feedback';
+import type { GuardAction, GuardState } from './guard';
 import type { NextTask } from './followUp';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
@@ -91,7 +92,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'protected'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -122,6 +123,8 @@ export interface ViewState {
   compare: CompareState;
   /** The open session's plan that waits for the user (or is being revised), shown as a document. */
   plan: PlanDoc | undefined;
+  /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */
+  guard: GuardState;
 }
 
 export type HostToWebview =
@@ -281,6 +284,8 @@ export type WebviewToHost =
   | { type: 'accountMenu' }
   | { type: 'setApprovals'; mode: ApprovalMode }
   | { type: 'restartEngine' }
+  /** The guard's cards and the Protected files panel. */
+  | { type: 'guard'; guard: GuardAction }
   /** "Try again" in the model picker, after the list could not be loaded. */
   | { type: 'retryModels' }
   /** Attach a condensed copy of a saved session to the next message. */

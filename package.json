@@ -69,6 +69,11 @@
         "opencodeHub.codex.path",
         "opencodeHub.codex.sandbox",
         "opencodeHub.codex.auth",
+        "opencodeHub.environment.clean",
+        "opencodeHub.protectedFiles.enabled",
+        "opencodeHub.protectedFiles.patterns",
+        "opencodeHub.commandGuard.enabled",
+        "opencodeHub.commandGuard.extraPatterns",
         "opencodeHub.providers",
         "opencodeHub.mcp.servers",
         "opencodeHub.systemPrompt",
@@ -233,6 +238,12 @@
         "title": "Go to the Next Session That Needs You",
         "category": "OpenHub",
         "icon": "$(bell-dot)"
+      },
+      {
+        "command": "opencodeHub.protectedFiles",
+        "title": "Protected Files",
+        "category": "OpenHub",
+        "icon": "$(shield)"
       },
       {
         "command": "opencodeHub.notificationSettings",
@@ -682,8 +693,57 @@
             "workspace-write",
             "danger-full-access"
           ],
+          "enumDescriptions": [
+            "Codex can read files but not change them or reach the network.",
+            "Codex can change files in the project folder only (the default).",
+            "Warning: no sandbox. Codex can change any file on this computer and reach the network, and it runs commands without asking OpenHub, so the command guard can only stop a reply after a command started."
+          ],
           "default": "workspace-write",
-          "description": "Sandbox policy passed to Codex."
+          "markdownDescription": "Sandbox policy passed to Codex. Codex runs commands without asking OpenHub, so its sandbox is what keeps it inside the project. **Warning:** `danger-full-access` turns the sandbox off."
+        },
+        "opencodeHub.environment.clean": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Start engines (opencode, Claude Code, Codex) and MCP servers without environment variables that look like secrets (names with TOKEN, SECRET, KEY, PASSWORD and the like, plus known ones such as `GITHUB_TOKEN`). Variables an engine signs in with are kept. Allow a variable for one project from the notice in the chat."
+        },
+        "opencodeHub.protectedFiles.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Refuse the agents' file tools when they try to open protected files (`opencodeHub.protectedFiles.patterns`). Works for Claude Code, opencode, Copilot and Direct BYOK; Codex does not ask OpenHub before it reads a file. A shell command can still read a file."
+        },
+        "opencodeHub.protectedFiles.patterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".env",
+            ".env.*",
+            "*.pem",
+            "*.key",
+            "id_rsa*",
+            "id_ed25519*",
+            "~/.ssh/*",
+            "~/.aws/credentials",
+            "~/.config/gh/hosts.yml",
+            ".npmrc",
+            ".netrc",
+            ".pypirc"
+          ],
+          "markdownDescription": "Files the agents may not open. A name without `/` matches in any folder (`*.pem`); a path starts at the project folder, or at your home folder with `~/`. `*` matches within a name, `**` across folders. `.env.example`, `.env.sample` and `.env.template` and public keys (`*.pub`) are never protected."
+        },
+        "opencodeHub.commandGuard.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check every command an agent wants to run against a list of destructive or leaking ones (delete outside the project, force push, `reset --hard`, `clean -fdx`, `DROP TABLE`, `curl | sh`, `chmod -R 777`, printing the environment, reading protected files). A match is asked about on a red card with no \"Always allow\", in Auto mode too. Codex does not ask first: its reply is stopped when such a command starts."
+        },
+        "opencodeHub.commandGuard.extraPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "More commands for the command guard, as regular expressions (case-insensitive), e.g. `terraform\\s+destroy` or `kubectl delete`. Text that is not a valid regular expression is matched as plain text."
         },
         "opencodeHub.codex.models": {
           "type": "array",

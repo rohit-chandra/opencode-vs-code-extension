@@ -84,6 +84,19 @@ export const base = {
   worktrees: { available: false, list: [] },
   compare: { runs: [] },
   plan: undefined,
+  guard: {
+    envClean: true, notices: {}, hint: undefined, allowed: [], protectedOn: true,
+    patterns: ['.env', '.env.*', '*.pem', '*.key', 'id_rsa*', 'id_ed25519*', '~/.ssh/*', '~/.aws/credentials', '~/.config/gh/hosts.yml', '.npmrc', '.netrc', '.pypirc'],
+    home: '/home/me',
+    engines: {
+      opencode: { level: 'blocked', note: 'Its file tools are refused', allowOnce: true },
+      'claude-code': { level: 'blocked', note: 'Its file tools are refused', allowOnce: false },
+      'vscode-lm': { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
+      direct: { level: 'blocked', note: 'Through MCP tools, refused', allowOnce: true },
+      codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
+    },
+    guardOn: true, stops: [], codexInfoSeen: [], codexSandbox: 'workspace-write',
+  },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

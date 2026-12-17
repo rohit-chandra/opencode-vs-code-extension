@@ -113,7 +113,8 @@ export const QUICK_MAX = 80;
  * downloads, force-pushes or redirects. Edits, tools and everything else need the full card.
  */
 export function quickCommand(p: PermissionRequest): string | undefined {
-  if (!COMMAND_KINDS.test(p.kind)) return undefined;
+  // A command the guard flagged is answered on its own card, never from the banner.
+  if (p.danger || !COMMAND_KINDS.test(p.kind)) return undefined;
   const command = (p.detail ?? '').trim();
   if (!command || command.includes('\n') || command.length > QUICK_MAX) return undefined;
   if (RISKY.test(command)) return undefined;

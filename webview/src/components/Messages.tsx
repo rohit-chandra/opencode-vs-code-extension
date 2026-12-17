@@ -13,6 +13,7 @@ import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { SuggestedNextCard } from './FollowUp';
+import { BlockedStep, EnvHintCard, EnvNoticeCard, GuardStopCards, blockedOf } from './Guard';
 import { CompareCards, OpenWorktreeCard } from './Compare';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
@@ -191,6 +192,9 @@ function toolState(part: ToolPartT, live: boolean): StepState {
 }
 
 function ToolCard({ part, live, inGroup }: { part: ToolPartT; live: boolean; inGroup?: boolean }) {
+  // A protected file the agent was refused: a calm line and a card instead of a failure.
+  const blocked = blockedOf(part);
+  if (blocked) return <BlockedStep part={part} short={blocked.short} path={blocked.path} />;
   const kind = stepKind(part.tool, !!part.sub);
   const state = toolState(part, live);
   const target = stepTarget(part, kind, store.state.folder);
@@ -1183,6 +1187,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
         <SteeredContext.Provider value={steeredMap}>
           <div class="messages-list" ref={content}>
+          <EnvNoticeCard />
           {chunks.map((c, i) => {
             const beforeModel = model;
             model = lastModel(c) ?? model;
@@ -1201,6 +1206,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           {steering.length > 0 && <SteeringPending steering={steering} />}
           <CompareCards unplaced />
           <OpenWorktreeCard busy={busy} />
+          <GuardStopCards />
+          <EnvHintCard />
           </div>
         </SteeredContext.Provider>
       </div>

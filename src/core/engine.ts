@@ -22,6 +22,7 @@ import type {
   TokenUsage,
 } from '../shared/types';
 import type { Disposable } from './emitter';
+import type { Safety } from './safety';
 
 export interface Logger {
   debug(message: string): void;
@@ -48,6 +49,12 @@ export interface EngineContext {
   storageDir: string;
   /** Environment for spawned processes and API-key fallbacks (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
+  /**
+   * The clean environment, protected files and the command guard (`src/core/safety.ts`). Engines
+   * start their processes through `safety.env` and check tool calls with it. Absent in tests that
+   * do not exercise it: then nothing is removed or refused.
+   */
+  safety?: Safety;
 }
 
 /** A model's answer to a title request, as it came, with what the call used when the engine can tell. */

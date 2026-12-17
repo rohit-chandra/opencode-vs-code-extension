@@ -13,6 +13,7 @@ import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, 
 import type { PanelName } from './components/Panels';
 import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useChime } from './components/Attention';
 import { Requests } from './components/Requests';
+import { EnvNoticeCard, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
@@ -183,6 +184,12 @@ export function App() {
     setDetail(undefined);
     setPanel(s.panel.name);
   }, [s.panel.nonce]);
+  // "Protected files…" on a Blocked card.
+  useEffect(() => {
+    const on = () => (setDetail(undefined), setPanel('protected'));
+    window.addEventListener(OPEN_PROTECTED, on);
+    return () => window.removeEventListener(OPEN_PROTECTED, on);
+  }, []);
   // An agent's line in a reply asks for its transcript: the map opens on it.
   useEffect(() => {
     const on = () => (setDetail(undefined), setPanel('agents'));
@@ -356,7 +363,10 @@ export function App() {
             ) : needsAccount(s) ? (
               <AccountPrompt s={s} />
             ) : (
-              <Recent s={s} />
+              <>
+                <EnvNoticeCard />
+                <Recent s={s} />
+              </>
             )}
           </div>
         ) : (
@@ -381,6 +391,7 @@ export function App() {
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
         {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'protected' && <ProtectedPanel s={s} onClose={() => setPanel('none')} />}
         <AsideSheet s={s} />
 
         {toast && (

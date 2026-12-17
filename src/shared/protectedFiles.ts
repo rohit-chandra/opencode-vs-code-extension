@@ -173,7 +173,12 @@ function opencodeGlobs(raw: string, ctx: PathContext): string[] {
 export function opencodeV1Permission(patterns: string[], ctx: PathContext): Record<string, Record<string, 'ask' | 'allow'>> {
   const rules: Record<string, 'ask' | 'allow'> = {};
   for (const p of patterns) for (const g of opencodeGlobs(p, ctx)) rules[g] = 'ask';
-  for (const n of NEVER_PROTECTED) if (Object.keys(rules).length) (rules[n] = 'allow'), (rules[`*/${n}`] = 'allow');
+  if (Object.keys(rules).length) {
+    for (const n of NEVER_PROTECTED) {
+      rules[n] = 'allow';
+      rules[`*/${n}`] = 'allow';
+    }
+  }
   return { read: { ...rules }, edit: { ...rules } };
 }
 

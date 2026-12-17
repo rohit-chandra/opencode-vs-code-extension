@@ -156,8 +156,8 @@ function outside(target: string, o: GuardOptions): string | undefined {
 function deleteDanger(w: string[], o: GuardOptions): CommandDanger | undefined {
   if (w.length === 0) return undefined;
   const cmd = base(w[0]);
-  let recursive = false;
-  let targets: string[] = [];
+  let recursive: boolean;
+  let targets: string[];
   const flags = w.slice(1).filter((x) => x.startsWith('-') && x !== '--');
   const args = w.slice(1).filter((x) => !x.startsWith('-'));
   // Short Unix flags (-rf, -R) or PowerShell's -Recurse (rm, del, ri and rmdir are its aliases there).

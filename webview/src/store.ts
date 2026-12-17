@@ -62,6 +62,7 @@ const EMPTY: ViewState = {
   steering: [],
   steered: [],
   steerNoAsk: [],
+  changes: { turns: [], session: [] },
 };
 
 /** A side question as the sheet shows it. */

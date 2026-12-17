@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.26.0
+
+Two things from the other chat extensions: review what the agent changed, file by file, as VS Code diffs; and steer the agent while it works.
+
+### Review what the agent changed
+
+- **See what a turn changed.** When a turn changed files, a card under its answer says "Changed 3 files +42 −7" and lists them with their folders and line counts; older turns fold it into one line.
+- **Open a change as a diff.** Click a file to see it in VS Code's diff editor: the file before the turn on the left (read-only), the file on disk on the right. VS Code's arrows between the sides take back one block at a time.
+- **Keep or undo.** Point at a file for Keep or Undo. Keep only marks it reviewed (nothing is committed or staged); Undo puts it back as it was before the turn, and a file the turn created goes to the bin. **Undo all** asks first and names the files. If you edited the file after the agent, Undo takes back only the agent's lines; where you both changed the same lines nothing is written and the diff opens.
+- **Review.** Steps through the files you have not decided on. The diff editor's title bar has Keep This File, Undo This File, Previous and Next Changed File, and the status bar says "OpenHub · reviewing 1 of 3".
+- **Session changes** ("/" menu → Review session changes, or **OpenHub: Review Session Changes**) lists every file the agent changed in the session, with the turns that touched it and whether you kept it, undid it or still have to look at it: Whole session, Last turn, To review; Review N files, Keep all, Undo all….
+- **The agent hears about your edits.** When you change or undo files the agent had changed, your next message carries a short diff of what you did.
+- **Works the same on every engine.** OpenHub compares snapshots of the project folder taken before and after each reply, kept in a private git repository in the extension's storage. Your own repository is never touched, a folder without one works, `.gitignore` is honoured, and files changed by commands the agent ran count too. Needs `git`.
+
+### The queue, and steering
+
+- **Queued messages have a list of their own**, over the message box, apart from the ones scheduled for a time. Change one where it is (the pencil; `Enter` saves, `Esc` cancels) without touching what you are typing, drag it (or `Alt+↑` / `Alt+↓`) to another place, remove it (with **Undo**), or move it to a time with the clock.
+- **Steer now** hands a message to the agent while it works: it reads it after its current step and takes it into account in the same reply. Hover a queued message for **Steer now**, or press `Ctrl+Enter` (`Cmd+Enter`) in the message box during a reply; `Enter` still queues. Until the agent has read it, the message waits at the end of the reply; then it takes its place in the conversation, marked "Steered in after 3 steps". If the reply ends first, it goes first in the queue.
+- **Where it works**: Claude Code (through the process kept open for the conversation; Claude reads it after the current tool call), OpenCode 2 (its inbox), Direct BYOK and Copilot (OpenHub's own loop adds it to the next request).
+- **Stop and send** on OpenCode 1 and Codex, which cannot take a message during a reply: after a card that asks first (**Don't ask again** per engine), the reply is stopped and the message sent straight after. The rest of the queue then goes on as usual.
+- A message sent during a reply no longer shows "It will be sent when this reply is done": the Queued list shows it.
+
 ## v0.25.0
 
 Three things from the other chat extensions: run a command from the message box, ask a side question without adding it to the session, and keep the computer awake while agents work.

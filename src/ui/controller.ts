@@ -42,6 +42,9 @@ import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
 import { clipOutput } from '../shared/steps';
 import { filesChangedFrom, messageActions, promptText } from '../shared/rewind';
+import { NO_CHANGES } from '../shared/changes';
+import { ChangeTracker } from './changeTracker';
+import type { DiffSide } from './changeTracker';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
@@ -108,6 +111,12 @@ export interface ControllerHost {
   showAttention(items: AttentionItem[]): void;
   /** Tell the user outside the chat: a VS Code notification, or a desktop one while VS Code is in the background. */
   alert(alert: AttentionAlert): void;
+  /** Review changes: open two sides as a diff editor (the left one read-only). */
+  openDiff(left: DiffSide, right: DiffSide, title: string): Promise<void>;
+  /** Remove a file the agent created, to the system's bin where there is one. */
+  deleteFile(absolute: string): Promise<void>;
+  /** The status bar item and the diff editor's Keep / Undo buttons while a review is open; undefined ends it. */
+  reviewStatus(text: string | undefined): void;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -240,11 +249,55 @@ export class ChatController {
       steering: [],
       steered: [],
       steerNoAsk: (host.state.get<EngineId[]>(STEER_NO_ASK_KEY) ?? []).filter((e) => engines.has(e)),
+      changes: NO_CHANGES,
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
     this.state.scheduled = this.loadScheduled();
     this.armScheduler();
+    this.changeTracker = new ChangeTracker({
+      log: host.log,
+      storageDir: host.storageDir,
+      cwd: () => host.cwd(),
+      openDiff: (l, r, t) => host.openDiff(l, r, t),
+      deleteFile: (f) => host.deleteFile(f),
+      reviewStatus: (t) => host.reviewStatus(t),
+      notify: (level, text) => this.notify(level, text),
+      changed: (engine, sessionId, changes) => {
+        if (engine === this.state.engine && sessionId === this.state.sessionId) this.set({ changes });
+      },
+      turnNumber: (turnId) => {
+        const users = this.state.messages.filter((m) => m.role === 'user' && !m.id.startsWith('local_'));
+        const i = users.findIndex((m) => m.id === turnId);
+        return i >= 0 ? i + 1 : undefined;
+      },
+    });
+  }
+
+  /* ------------------------------------------------- what the agent changed */
+
+  /** Workspace snapshots per turn and the review of what changed (see `changeTracker.ts`). */
+  private changeTracker!: ChangeTracker;
+
+  /** Show the changes of the session that is open now. */
+  private refreshChanges(): void {
+    const engine = this.state.engine;
+    const sessionId = this.state.sessionId;
+    void this.changeTracker
+      .show(engine, sessionId)
+      .then((changes) => {
+        if (engine === this.state.engine && sessionId === this.state.sessionId) this.set({ changes });
+      })
+      .catch((err) => this.host.log.warn(`Could not read the changes of the session: ${errorMessage(err)}`));
+  }
+
+  /** The editor's title bar buttons and the status bar item of a review. */
+  async reviewAction(action: 'keep' | 'undo' | 'next' | 'previous' | 'open'): Promise<void> {
+    if (action === 'keep' || action === 'undo') return this.changeTracker.decideCurrent(action === 'keep' ? 'kept' : 'undone');
+    if (action === 'next' || action === 'previous') return this.changeTracker.step(action === 'next' ? 1 : -1);
+    const r = this.state.changes.reviewing;
+    if (r) return this.changeTracker.review(r.turnId, r.path);
+    this.openPanel('changes');
   }
 
   /* ------------------------------------------------------------- lifecycle */
@@ -330,6 +383,7 @@ export class ChatController {
     this.scheduleTimer = undefined;
     this.disposed = true;
     this.namer.dispose();
+    this.changeTracker.endReview();
     for (const run of this.shells.values()) run.handle.stop();
     for (const a of this.asides.values()) a.abort();
     this.awake.release();
@@ -365,7 +419,10 @@ export class ChatController {
     // So do the labels on its steering messages.
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && patch.steered === undefined) patch = { ...patch, steered: this.steeredOf(patch.sessionId) };
     const wasIdle = this.state.activity === 'idle';
+    const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
+    if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
     this.state = { ...this.state, ...patch };
+    if (otherSession && this.changeTracker) this.refreshChanges();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
       this.busySince = patch.activity === 'idle' ? undefined : Date.now();
       this.debounce('awake', 50, () => void this.awakeTick());
@@ -1028,6 +1085,8 @@ export class ChatController {
         return;
       }
       case 'session.status': {
+        // A turn of a session that is not on screen ended: keep what it changed all the same.
+        if (event.activity === 'idle' && (event.sessionId !== this.state.sessionId || engineId !== this.state.engine)) void this.changeTracker.end(engineId, event.sessionId, () => this.engines.get(engineId)!.getMessages(event.sessionId));
         if (event.sessionId !== this.state.sessionId) return;
         // Idle with agents of the turn still at work: the turn goes on until they have reported
         // (see `waitingForAgents`). Stop always ends it.
@@ -1052,6 +1111,7 @@ export class ChatController {
           const sid = event.sessionId;
           this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
         }
+        if (ended) void this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
         // A failed reply may mean the login expired: show the sign-in prompt if so.
         if (ended && last?.role === 'assistant' && last.error && this.engine.account) void this.refreshAuth();
         // A long-lived window: look for new models now and then, when a reply has just finished.
@@ -1452,11 +1512,15 @@ export class ChatController {
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
     this.lastEngineEvent = Date.now();
     this.watchActivity();
+    // The workspace as it is before the agent starts: what this turn changes is compared with it.
+    // When the user changed the agent's files since its last turn, the engine is told with the message.
+    const edits = await this.changeTracker.begin(engine.id, sessionId, this.state.messages).catch(() => undefined);
+    const sent: PromptInput = edits ? { ...input, attachments: [...input.attachments, edits] } : input;
     this.turnTimer.begin(engine.id, sessionId);
     try {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
-      if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, input);
-      else await engine.sendPrompt(sessionId, input);
+      if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
+      else await engine.sendPrompt(sessionId, sent);
       return undefined;
     } catch (err) {
       this.turnTimer.cancel();
@@ -2371,7 +2435,7 @@ export class ChatController {
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications'): void {
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes'): void {
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -2920,6 +2984,12 @@ export class ChatController {
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
     switch (msg.type) {
+      case 'reviewChanges':
+        return this.changeTracker.review(msg.turnId, msg.path);
+      case 'keepChanges':
+        return this.changeTracker.keep(msg.turnId, msg.paths);
+      case 'undoChanges':
+        return this.changeTracker.undo(msg.turnId, msg.paths);
       case 'ready':
         this.pendingEvents = [];
         this.webviewReady = true;

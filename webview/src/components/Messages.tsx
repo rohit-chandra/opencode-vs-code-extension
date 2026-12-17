@@ -11,6 +11,7 @@ import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
+import { TurnChangesCard } from './Changes';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
@@ -922,12 +923,27 @@ function switchLabel(to: ModelRef, from: ModelRef): string {
 const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeModel }: { rows: ChatMessage[][]; liveId: string | undefined; before: number | undefined; beforeModel: ModelRef | undefined }) {
   const days = dayBreaks(rows, before);
   const switches = modelSwitches(rows, beforeModel);
+  const steered = useContext(SteeredContext);
+  const isSteer = (m: ChatMessage | undefined) => !!m && m.role === 'user' && (steered.has(m.id) || !!m.steered);
   return (
     <div class="messages-chunk">
-      {rows.map((row) => {
+      {rows.map((row, i) => {
         const day = days.get(row[0].id);
         const sw = switches.get(row[0].id);
-        const item = row[0].role === 'user' || row[0].id.startsWith('local_') ? <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} /> : <Turn key={row[0].id} replies={row} liveId={liveId} />;
+        const turn = !(row[0].role === 'user' || row[0].id.startsWith('local_'));
+        // The files the turn changed, under its answer (see `Changes.tsx`): under its last group of
+        // replies when steering messages split it, keyed by the user's message that started it.
+        let start: ChatMessage | undefined;
+        for (let j = i - 1; j >= 0 && !start; j--) if (rows[j][0].role === 'user' && !rows[j][0].shell && !isSteer(rows[j][0])) start = rows[j][0];
+        const endOfTurn = !isSteer(rows[i + 1]?.[0]);
+        const item = !turn ? (
+          <Message key={row[0].id} message={row[0]} live={false} foot={row[0].role === 'user' ? undefined : row[0]} />
+        ) : (
+          <Fragment key={row[0].id}>
+            <Turn replies={row} liveId={liveId} />
+            {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
+          </Fragment>
+        );
         return day || sw ? (
           <Fragment key={row[0].id}>
             {day && <DayLine label={day} />}

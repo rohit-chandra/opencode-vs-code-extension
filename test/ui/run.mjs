@@ -592,7 +592,8 @@ await test('send: Enter and the Send button always send, also while a reply is b
   await t.page.focus('textarea');
   await t.page.keyboard.type('a follow-up while it works');
   await t.page.waitForSelector('.send:not(.stop)');
-  assert.equal(await t.page.$eval('.send:not(.stop)', (el) => el.title), 'Send when this reply is done (Enter)');
+  // Enter queues it; Ctrl+Enter steers it in (see the queue test).
+  assert.match(await t.page.$eval('.send:not(.stop)', (el) => el.title), /^Queue: send when this reply is done \(Enter\)\. (Steer now: the agent reads it after its current step|Stop and send) \(Ctrl\+Enter\)$/);
   assert.ok(await t.page.$('.send.stop.beside'), 'Stop stays within reach next to Send');
   await t.shot('06b-send-while-busy');
   await t.page.keyboard.press('Enter');
@@ -1294,7 +1295,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     // The mascot's switch comes first.
     ['Companion', 'avatar avatar-style'],
     ['Context', 'attach mention'],
-    ['Session', 'history bookmarks export new'],
+    ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
     ['While agents work', 'awake'],
@@ -1422,9 +1423,11 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   await t.shot('60d-slash-menu-filter');
   for (let i = 0; i < 3; i++) await t.page.keyboard.press('Backspace');
   await t.page.keyboard.type('review');
-  await t.page.waitForFunction(() => document.querySelector('.cmd-menu [data-row]')?.dataset.row === '/review');
+  // "Review session changes" of the menu first, then the engine's /review.
+  await t.page.waitForFunction(() => [...document.querySelectorAll('.cmd-menu [data-row]')].map((e) => e.dataset.row).join(' ') === 'changes /review');
   assert.equal(await t.text('.cmd-menu .cmd-slash .tag'), 'opencode');
   await t.clearPosted();
+  await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('Enter');
   await t.page.waitForFunction(() => !document.querySelector('.cmd-menu'));
   assert.equal(await t.page.$eval('textarea', (el) => el.value), '/review ');
@@ -4347,6 +4350,79 @@ await test('Keep computer awake: the "/" menu and the header chip', async () => 
   await t.host({ type: 'patch', patch: { keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false, note: 'On battery, so the computer may sleep. Plug it in to keep it awake.' } } });
   await t.page.waitForSelector('.awake-chip.off');
   assert.equal(await t.page.$eval('.awake-chip', (el) => el.getAttribute('title')), 'On battery, so the computer may sleep. Plug it in to keep it awake.');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('review changes: the card under a turn, Keep / Undo / Review, older turns fold, the session sheet', async () => {
+  const t = await open();
+  const now = Date.now();
+  const files = [
+    { path: 'src/invoices/vat.ts', status: 'M', added: 18, removed: 4 },
+    { path: 'src/refunds/refund.ts', status: 'M', added: 6, removed: 3 },
+    { path: 'test/refunds/rounding.test.ts', status: 'A', added: 18, removed: 0 },
+  ];
+  const state = turnState(now);
+  const changes = { turns: [{ turnId: 't0', files, review: {}, at: now }], session: files.map((f) => ({ ...f, turns: ['t0'] })) };
+  await t.host({ type: 'state', state: { ...state, changes } });
+  await t.page.waitForSelector('.change-card');
+  assert.equal((await t.text('.change-head .change-title')).trim(), 'Changed 3 files');
+  assert.equal((await t.text('.change-head .change-counts')).trim(), '+42 −7');
+  assert.deepEqual(await t.page.$$eval('.change-card .change-name', (els) => els.map((e) => e.textContent.trim())), ['vat.ts src/invoices', 'refund.ts src/refunds', 'rounding.test.ts test/refunds']);
+  // The card is under the turn's answer.
+  assert.ok(await t.page.$eval('.change-card', (el) => el.previousElementSibling?.classList.contains('turn')));
+  await t.page.hover('.change-card .change-row');
+  await t.shot('85-changes-card');
+  await t.clearPosted();
+  await t.page.click('.change-card .change-row .change-open');
+  await t.page.click('.change-card .change-row .change-keep');
+  await t.page.click('.change-card .change-head .btn.primary');
+  assert.deepEqual(await t.posted('reviewChanges'), [
+    { type: 'reviewChanges', turnId: 't0', path: 'src/invoices/vat.ts' },
+    { type: 'reviewChanges', turnId: 't0' },
+  ]);
+  assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 't0', paths: ['src/invoices/vat.ts'] }]);
+  // Undo all asks first, naming the files.
+  await t.page.click('.change-card .change-head .btn.quiet');
+  await t.page.waitForSelector('.change-card .change-confirm');
+  assert.match(await t.text('.change-confirm'), /Put back 3 files .*vat\.ts, refund\.ts, rounding\.test\.ts.*Your own later edits stay/);
+  await t.shot('86-changes-undo-all');
+  await t.page.click('.change-confirm .btn.primary');
+  assert.deepEqual(await t.posted('undoChanges'), [{ type: 'undoChanges', turnId: 't0' }]);
+  // The review marks show on the rows; the open file is marked too.
+  await t.host({ type: 'patch', patch: { changes: { ...changes, turns: [{ ...changes.turns[0], review: { 'src/invoices/vat.ts': 'kept' } }], reviewing: { turnId: 't0', path: 'src/refunds/refund.ts', index: 1, total: 3 } } } });
+  assert.equal(await t.text('.change-card .change-row:nth-child(1) .change-mark.kept'), 'Kept');
+  assert.equal(await t.text('.change-card .change-row:nth-child(2) .change-mark.open'), 'open');
+
+  // A newer turn with changes: the older card folds into one line that opens it again.
+  const more = [
+    { id: 'u2', sessionId: 'ses_1', role: 'user', createdAt: now - 5_000, parts: [{ id: 'u2p', type: 'text', text: 'Also round per line.' }] },
+    { id: 'r2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 4_000, completedAt: now - 1_000, model: state.model, parts: [{ id: 'r2p', type: 'text', text: 'Done: VAT is rounded per invoice line now.' }] },
+  ];
+  const second = { turnId: 'u2', files: [{ path: 'src/invoices/vat.ts', status: 'M', added: 5, removed: 2 }], review: {}, at: now };
+  await t.host({ type: 'patch', patch: { messages: [...state.messages, ...more], changes: { turns: [changes.turns[0], second], session: changes.session } } });
+  await t.page.waitForSelector('.change-fold');
+  assert.equal(await t.page.$$eval('.change-card', (els) => els.length), 1);
+  assert.match(await t.text('.change-fold'), /^Changed 3 files\s*\+42 −7$/);
+  await t.page.click('.change-fold');
+  await t.page.waitForFunction(() => document.querySelectorAll('.change-card').length === 2);
+
+  // The session sheet, from the "/" menu.
+  await menuRow(t, 'changes');
+  await t.page.waitForSelector('.sheet .change-list');
+  assert.equal(await t.text('.sheet h2'), 'Session changes');
+  assert.match(await t.text('.sheet .change-summary'), /3 files in 2 turns/);
+  assert.match(await t.text('.sheet .change-row:nth-child(1) .row-sub'), /Turn 1/);
+  await sleep(450);
+  await t.shot('87-changes-sheet');
+  await t.clearPosted();
+  await t.page.click('.sheet .change-actions .btn.primary');
+  assert.deepEqual(await t.posted('reviewChanges'), [{ type: 'reviewChanges', path: 'src/invoices/vat.ts' }]);
+  await t.page.click('.sheet .segmented button:nth-child(2)');
+  assert.match(await t.text('.sheet .change-summary'), /1 file in the last turn/);
+  await t.clearPosted();
+  await t.page.click('.sheet .change-actions .btn:nth-child(2)');
+  assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 'u2', paths: ['src/invoices/vat.ts'] }]);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

@@ -7,6 +7,7 @@ import { Composer, droppedPaths, fileToAttachment } from './components/Composer'
 import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
 import { AsideSheet } from './components/Aside';
+import { ChangesPanel } from './components/Changes';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
@@ -311,6 +312,7 @@ export function App() {
         {panel === 'bookmarks' && <BookmarksPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
         {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
         <AsideSheet s={s} />
 
         {toast && (

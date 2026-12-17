@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.26** | 🔍 **Review what the agent changed**: "Changed 3 files +42 −7" under each turn, every file opens as a VS Code diff, and you keep or undo it file by file, for every engine. 🧭 **Steer the agent while it works**: queued messages can be edited, reordered and removed, and **Steer now** (`Ctrl+Enter`) hands one over mid-reply on Claude Code, OpenCode 2, Direct BYOK and Copilot |
 | **v0.25** | 💻 **`!` runs a command** from the message box (`!npm test`): a card shows how it went, and **Send to agent** hands the output over, shortened to what matters when it is long. ❓ **Side questions** about a reply, answered without being added to the session, and **Quote** for any text you select. ☀️ **The computer stays awake** while agents work |
 | **v0.24** | 🔔 **Know when a session needs you**: History lists sessions waiting for an answer first, a banner over the message box lets you open them (or allow a short command once), and badges, the status bar and VS Code or desktop notifications tell you while you work elsewhere. You choose how far each event goes |
 | **v0.23** | 🏷️ **See which provider you are on**: the message box reads "Sonnet 5.5 · Copilot (opencode)", and pointing at it shows how you are signed in. 📅 **Messages span the chat**, with a dated line when a session carries over to a new day and "Switched to …" when you change the model |
 | **v0.22** | 🧹 **A reply reads as one answer**: a finished turn folds its steps into one line ("Worked for 3m 42s · 4 agents, 3 commands"), with one row of icons under the answer instead of one under every step; sub-agents are named by their task; long outputs show 10 lines. 🏷️ **Sessions name themselves** after what the chat is about |
-| **v0.21** | ⚡ **Claude Code answers follow-up messages much sooner**: one process stays open per conversation, so only the first message waits for the CLI and its MCP servers (measured with two slow MCP servers: 1.7 s, then about 15 ms), and that process starts while you write the first message. 🧹 **A quieter chat**: everything is in the message box, behind `+`, `/` and the model's name; tool steps fold into single lines. Agent Smith stands on the message box, strolls, and can be carried |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -204,7 +204,7 @@ Context size, effort levels and prices per million tokens, with where each figur
 <td valign="top">
 
 #### Send later
-Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is done**. It is kept on your machine and sent exactly as if you pressed Send.
+Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is done**. It is kept on your machine and sent exactly as if you pressed Send. Messages sent during a reply wait under **Queued**, where you can edit, reorder or remove them, or **Steer now** to hand one to the agent mid-reply.
 
 <img src="docs/images/readme/send-later.png" alt="The send later menu">
 

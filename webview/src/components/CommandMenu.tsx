@@ -93,6 +93,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       title: 'Session',
       rows: [
         { id: 'history', label: 'History', hint: 'Open another session', more: true, run: done(() => onPanel('sessions')) },
+        { id: 'changes', label: 'Review session changes', hint: 'Files the agent changed', value: s.changes.session.length ? String(s.changes.session.length) : undefined, more: true, run: done(() => onPanel('changes')) },
         { id: 'bookmarks', label: 'Bookmarks', hint: 'Saved replies', value: s.bookmarks.length ? String(s.bookmarks.length) : undefined, more: true, run: slash('/bookmarks') },
         { id: 'export', label: 'Export session', hint: 'Save as Markdown', run: slash('/export') },
         { id: 'new', label: 'New session', run: done(() => (onPanel('none'), send({ type: 'newSession' }))) },

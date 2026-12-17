@@ -79,6 +79,7 @@ export const base = {
   steering: [],
   steered: [],
   steerNoAsk: [],
+  changes: { turns: [], session: [] },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

@@ -44,6 +44,11 @@ import { clipOutput } from '../shared/steps';
 import { filesChangedFrom, messageActions, promptText } from '../shared/rewind';
 import { NO_CHANGES } from '../shared/changes';
 import { ChangeTracker } from './changeTracker';
+import { CompareRunner } from './compareRunner';
+import { WorktreeSessions } from './worktreeSessions';
+import { NO_WORKTREES } from '../shared/worktree';
+import { NO_COMPARE } from '../shared/compare';
+import type { CompareRun } from '../shared/compare';
 import type { DiffSide } from './changeTracker';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
@@ -117,6 +122,14 @@ export interface ControllerHost {
   deleteFile(absolute: string): Promise<void>;
   /** The status bar item and the diff editor's Keep / Undo buttons while a review is open; undefined ends it. */
   reviewStatus(text: string | undefined): void;
+  /** Open a folder (a worktree) in a new VS Code window. */
+  openWindow(directory: string): Promise<void>;
+  /** Several diffs in one editor (VS Code's multi-file diff), each left side read-only. */
+  openChanges(title: string, files: { left: DiffSide; right: DiffSide; label: string }[]): Promise<void>;
+  /** Open, or update when it is open, the editor tab that shows a comparison side by side. */
+  showCompare(run: CompareRun, reveal: boolean): void;
+  /** An explicit git and gh for the tests (`null`: act as if gh is not installed). */
+  gitPaths?(): { git?: string; gh?: string | null };
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -250,7 +263,10 @@ export class ChatController {
       steered: [],
       steerNoAsk: (host.state.get<EngineId[]>(STEER_NO_ASK_KEY) ?? []).filter((e) => engines.has(e)),
       changes: NO_CHANGES,
+      worktrees: NO_WORKTREES,
+      compare: NO_COMPARE,
     };
+    this.makeWorktreesAndCompare(host);
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
     this.state.scheduled = this.loadScheduled();
@@ -259,6 +275,7 @@ export class ChatController {
       log: host.log,
       storageDir: host.storageDir,
       cwd: () => host.cwd(),
+      cwdFor: (engine, sessionId) => this.worktrees.dirOf(engine, sessionId),
       openDiff: (l, r, t) => host.openDiff(l, r, t),
       deleteFile: (f) => host.deleteFile(f),
       reviewStatus: (t) => host.reviewStatus(t),
@@ -272,6 +289,66 @@ export class ChatController {
         return i >= 0 ? i + 1 : undefined;
       },
     });
+  }
+
+  /* ---------------------------------------------- worktrees and comparisons */
+
+  /** Sessions in git worktrees of their own (see `worktreeSessions.ts`). */
+  readonly worktrees!: WorktreeSessions;
+  /** "Compare with…" (see `compareRunner.ts`). */
+  readonly comparer!: CompareRunner;
+
+  private makeWorktreesAndCompare(host: ControllerHost): void {
+    const paths = host.gitPaths?.() ?? {};
+    (this as { worktrees: WorktreeSessions }).worktrees = new WorktreeSessions({
+      log: host.log,
+      state: host.state,
+      cwd: () => host.cwd(),
+      config: (k, f) => host.config(k, f),
+      engines: this.engines,
+      notify: (level, text) => this.notify(level, text),
+      confirm: (m, a) => host.confirm(m, a),
+      openWindow: (d) => host.openWindow(d),
+      openExternal: (u) => host.openExternal(u),
+      openChanges: (t, f) => host.openChanges(t, f),
+      changed: (worktrees) => this.set({ worktrees }),
+      title: (engine, sessionId) => [...this.state.sessions, ...this.state.otherSessions].find((s) => s.engine === engine && s.id === sessionId)?.title,
+      git: paths.git,
+      gh: paths.gh,
+    });
+    (this as { comparer: CompareRunner }).comparer = new CompareRunner({
+      log: host.log,
+      state: host.state,
+      engines: this.engines,
+      view: () => this.state,
+      changed: (compare) => this.set({ compare }),
+      notify: (level, text) => this.notify(level, text),
+      confirm: (m, a) => host.confirm(m, a),
+      pick: (items, options) => host.pick(items, options),
+      copy: (t) => host.copy(t),
+      showCompare: (run, reveal) => host.showCompare(run, reveal),
+      recordUsage: (engine, sessionId, messageId, model, usage) => this.ledger.record({ engine, sessionId, messageId, model, usage, sessionTitle: this.state.sessions.find((x) => x.id === sessionId)?.title }),
+      worktrees: this.worktrees,
+      startEngine: async (id) => {
+        const e = this.engines.get(id);
+        return !!e && (await e.start()).state === 'ready';
+      },
+      send: (text) => this.send(text),
+      setModel: (model) => this.setModel(model),
+      continueElsewhere: async (engine, model, from) => {
+        await this.setEngine(engine);
+        await this.newSession();
+        await this.setModel(model);
+        await this.attachSession(from.sessionId, from.engine);
+      },
+    });
+  }
+
+  /** Whether the engine is set to change nothing (Claude Code plan mode, Codex read-only): compare then asks for answers. */
+  private readOnlyMode(engine: EngineId): boolean {
+    if (engine === 'claude-code') return this.host.config<string>('claudeCode.permissionMode', 'acceptEdits') === 'plan';
+    if (engine === 'codex') return this.host.config<string>('codex.sandbox', 'workspace-write') === 'read-only';
+    return false;
   }
 
   /* ------------------------------------------------- what the agent changed */
@@ -337,6 +414,7 @@ export class ChatController {
       return;
     }
     this.resetCatalogRetries();
+    if (run === 1) void this.worktrees.refresh();
     this.set({ loading: true, trusted: true, capabilities: engine.capabilities, modelList: this.hasModels() ? { state: 'ready' } : { state: 'loading' } });
     // Show what this engine listed last time straight away, so the model can be picked while the
     // engine starts and its account is asked; the fresh list replaces it below.
@@ -386,6 +464,7 @@ export class ChatController {
     this.changeTracker.endReview();
     for (const run of this.shells.values()) run.handle.stop();
     for (const a of this.asides.values()) a.abort();
+    this.comparer.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
@@ -422,6 +501,12 @@ export class ChatController {
     const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
     if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
     this.state = { ...this.state, ...patch };
+    // Comparisons belong to a conversation too.
+    if (otherSession && this.comparer && !('compare' in patch)) {
+      const compare = this.comparer.current();
+      this.state = { ...this.state, compare };
+      patch = { ...patch, compare };
+    }
     if (otherSession && this.changeTracker) this.refreshChanges();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
       this.busySince = patch.activity === 'idle' ? undefined : Date.now();
@@ -1022,6 +1107,11 @@ export class ChatController {
   /* --------------------------------------------------------------- events */
 
   private onEngineEvent(engineId: EngineId, event: EngineEvent): void {
+    // Comparisons and worktree sessions follow their sessions whichever one is on screen.
+    if (event.type === 'session.status' && event.activity === 'idle') {
+      this.comparer.onEvent(engineId, event);
+      if (this.worktrees.of(engineId, event.sessionId)) void this.worktrees.turnEnded(engineId, event.sessionId);
+    }
     if (event.type === 'steer.returned') {
       this.unsteer(event.ids, 'front');
       return;
@@ -1194,19 +1284,29 @@ export class ChatController {
     this.lastEngineEvent = Date.now();
     this.watchActivity();
     this.checkSeen();
+    this.comparer.publish();
     await this.host.state.update(`session.${engine.id}`, sessionId);
   }
 
   async newSession(): Promise<void> {
     // Sessions are created lazily on the first message, so "new" just clears the view.
     this.set({ sessionId: undefined, messages: [], permissions: [], questions: [], activity: 'idle', activityDetail: undefined, sessionUsage: undefined, attachments: [] });
+    this.comparer.publish();
     await this.host.state.update(`session.${this.state.engine}`, undefined);
     this.host.post({ type: 'focusInput' });
   }
 
-  private async ensureSession(): Promise<string | undefined> {
+  private async ensureSession(firstMessage?: string): Promise<string | undefined> {
     if (this.state.sessionId) return this.state.sessionId;
-    const session = await this.guard('Could not create a session', () => this.engine.createSession());
+    // "New session in a worktree": the worktree is named after the first message.
+    const inWorktree = this.state.worktrees.next && this.state.worktrees.available;
+    const session = inWorktree
+      ? await this.guard('Could not start the session in a worktree', async () => {
+          const made = await this.worktrees.createSession(this.engine, firstMessage);
+          this.worktrees.setNext(false);
+          return made.session;
+        })
+      : await this.guard('Could not create a session', () => this.engine.createSession());
     if (!session) return undefined;
     this.set({ sessionId: session.id, sessions: [session, ...this.state.sessions.filter((s) => s.id !== session.id)], messages: this.state.messages.filter((m) => m.id.startsWith('local_')) });
     await this.host.state.update(`session.${this.state.engine}`, session.id);
@@ -1502,12 +1602,24 @@ export class ChatController {
       return { level: 'warn', text: engine.id === 'direct' || engine.id === 'opencode' ? 'No model available. Use /providers to sign in with a subscription (or add an API key), then pick a model.' : 'No model available for this engine.' };
     }
     const fresh = !this.state.sessionId;
-    const sessionId = await this.ensureSession();
+    const sessionId = await this.ensureSession(text);
     if (!sessionId) return { level: 'error', text: 'Could not create a session.' };
     // Only a session that starts here, with this message, may be named automatically (once).
     const created = fresh ? this.state.sessions.find((s) => s.id === sessionId) : undefined;
     if (created) this.namer.watch(engine.id, created);
     const input: PromptInput = { text, attachments: this.state.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+    // "Keep B's" of a comparison: the model reads the kept answer with this message.
+    const kept = this.comparer.takeNote(engine.id, sessionId);
+    if (kept) input.attachments = [...input.attachments, kept];
+    // "Compare once": this message goes to a second model too, and the compare mode ends here.
+    const compareWith = slash ? undefined : this.comparer.take();
+    if (compareWith && this.comparer.kindFor(engine.id, this.state.agent, this.readOnlyMode(engine.id)) === 'agents') {
+      // Both models work as agents, each in a worktree of its own; this conversation only shows the card.
+      this.set({ attachments: [] });
+      void this.comparer.startAgents(engine.id, sessionId, text, input, compareWith, this.state.messages);
+      return undefined;
+    }
+    if (compareWith) this.comparer.startAnswers(engine.id, sessionId, text, input, compareWith, this.state.messages);
     this.stopRequested = false;
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
     this.lastEngineEvent = Date.now();
@@ -2990,6 +3102,16 @@ export class ChatController {
         return this.changeTracker.keep(msg.turnId, msg.paths);
       case 'undoChanges':
         return this.changeTracker.undo(msg.turnId, msg.paths);
+      case 'worktreeNext':
+        return this.worktrees.setNext(msg.on === true);
+      case 'worktreeAction':
+        return this.worktrees.act(msg.engine, msg.sessionId, msg.action);
+      case 'compareWith':
+        return this.comparer.arm();
+      case 'compareClear':
+        return this.comparer.clear();
+      case 'compareAction':
+        return this.comparer.act(msg.runId, msg.action, msg.side);
       case 'ready':
         this.pendingEvents = [];
         this.webviewReady = true;

@@ -187,6 +187,14 @@ export function ModelPopup({ s, model, left, onClose, onDetails }: { s: ViewStat
               </span>
             </button>
           )}
+          {any && (
+            <button type="button" class="cmd-row compare-row" data-nav title="Send the next message to a second model too, of any engine, and compare the answers. Applies to one message." onClick={() => (send({ type: s.compare.next ? 'compareClear' : 'compareWith' }), onClose())}>
+              <span class="cmd-label">{s.compare.next ? 'Stop comparing' : 'Compare with…'}</span>
+              <span class="cmd-value">
+                <span class="cmd-value-text">{s.compare.next ? s.compare.next.name : ''}</span>
+              </span>
+            </button>
+          )}
         </>
       )}
     </div>

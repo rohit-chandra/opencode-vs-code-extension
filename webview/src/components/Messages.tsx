@@ -12,6 +12,7 @@ import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, st
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
+import { CompareCards, OpenWorktreeCard } from './Compare';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
@@ -942,6 +943,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
+            {endOfTurn && start && <CompareCards userId={start.id} />}
           </Fragment>
         );
         return day || sw ? (
@@ -1195,6 +1197,8 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
             </div>
           )}
           {steering.length > 0 && <SteeringPending steering={steering} />}
+          <CompareCards unplaced />
+          <OpenWorktreeCard busy={busy} />
           </div>
         </SteeredContext.Provider>
       </div>

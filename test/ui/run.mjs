@@ -1638,7 +1638,7 @@ await test('model popup: the five newest, More models with search, the engine sw
   await t.host({ type: 'patch', patch: { agents: [], agent: null } });
   assert.equal(await t.page.$('.agent-btn'), null);
   await modelPopup(t);
-  assert.equal(await t.page.$('.model-pop > .cmd-row'), null);
+  assert.equal(await t.page.$('.model-pop > .cmd-row:not(.compare-row)'), null);
   // A click outside closes the popup.
   await t.page.mouse.click(200, 150);
   await t.page.waitForFunction(() => !document.querySelector('.model-pop'));
@@ -4423,6 +4423,210 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
   await t.clearPosted();
   await t.page.click('.sheet .change-actions .btn:nth-child(2)');
   assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 'u2', paths: ['src/invoices/vat.ts'] }]);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+/* -------------------------------------------------- worktrees and compare */
+
+const wtNow = Date.now();
+const worktree = { engine: 'opencode', sessionId: 'ses_wt', path: '/work/app.worktrees/refund-rounding', branch: 'openhub/refund-rounding', base: 'main', baseCommit: 'abc123', repo: '/work/app', createdAt: wtNow - 600_000, changes: { files: 3, added: 42, removed: 7 } };
+const sonnet = { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' };
+const gpt = { providerId: 'openai', modelId: 'gpt-5.6-terra' };
+const question = 'Why does the refund total drift by a cent on some invoices?';
+const answerA = 'Float math: `amount * RATE` is rounded per line, then summed. Round once at the end, in cents.\n\nThe drift comes from rounding **each line** before the sum. `vatFor()` returns `amount * RATE` as a float.\n\n```ts\nconst total = lines.map((l) => toCents(l.net)).reduce((s, c) => s + c, 0);\nreturn roundHalfUp(total * RATE);\n```\n\nAdd a test with three lines of 3.35: the old code gives 10.04, the new one 10.05.';
+const answerB = 'Each line rounds with `toFixed(2)`, so 3 lines can be off by 1¢. Sum first, round once.\n\nFix it in `refund.ts`: sum the raw amounts first, then round the total once.\n\n```ts\nconst raw = lines.reduce((s, l) => s + l.net, 0);\nreturn Math.round(raw * RATE * 100) / 100;\n```\n\nFloats stay; that is fine below about 10 million.';
+const compareRun = (patch = {}) => ({
+  id: 'cmp_1', engine: 'opencode', sessionId: 'ses_1', turnId: 'q1', question, kind: 'answers', createdAt: wtNow - 20_000,
+  sides: [
+    { key: 'a', engine: 'claude-code', model: sonnet, name: 'Sonnet 5.5', mode: 'session', status: 'done', startedAt: wtNow - 20_000, endedAt: wtNow - 5_800, text: answerA, cost: 0.031, tokens: 3400, readFiles: 4 },
+    { key: 'b', engine: 'codex', model: gpt, name: 'GPT-5.6 Terra', mode: 'copy', status: 'done', startedAt: wtNow - 20_000, endedAt: wtNow - 10_900, text: answerB, cost: 0.018, tokens: 2200, readFiles: 2, note: 'Answered from a copy of the conversation, sent as one request: it pays for reading the whole conversation again.' },
+  ],
+  ...patch,
+});
+const compareState = (runs, extra = {}) => ({
+  ...base,
+  sessionId: 'ses_1',
+  sessions: [{ ...base.sessions[0], title: 'Refund rounding' }, ...base.sessions.slice(1)],
+  worktrees: { available: true, list: [] },
+  messages: [
+    { id: 'q0', sessionId: 'ses_1', role: 'user', createdAt: wtNow - 90_000, parts: [{ id: 'q0p', type: 'text', text: 'Do both tests pass on the old branch?' }] },
+    { id: 'r0', sessionId: 'ses_1', role: 'assistant', createdAt: wtNow - 89_000, completedAt: wtNow - 80_000, model: sonnet, parts: [{ id: 'r0p', type: 'text', text: '…both tests pass on the old branch.' }] },
+    { id: 'q1', sessionId: 'ses_1', role: 'user', createdAt: wtNow - 20_000, parts: [{ id: 'q1p', type: 'text', text: question }] },
+    { id: 'r1', sessionId: 'ses_1', role: 'assistant', createdAt: wtNow - 19_000, completedAt: wtNow - 5_800, model: sonnet, parts: [{ id: 'r1p', type: 'text', text: answerA }] },
+  ],
+  compare: { runs },
+  ...extra,
+});
+
+await test('worktrees: the "+" menu, the branch chip, the done card and History', async () => {
+  const t = await open();
+  // Not a git repository: "+" starts a session at once, as before.
+  await t.host({ type: 'state', state: base });
+  await t.page.waitForSelector('.welcome');
+  await t.page.click('.topbar [aria-label="New session"]');
+  assert.deepEqual((await t.posted()).filter((m) => m.type === 'newSession' || m.type === 'worktreeNext'), [{ type: 'newSession' }]);
+  assert.equal(await t.page.$('.new-menu'), null);
+  // A repository: "+" opens a menu with "New session in a worktree".
+  await t.host({ type: 'patch', patch: { worktrees: { available: true, list: [worktree] } } });
+  await t.clearPosted();
+  await t.page.click('.topbar [aria-label="New session"]');
+  await t.page.waitForSelector('.new-menu');
+  assert.deepEqual(await t.page.$$eval('.new-menu .menu-label', (els) => els.map((e) => e.textContent)), ['New session', 'New session in a worktree']);
+  await t.page.hover('.new-menu .new-worktree');
+  await t.shot('90-worktree-menu');
+  await t.page.click('.new-menu .new-worktree');
+  assert.deepEqual((await t.posted()).filter((m) => m.type === 'newSession' || m.type === 'worktreeNext'), [{ type: 'newSession' }, { type: 'worktreeNext', on: true }]);
+  await t.host({ type: 'patch', patch: { worktrees: { available: true, list: [worktree], next: true } } });
+  assert.match(await t.text('.branch-chip.next'), /new worktree/);
+  await t.clearPosted();
+  await t.page.click('.branch-chip.next .icon-btn');
+  assert.deepEqual(await t.posted('worktreeNext'), [{ type: 'worktreeNext', on: false }]);
+
+  // A worktree session that is done: the branch in the header, the card with its four ways out.
+  const session = { id: 'ses_wt', engine: 'opencode', title: 'Refund rounding', createdAt: wtNow - 600_000, updatedAt: wtNow - 5_000 };
+  await t.host({
+    type: 'patch',
+    patch: {
+      sessions: [session, ...base.sessions],
+      sessionId: 'ses_wt',
+      worktrees: { available: true, list: [worktree] },
+      messages: [
+        { id: 'w1', sessionId: 'ses_wt', role: 'user', createdAt: wtNow - 300_000, parts: [{ id: 'w1p', type: 'text', text: 'Fix the refund rounding and add a test.' }] },
+        { id: 'w2', sessionId: 'ses_wt', role: 'assistant', createdAt: wtNow - 299_000, completedAt: wtNow - 5_000, model: sonnet, parts: [{ id: 'w2p', type: 'text', text: 'Done: totals are summed in cents and rounded once. Added `rounding.test.ts` with the three-line case.' }] },
+      ],
+    },
+  });
+  await t.page.waitForSelector('.worktree-card');
+  assert.equal(await t.text('.topbar .branch-chip .branch-name'), 'refund-rounding');
+  assert.match(await t.text('.worktree-card .compare-title'), /^Refund rounding is done$/);
+  assert.match(await t.text('.worktree-card .compare-head'), /\+42 −7\s*· 3 files/);
+  assert.match(await t.text('.worktree-note'), /Worked in its own copy, \.\.\/app\.worktrees\/refund-rounding\. Your folder and branch are untouched\./);
+  assert.deepEqual(await t.page.$$eval('.worktree-card .compare-actions .btn', (els) => els.map((e) => e.textContent.trim())), ['Merge into main', 'Open PR', 'Open folder', 'Review', 'Discard']);
+  // The header is still the title, History and New session: the chip is not a button.
+  assert.deepEqual(await t.page.$$eval('.topbar button', (els) => els.map((b) => b.getAttribute('aria-label') ?? b.className)), ['session-btn', 'History', 'New session']);
+  await t.shot('91-worktree-done');
+  await t.clearPosted();
+  for (const i of [1, 2, 3, 4, 5]) await t.page.click(`.worktree-card .compare-actions .btn:nth-child(${i})`);
+  assert.deepEqual(
+    (await t.posted('worktreeAction')).map((m) => m.action),
+    ['merge', 'pr', 'open', 'review', 'discard'],
+  );
+  // While the turn runs there is no card.
+  await t.host({ type: 'patch', patch: { activity: 'busy' } });
+  assert.equal(await t.page.$('.worktree-card'), null);
+  await t.host({ type: 'patch', patch: { activity: 'idle' } });
+  // History marks the session with its branch.
+  await t.page.click('.history-btn');
+  await t.page.waitForSelector('.sheet .branch-tag');
+  assert.equal(await t.text('.sheet .branch-tag'), 'openhub/refund-rounding');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('compare: "Compare with…", the composer chip, the card with two answers, Keep and Ask both again', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: compareState([]) });
+  await t.page.waitForSelector('.msg');
+  await modelPopup(t);
+  await t.clearPosted();
+  await t.page.click('.model-pop .compare-row');
+  assert.deepEqual(await t.posted('compareWith'), [{ type: 'compareWith' }]);
+  await t.host({ type: 'patch', patch: { agent: 'plan', agents: [{ name: 'build' }, { name: 'plan' }], compare: { next: { engine: 'codex', model: gpt, name: 'GPT-5.6 Terra' }, runs: [] } } });
+  assert.equal(await t.text('.model-chip .chip-name'), 'Sonnet vs GPT');
+  assert.match(await t.text('.compare-tag'), /Compare once/);
+  // A question being answered: the session's model streams in the chat, the second answers read-only.
+  const running = compareRun({ turnId: undefined, sides: compareRun().sides.map((x) => (x.key === 'b' ? { ...x, status: 'running', endedAt: undefined, text: undefined, cost: undefined } : { ...x, status: 'running', endedAt: undefined })) });
+  await t.host({ type: 'patch', patch: { compare: { runs: [running] } } });
+  await t.page.waitForSelector('.compare-card');
+  assert.match(await t.text('.compare-card [data-side="b"] .compare-text'), /Answering…/);
+  assert.equal(await t.page.$('.compare-tag'), null);
+  // Both done: the card sits under the turn.
+  await t.host({ type: 'patch', patch: { compare: { runs: [compareRun({ diff: { status: 'done', summary: 'Both: rounding per line. Differ: where to fix it.', agree: 'rounding per line.', differ: 'where to fix it.' } })] } } });
+  await t.page.waitForFunction(() => !document.querySelector('.compare-card .spinner'));
+  assert.ok(await t.page.$eval('.compare-card', (el) => el.previousElementSibling?.classList.contains('turn')));
+  assert.deepEqual(await t.page.$$eval('.compare-card .compare-name', (els) => els.map((e) => e.textContent)), ['Sonnet 5.5', 'GPT-5.6 Terra']);
+  assert.equal(await t.text('.compare-card [data-side="a"] .compare-stats'), '14 s · $0.031');
+  assert.equal(await t.text('.compare-card [data-side="b"] .compare-engine'), 'Codex (ChatGPT) · read-only copy');
+  assert.match(await t.text('.compare-card .compare-diff'), /Both: rounding per line\. Differ: where to fix it\./);
+  assert.deepEqual(await t.page.$$eval('.compare-card .compare-actions .btn', (els) => els.map((e) => e.textContent.trim())), ["Keep Sonnet's", "Keep GPT-5.6's", 'Ask both again']);
+  await t.page.$eval('.compare-card', (el) => el.scrollIntoView({ block: 'end' }));
+  await t.shot('92-compare-card');
+  await t.clearPosted();
+  await t.page.click('.compare-card .compare-sbs');
+  await t.page.click('.compare-card .compare-actions .btn:nth-child(2)');
+  await t.page.click('.compare-card .compare-actions .btn:nth-child(3)');
+  assert.deepEqual(await t.posted('compareAction'), [
+    { type: 'compareAction', runId: 'cmp_1', action: 'sideBySide' },
+    { type: 'compareAction', runId: 'cmp_1', action: 'keep', side: 'b' },
+    { type: 'compareAction', runId: 'cmp_1', action: 'again' },
+  ]);
+  // Kept: GPT's whole answer shows as the reply, the buttons go.
+  await t.host({ type: 'patch', patch: { compare: { runs: [compareRun({ kept: 'b' })] } } });
+  await t.page.waitForSelector('.compare-card.is-kept .compare-text.md pre');
+  assert.equal(await t.page.$('.compare-card .compare-actions'), null);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('compare: the side-by-side tab, Highlight differences, Continue with, Add a model', async () => {
+  const t = await open('dark', 1200, 760, '&view=compare');
+  await t.page.waitForSelector('.compare-tab.empty');
+  await t.host({ type: 'compareTab', run: compareRun({ turnId: 'q1', sides: compareRun().sides.map((x) => (x.key === 'a' ? { ...x, mode: 'branched' } : x)) }) });
+  await t.page.waitForSelector('.compare-col');
+  assert.equal(await t.text('.compare-q-text'), question);
+  assert.deepEqual(await t.page.$$eval('.compare-col .compare-name', (els) => els.map((e) => e.textContent)), ['Sonnet 5.5', 'GPT-5.6 Terra']);
+  assert.match(await t.text('.compare-col[data-side="a"] .compare-stats'), /14 s · \$0\.031 · 3\.4k tokens/);
+  assert.ok(await t.page.$('.compare-col[data-side="a"] .compare-col-body pre code'));
+  assert.match(await t.text('.compare-status'), /Total \$0\.049.*Faster: GPT-5\.6 Terra · Cheaper: GPT-5\.6 Terra · Read more: Sonnet 5\.5/);
+  await t.clearPosted();
+  await t.page.click('.compare-tab-head .btn:nth-of-type(1)');
+  assert.deepEqual(await t.posted('compareAction'), [{ type: 'compareAction', runId: 'cmp_1', action: 'diff' }]);
+  // The host answers with the one-line summary; the tab marks what only one answer says.
+  await t.host({ type: 'compareTab', run: compareRun({ diff: { status: 'done', summary: 'x', agree: 'rounding each line before the sum causes the cent.', differ: 'Sonnet keeps integer cents; GPT sums floats then rounds.', model: 'Claude Haiku 5.5', cost: 0.0009 } }) });
+  await t.page.waitForSelector('.compare-diff.tab');
+  assert.match(await t.text('.compare-diff.tab'), /Both: rounding each line.*Differ: Sonnet keeps integer cents/);
+  await t.page.waitForSelector('.compare-col mark.compare-mark');
+  await t.shot('93-compare-side-by-side');
+  await t.clearPosted();
+  await t.page.click('.compare-col[data-side="b"] .compare-col-foot .btn.primary');
+  await t.page.click('.compare-col[data-side="a"] .compare-col-foot .btn.quiet');
+  await t.page.click('.compare-tab-head .btn:nth-of-type(2)');
+  assert.deepEqual(await t.posted('compareAction'), [
+    { type: 'compareAction', runId: 'cmp_1', action: 'keep', side: 'b' },
+    { type: 'compareAction', runId: 'cmp_1', action: 'copy', side: 'a' },
+    { type: 'compareAction', runId: 'cmp_1', action: 'addModel' },
+  ]);
+  assert.equal(await t.page.$eval('.compare-col[data-side="b"] .compare-col-foot .btn.primary', (b) => b.textContent), 'Continue with GPT-5.6');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('compare: two agents that edit, each in its own worktree', async () => {
+  const t = await open();
+  const side = (key, name, engine, model, ms, cost, files, added, removed, branch) => ({ key, engine, model, name, mode: 'agent', status: 'done', startedAt: wtNow - ms, endedAt: wtNow, cost, files, added, removed, text: 'Summed in cents and rounded once; added a test.', sessionId: `ses_${key}`, worktree: { ...worktree, sessionId: `ses_${key}`, branch, path: `/work/app.worktrees/${branch.slice(8)}` } });
+  const run = { id: 'cmp_2', engine: 'opencode', sessionId: 'ses_1', question: 'Fix the refund rounding and add a test.', kind: 'agents', createdAt: wtNow - 120_000, sides: [side('a', 'Sonnet 5.5', 'claude-code', sonnet, 112_000, 0.12, 3, 42, 7, 'openhub/fix-the-refund-sonnet'), side('b', 'GPT-5.6 Terra', 'codex', gpt, 70_000, 0.07, 2, 18, 6, 'openhub/fix-the-refund-gpt')] };
+  await t.host({ type: 'state', state: { ...compareState([run]), messages: [], sessions: [{ ...base.sessions[0], title: 'Refund rounding' }] } });
+  await t.page.waitForSelector('.compare-card.agents');
+  assert.equal(await t.text('.compare-card.agents .compare-ask'), 'Fix the refund rounding and add a test.');
+  assert.match(await t.text('.compare-card.agents .compare-head'), /Compared 2 agents\s*each in its own worktree/);
+  assert.equal(await t.text('.compare-card [data-side="a"] .compare-stats'), '1m 52s · $0.120');
+  assert.match(await t.text('.compare-card [data-side="a"] .compare-files'), /3 files\s*\+42 −7\s*Review changes/);
+  assert.deepEqual(await t.page.$$eval('.compare-card.agents .compare-actions .btn', (els) => els.map((e) => e.textContent.trim())), ["Keep Sonnet's changes", "Keep GPT-5.6's", 'Discard both']);
+  assert.match(await t.text('.topbar .branch-chip'), /2 worktrees/);
+  await t.shot('94-compare-agents');
+  await t.clearPosted();
+  await t.page.click('.compare-card [data-side="b"] .compare-review');
+  await t.page.click('.compare-card.agents .compare-actions .btn.primary');
+  await t.page.click('.compare-card.agents .compare-actions .btn.quiet');
+  assert.deepEqual(await t.posted('compareAction'), [
+    { type: 'compareAction', runId: 'cmp_2', action: 'review', side: 'b' },
+    { type: 'compareAction', runId: 'cmp_2', action: 'keep', side: 'a' },
+    { type: 'compareAction', runId: 'cmp_2', action: 'discard' },
+  ]);
+  await t.host({ type: 'patch', patch: { compare: { runs: [{ ...run, kept: 'a' }] } } });
+  assert.match(await t.text('.compare-card.agents .compare-foot'), /Kept Sonnet 5\.5's changes: merged into your folder/);
+  assert.equal(await t.page.$('.topbar .branch-chip'), null);
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

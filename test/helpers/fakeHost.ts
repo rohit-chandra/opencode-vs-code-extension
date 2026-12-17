@@ -4,6 +4,7 @@ import type { Attachment, EngineId } from '../../src/shared/types';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
 import type { DiffSide } from '../../src/ui/changeTracker';
+import type { CompareRun } from '../../src/shared/compare';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
@@ -173,6 +174,26 @@ export class FakeHost implements ControllerHost {
   reviewing: string | undefined;
   reviewStatus(text: string | undefined) {
     this.reviewing = text;
+  }
+  /** Folders opened in a new window (worktrees). */
+  windows: string[] = [];
+  async openWindow(directory: string) {
+    this.windows.push(directory);
+  }
+  /** Multi-file diffs opened (a worktree's changes). */
+  changeSets: { title: string; files: { left: DiffSide; right: DiffSide; label: string }[] }[] = [];
+  async openChanges(title: string, files: { left: DiffSide; right: DiffSide; label: string }[]) {
+    this.changeSets.push({ title, files });
+  }
+  /** What the side-by-side tab of a comparison was given, newest last. */
+  compareTabs: { run: CompareRun; reveal: boolean }[] = [];
+  showCompare(run: CompareRun, reveal: boolean) {
+    this.compareTabs.push({ run, reveal });
+  }
+  /** `gh` for "Open PR": none in the tests unless a test sets one. */
+  gh: string | null = null;
+  gitPaths() {
+    return { gh: this.gh };
   }
 
   /** Wait until the mirrored view satisfies a predicate. */

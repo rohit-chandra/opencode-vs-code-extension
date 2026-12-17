@@ -208,3 +208,29 @@ export const IconGrip = svg(
     <circle cx="10" cy="12" r=".6" />
   </>,
 );
+
+/** Two columns side by side: comparing models. */
+export const IconCompare = svg(
+  <>
+    <rect x="2.5" y="3" width="4.5" height="10" rx="1" />
+    <rect x="9" y="3" width="4.5" height="10" rx="1" />
+  </>,
+);
+/** A git branch: a worktree session. */
+export const IconBranch = svg(
+  <>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="5.5" r="1.5" />
+    <path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4" />
+  </>,
+);
+/** Two branches joining: merge. */
+export const IconMerge = svg(
+  <>
+    <circle cx="4.5" cy="3.5" r="1.5" />
+    <circle cx="4.5" cy="12.5" r="1.5" />
+    <circle cx="11.5" cy="10.5" r="1.5" />
+    <path d="M4.5 5v6M4.5 5c0 3 3 5.5 5.5 5.5" />
+  </>,
+);

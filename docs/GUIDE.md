@@ -16,6 +16,8 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Queue and steering](#queue-and-steering) |  |  |
+|  | [Worktree sessions](#worktree-sessions) |  |  |
+|  | [Compare models](#compare-models) |  |  |
 |  | [`!` commands](#-commands) |  |  |
 |  | [Quote and side questions](#quote-and-side-questions) |  |  |
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
@@ -526,6 +528,34 @@ A message you send while a reply is being written is not lost and does not inter
 
 After a Stop and send, the rest of the queue goes on as usual; after a plain Stop it waits for you.
 
+### Worktree sessions
+
+A session can work in a git worktree of its own: its own branch and its own folder next to the project, so two agents can change files at the same time and your folder and branch stay as they are.
+
+- **Start one**: the **+** at the top of the chat opens a menu in a git repository; pick **New session in a worktree**. The header says *new worktree* until you send the first message (the **×** on it takes it back). The first message makes the worktree: `git worktree add` on a new branch `openhub/<words of your message>` in `<project>.worktrees/<same name>` (set another place with `opencodeHub.worktrees.folder`). In a folder that is not a git repository, or a repository without a commit, the menu does not appear and **+** starts a session as before.
+- **While it works**: the header shows the branch, and History marks the session with it. Review changes, rewind and side questions look at the worktree, not your folder. The session and its worktree survive a reload.
+- **When a turn has changed files**, a card under it shows `+42 −7 · 3 files` and:
+  - **Merge into main** (the branch your folder was on when the worktree was made): what the agent left uncommitted is committed in the worktree (`OpenHub: <session name>`), then merged into your folder's branch, and the worktree and its branch are removed. When your folder is on another branch, has uncommitted changes in the same files, or the two branches changed the same lines, nothing is merged: the chat says which files, the merge is taken back (`git merge --abort`), and your folder is as it was.
+  - **Open PR**: commits, pushes the branch to `origin` and runs `gh pr create --fill`, then opens the pull request in the browser. It needs the GitHub CLI, installed and signed in (`gh auth login`); without it the chat says so and gives the push command.
+  - **Open folder**: the worktree in a new VS Code window.
+  - **Review**: every file the worktree changed, as one multi-file diff against where it started.
+  - **Discard**: asks first, then removes the worktree, its branch and everything in it. Your folder is not touched.
+
+| Engine | In a worktree |
+|---|---|
+| Claude Code, Codex | The CLI runs in the worktree |
+| OpenCode 1, OpenCode 2 | The session belongs to the worktree's folder on the same server; its tools run there |
+| Direct BYOK, Copilot | They change files only through your MCP servers, which run for the project folder. The model is told to work in the worktree, but an MCP server may still read and write in the project folder |
+
+### Compare models
+
+**Compare with…** in the model popup sends your next message to a second model as well, of any engine, and puts the answers next to each other. It applies to one message: the model chip says *Sonnet vs GPT* and a **Compare once** tag sits next to it until you send (its **×** takes it back), then compare turns itself off.
+
+- **A question** (opencode's plan agent, Claude Code set to plan mode, Codex set to read-only, Direct BYOK, Copilot, or a folder without git): the session's model answers in the chat as usual. The second model answers read-only, without changing anything or adding to the conversation, the way a [side question](#quote-and-side-questions) is answered: from the session itself where the engine can (Claude Code, opencode, same engine), otherwise from a copy of the conversation sent as one request, which the card says costs more. Its answer appears when it is complete; it does not stream. A card under your message shows each model, its engine, time and cost and the first lines, with **Side by side**, **Keep Sonnet's**, **Keep GPT's** and **Ask both again**. Typing the next message without choosing keeps the session's own answer.
+- **Keep GPT's** makes that answer the reply the conversation goes on from: it is shown in full on the card and goes to the model with your next message ("I chose GPT's answer…"). OpenHub then asks whether to switch the session to that model; for a model of another engine it offers a new session there with this conversation attached.
+- **Side by side** opens an editor tab with the question and one column per model (engine, time, tokens, cost, the whole answer), **Continue with …** and **Copy** under each, and a status line with the total cost and which was faster, cheaper and read more files. **Highlight differences** is the only extra model call, made only when you click it: the cheapest priced model of the session's engine writes "Both: … Differ: …" (one small request, shown with its cost), and the sentences only one answer says are marked. **Add a model** adds a third column.
+- **Agents that edit** (build mode, in a git repository): both models work as agents, each in a new session in a worktree of its own (see [Worktree sessions](#worktree-sessions)), with this conversation attached as context. Your folder is not touched. The card shows each agent's time, cost, files and lines changed; **Review changes** opens its diff; **Keep Sonnet's changes** merges that worktree into your folder and removes the other; **Discard both** removes both. OpenHub does not run your tests: open an agent's session from History to see what it ran. A permission request from an agent shows up as a session that needs you.
+
 ### Visual answers (HTML previews)
 
 `/preview <request>` asks the model to answer with a visual instead of prose: a report, a chart, a diagram, a comparison table, a mock-up. For example `/preview a bar chart of the ten largest files in src` or `/preview compare the three logging libraries we discussed`. The reply is drawn in the chat as part of the answer.
@@ -849,6 +879,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.claudeCode.keepProcess` | `true` | Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers. Off: a new process for every message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
 | `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names |
+| `opencodeHub.worktrees.folder` | `""` | Where **New session in a worktree** puts its worktrees. Empty: `<project>.worktrees/<session>` next to the project; a relative path is taken from the project folder |
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |

@@ -62,6 +62,9 @@
   // ?roam=400: Agent Smith strolls after 400 ms of idle instead of 45 s (see Roamer.tsx).
   const roam = new URLSearchParams(location.search).get('roam');
   if (roam) document.getElementById('root').dataset.roamIdleMs = roam;
+  // ?view=compare: the side-by-side tab of a comparison, as its editor tab loads the bundle.
+  const view = new URLSearchParams(location.search).get('view');
+  if (view) document.getElementById('root').dataset.view = view;
 </script>
 <script nonce="harness" src="/dist/webview.js"></script>
 </body>

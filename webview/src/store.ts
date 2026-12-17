@@ -58,7 +58,22 @@ const EMPTY: ViewState = {
   modelList: { state: 'loading' },
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
+  keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
 };
+
+/** A side question as the sheet shows it. */
+export interface Aside {
+  requestId: number;
+  question: string;
+  quote?: string;
+  status: 'asking' | 'done' | 'error';
+  text?: string;
+  error?: string;
+  model?: string;
+  cost?: number;
+  tokens?: number;
+  branched?: boolean;
+}
 
 type Listener = () => void;
 
@@ -77,6 +92,12 @@ class Store {
   typingAt = 0;
   /** Last pointer or keyboard activity anywhere in the view; Agent Smith dozes off without any. */
   lastInteraction = Date.now();
+  /** Reply text quoted into the next message (Quote); shown as a chip over the message box. */
+  quote: string | undefined;
+  /** The side question sheet: open when set, with the questions asked since it opened, oldest first. */
+  asides: Aside[] | undefined;
+  /** The text the sheet was opened about (a selection, or a whole reply), quoted with its first question. */
+  asideQuote: string | undefined;
   private listeners = new Set<Listener>();
   private fileWaiters = new Map<number, (files: { path: string; relative: string }[]) => void>();
   private transcriptWaiters = new Map<number, (answer: { messages?: ChatMessage[]; error?: string }) => void>();
@@ -155,6 +176,12 @@ class Store {
         this.transcriptWaiters.delete(msg.requestId);
         return;
       }
+      case 'asideAnswer': {
+        const list = this.asides;
+        if (!list?.some((a) => a.requestId === msg.requestId)) return;
+        this.asides = list.map((a) => (a.requestId === msg.requestId ? { ...a, status: msg.error ? 'error' : 'done', text: msg.text, error: msg.error, model: msg.model, cost: msg.cost, tokens: msg.tokens, branched: msg.branched } : a));
+        break;
+      }
       case 'visible':
         window.dispatchEvent(new CustomEvent('ochub-visible', { detail: msg.visible }));
         return;
@@ -162,6 +189,34 @@ class Store {
         for (const l of [...this.hostListeners]) l(msg);
         return;
     }
+    this.emit();
+  }
+
+  setQuote(text: string | undefined): void {
+    this.quote = text?.trim() || undefined;
+    this.emit();
+  }
+
+  /** Open the side question sheet, about `quote` when given. */
+  openAside(quote?: string): void {
+    this.asides = this.asides ?? [];
+    this.asideQuote = quote?.trim() || undefined;
+    this.emit();
+  }
+
+  closeAside(): void {
+    for (const a of this.asides ?? []) if (a.status === 'asking') send({ type: 'asideStop', requestId: a.requestId });
+    this.asides = undefined;
+    this.asideQuote = undefined;
+    this.emit();
+  }
+
+  /** Ask a side question; the first one asked in the sheet carries the quoted text. */
+  ask(question: string): void {
+    const requestId = ++this.requestId;
+    const quote = this.asides && this.asides.length === 0 ? this.asideQuote : undefined;
+    this.asides = [...(this.asides ?? []), { requestId, question, quote, status: 'asking' }];
+    send({ type: 'aside', requestId, text: question, quote });
     this.emit();
   }
 

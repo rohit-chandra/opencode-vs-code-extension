@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { shellCommand } from '../../../src/shared/shell';
 import { filterCommands } from '../../../src/core/slashCommands';
 import { effortLabel, effortShortLabel, isCostlyEffort } from '../../../src/shared/effort';
 import { modelSource, shortModelName } from '../../../src/shared/modelSource';
@@ -6,7 +7,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
+import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconQuote, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
 import { AgentsPill } from './AgentMap';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
@@ -176,10 +177,18 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     setPopup(undefined);
   };
 
+  /** The message as it is sent: a quoted text (Quote) goes first, as a "> " block. */
+  const withQuote = (value: string): string => {
+    const quote = store.quote;
+    if (!quote || shellCommand(value) !== undefined) return value;
+    store.setQuote(undefined);
+    return `${quote.split('\n').map((l) => `> ${l}`).join('\n')}\n\n${value}`;
+  };
   const submit = (value = text) => {
     if (!value.trim() && s.attachments.length === 0) return;
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
-    send({ type: 'send', text: value });
+    send({ type: 'send', text: withQuote(value) });
+    history.current = -1;
     setText('');
     // A file search still on its way must not open its list over the emptied box and swallow the next Enter.
     searchSeq.current++;
@@ -190,12 +199,17 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   const later = (at: number) => {
     setMenu(undefined);
     if (!text.trim() && s.attachments.length === 0) return;
-    send({ type: 'schedule', text, at });
+    send({ type: 'schedule', text: withQuote(text), at });
     setText('');
     setPopup(undefined);
     input.current?.focus();
   };
   const nothingToSend = !text.trim() && s.attachments.length === 0;
+  const shellMode = shellCommand(text) !== undefined || /^\s*!$/.test(text);
+  // The ! commands run in this chat, newest first, each once.
+  const commands = useMemo(() => [...new Set(s.messages.filter((m) => m.shell).map((m) => m.shell!.command).reverse())], [s.messages]);
+  const history = useRef(-1);
+  const quote = store.quote;
 
   /** "Mention file": an @ at the end of the message, with the file list open as if it had been typed. */
   const mention = () => {
@@ -258,6 +272,14 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     if (e.key === 'Escape' && menu) {
       e.preventDefault();
       return setMenu(undefined);
+    }
+    // Up and Down walk the ! commands run in this chat, while the box is empty or holds one of them.
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && commands.length > 0 && (!text || (history.current >= 0 && text === `!${commands[history.current]}`))) {
+      const next = e.key === 'ArrowUp' ? Math.min(history.current + 1, commands.length - 1) : history.current - 1;
+      e.preventDefault();
+      history.current = next;
+      setText(next >= 0 ? `!${commands[next]}` : '');
+      return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -324,6 +346,17 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
         </div>
       )}
 
+      {quote && !shellMode && (
+        <div class="chips quote-chips">
+          <span class="chip quote-chip" title={quote}>
+            <IconQuote size={12} />
+            <span>{quote.length > 140 ? `${quote.slice(0, 139)}…` : quote}</span>
+            <button type="button" class="chip-x" aria-label="Remove the quote" onClick={() => store.setQuote(undefined)}>
+              <IconClose size={11} />
+            </button>
+          </span>
+        </div>
+      )}
       {(s.attachments.length > 0 || suggestFile) && (
         <div class="chips attachments">
           {suggestFile && (
@@ -351,7 +384,13 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
         </div>
       )}
 
-      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''}`} ref={box}>
+      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''}`} ref={box}>
+        {shellMode && (
+          <div class="shell-hint">
+            <span class="shell-tag">Shell</span>
+            <span>Runs in {s.folder ? (s.folder.split(/[\\/]/).filter(Boolean).pop() ?? s.folder) : 'the project folder'} · not sent to the model · Enter to run</span>
+          </div>
+        )}
         {menu === 'commands' && <CommandMenu s={s} model={modelInfo} onClose={closeMenu} onMention={mention} onPanel={onOpenPanel} onModels={() => openMenu('model')} onCommand={runCommand} />}
         {menu === 'model' && <ModelPopup s={s} model={modelInfo} left={modelLeft} onClose={closeMenu} onDetails={onModelDetails} />}
         <textarea
@@ -364,7 +403,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             const el = e.currentTarget;
             store.typing();
             // Once per message: an engine may start its process now, so the reply starts sooner. Not for a command.
-            if (!composing.current && el.value.trim() && !el.value.startsWith('/')) {
+            if (!composing.current && el.value.trim() && !el.value.startsWith('/') && shellCommand(el.value) === undefined) {
               composing.current = true;
               send({ type: 'composing' });
             }

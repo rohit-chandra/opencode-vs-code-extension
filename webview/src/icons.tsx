@@ -167,3 +167,19 @@ export const IconSlash = svg(
     <path d="M9.3 5.2 6.7 10.8" />
   </>,
 );
+/** Two quote marks: put this text into the next message. */
+export const IconQuote = svg(<path d="M3.5 4.5h3.5v3.5H3.5zM7 8c0 2-.9 3.2-2.6 3.7M9 4.5h3.5v3.5H9zM12.5 8c0 2-.9 3.2-2.6 3.7" />);
+/** A question in a circle: ask apart from the conversation. */
+export const IconAside = svg(
+  <>
+    <circle cx="8" cy="8" r="5.8" />
+    <path d="M6.4 6.4a1.7 1.7 0 1 1 2.4 1.6c-.5.2-.8.6-.8 1.1v.4M8 11.3v.2" />
+  </>,
+);
+/** A small sun: the computer is kept awake. */
+export const IconAwake = svg(
+  <>
+    <circle cx="8" cy="8" r="2.6" />
+    <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1" />
+  </>,
+);

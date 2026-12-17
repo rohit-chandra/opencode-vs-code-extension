@@ -105,7 +105,7 @@ export class VscodeLmEngine extends LocalEngine {
    * A name for a session: one request to the session's model with nothing but the title request
    * in it and no tools. Nothing of it is kept; the session's transcript is neither read nor written.
    */
-  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (!request.model) return undefined;
     const [model] = await this.vs.lm.selectChatModels({ vendor: request.model.providerId, id: request.model.modelId });
     if (!model) return undefined;
@@ -114,7 +114,7 @@ export class VscodeLmEngine extends LocalEngine {
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       if (signal?.aborted) return undefined;
-      const response = await model.sendRequest([this.vs.LanguageModelChatMessage.User(request.text)], { justification: 'OpenHub asks the model you selected for a short name for this chat session.' }, cts.token);
+      const response = await model.sendRequest([this.vs.LanguageModelChatMessage.User(request.text)], { justification: request.maxTokens ? 'OpenHub asks the model you selected a side question about this chat.' : 'OpenHub asks the model you selected for a short name for this chat session.' }, cts.token);
       let text = '';
       let reported: ReportedUsage | undefined;
       for await (const part of response.stream) {

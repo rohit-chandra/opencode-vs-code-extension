@@ -115,6 +115,18 @@ export class FakeHost implements ControllerHost {
   runInTerminal(name: string, command: string): void {
     this.terminals.push({ name, command });
   }
+  shellPath(): string | undefined {
+    return undefined;
+  }
+  /** What the keep-awake status bar item says; undefined while it is hidden. */
+  awakeText: string | undefined;
+  awakeStatus(text: string | undefined): void {
+    this.awakeText = text;
+  }
+  /** No system tool in the tests: nothing is ever held. */
+  awakePlatform(): undefined {
+    return undefined;
+  }
   async focusView(): Promise<void> {}
   moved: string[] = [];
   async moveView(to: 'left' | 'right' | 'editor'): Promise<void> {

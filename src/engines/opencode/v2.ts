@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { EngineError } from '../../core/engine';
-import type { Logger, TitleSuggestion } from '../../core/engine';
+import type { AsideAnswer, Logger, TitleSuggestion } from '../../core/engine';
 import { fileUrlFor, hostOs, inlineAttachment, osOfPath } from './fileRef';
 import type { ServerOs } from './fileRef';
 import type { AgentInfo, Attachment, ChatMessage, EngineEvent, McpServerInfo, ModelRef, PermissionReply, PromptInput, ProviderInfo, RewindResult, SessionActivity, SessionInfo, SignInAttempt, SlashCommand } from '../../shared/types';
@@ -454,6 +454,16 @@ export class OpencodeV2 {
     const res = await this.client.post<{ data?: { text?: string; tokens?: OcTokens; cost?: number } }>(`api/session/${sessionId}/generate`, { prompt: request.text }, { timeoutMs: 60_000, signal });
     const model = this.selections.get(sessionId)?.model;
     return { text: res?.data?.text ?? '', usage: mapV2Usage(res?.data?.tokens, res?.data?.cost), model: model ? { providerId: model.providerID, modelId: model.id } : undefined };
+  }
+
+  /**
+   * A side question, answered by `session.generate` from the session's context: like a title
+   * request, it adds no message and sends no event, so the conversation is left as it is.
+   */
+  async askAside(sessionId: string, request: { text: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined> {
+    const res = await this.client.post<{ data?: { text?: string; tokens?: OcTokens; cost?: number } }>(`api/session/${sessionId}/generate`, { prompt: request.text }, { timeoutMs: 5 * 60_000, signal });
+    const model = this.selections.get(sessionId)?.model;
+    return { text: res?.data?.text ?? '', branched: true, usage: mapV2Usage(res?.data?.tokens, res?.data?.cost), model: model ? { providerId: model.providerID, modelId: model.id } : undefined };
   }
 
   private async rawMessages(sessionId: string): Promise<V2Message[]> {

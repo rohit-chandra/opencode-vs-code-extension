@@ -3,7 +3,7 @@ import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
+import type { AsideAnswer, EngineAccount, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError } from '../../core/engine';
 import { LocalEngine } from '../../core/localEngine';
 import type { ForkCut, Turn } from '../../core/localEngine';
@@ -395,6 +395,40 @@ export class ClaudeCodeEngine extends LocalEngine {
     const usage = u ? { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, reasoning: 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, cost: typeof out.total_cost_usd === 'number' && out.total_cost_usd > 0 ? out.total_cost_usd : 0 } : undefined;
     const ran = out.modelUsage && typeof out.modelUsage === 'object' ? Object.keys(out.modelUsage)[0] : undefined;
     return { text: out.result, usage: usage && usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 ? usage : undefined, model: ran ? { providerId: 'claude-code', modelId: ran } : undefined };
+  }
+
+  /**
+   * A side question, answered from the conversation as it stands: a `claude -p` run of its own
+   * that resumes the session as a fork (`--fork-session`) and saves nothing
+   * (`--no-session-persistence`), so the conversation and `~/.claude/projects` are left as they
+   * are. Plan mode keeps it from changing anything; the earlier messages are read from the
+   * CLI's prompt cache where it still holds them. Undefined when the session has no Claude
+   * conversation yet: the chat then sends a copy of the messages instead.
+   */
+  async askAside(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined> {
+    if (!this.exe) return undefined;
+    const session = await this.store.get(sessionId);
+    const resume = session?.meta.claudeSessionId;
+    if (typeof resume !== 'string' || !resume) return undefined;
+    const args = ['-p', '--output-format', 'json', '--resume', resume, '--fork-session', '--no-session-persistence', '--permission-mode', 'plan', '--disable-slash-commands'];
+    if (request.model && request.model.modelId !== 'default') args.push('--model', request.model.modelId);
+    const res = await runCapture(this.exe, args, { env: await this.runEnv(), cwd: this.ctx.cwd() ?? this.ctx.storageDir, input: request.text, timeoutMs: 5 * 60_000, stop: signal });
+    if (signal?.aborted) return undefined;
+    const start = res.stdout.indexOf('{');
+    let out: ClaudeResult | undefined;
+    try {
+      out = start >= 0 ? (JSON.parse(res.stdout.slice(start)) as ClaudeResult) : undefined;
+    } catch {
+      out = undefined;
+    }
+    if (res.code !== 0 || !out || out.is_error || typeof out.result !== 'string') {
+      const said = (typeof out?.result === 'string' && out.result) || res.stderr.trim() || res.stdout.trim();
+      throw new EngineError(`claude exited with code ${res.code ?? '?'}${said ? `: ${said.slice(-300)}` : ''}`);
+    }
+    const u = out.usage;
+    const usage = u ? { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, reasoning: 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, cost: typeof out.total_cost_usd === 'number' && out.total_cost_usd > 0 ? out.total_cost_usd : 0 } : undefined;
+    const ran = out.modelUsage && typeof out.modelUsage === 'object' ? Object.keys(out.modelUsage)[0] : undefined;
+    return { text: out.result, branched: true, usage: usage && usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0 ? usage : undefined, model: ran ? { providerId: 'claude-code', modelId: ran } : undefined };
   }
 
   /* ------------------------------------------------------------------ turn */

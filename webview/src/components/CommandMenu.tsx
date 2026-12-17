@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
 import type { ViewState } from '../../../src/shared/protocol';
+import { AWAKE_HOURS, AWAKE_MODES } from '../../../src/shared/keepAwake';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
 import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
@@ -11,7 +12,7 @@ import { send } from '../store';
 import type { PanelName } from './Panels';
 import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
 
-type View = 'root' | 'engine' | 'agent' | 'commands';
+type View = 'root' | 'engine' | 'agent' | 'commands' | 'awake';
 
 interface Row {
   id: string;
@@ -113,6 +114,12 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
         { id: 'providers', label: 'Providers', hint: 'Sign in, API keys', more: true, run: done(() => send({ type: 'manageProviders' })) },
         { id: 'notifications', label: 'Notifications', hint: 'When a session needs you', more: true, run: done(() => onPanel('notifications')) },
         { id: 'commands', label: 'Slash commands', hint: 'Everything you can type', more: true, keep: true, run: () => (setQuery(''), setView('commands')) },
+      ],
+    },
+    {
+      title: 'While agents work',
+      rows: [
+        { id: 'awake', label: 'Keep computer awake', hint: s.keepAwake.holding ? 'Holding now' : undefined, value: AWAKE_MODES.find((m) => m.id === s.keepAwake.mode)?.label, more: true, keep: true, run: () => (setQuery(''), setView('awake')) },
       ],
     },
     {
@@ -228,6 +235,44 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
           <div class="cmd-sub">
             {back('Agent')}
             <AgentRows s={s} onDone={onClose} />
+          </div>
+        )}
+        {view === 'awake' && (
+          <div class="cmd-sub" role="group" aria-label="Keep computer awake">
+            {back('Keep computer awake')}
+            <p class="cmd-note">Stop the computer sleeping…</p>
+            {AWAKE_MODES.map((m) => (
+              <button type="button" role="menuitemradio" aria-checked={s.keepAwake.mode === m.id} tabIndex={-1} class="cmd-row" key={m.id} data-row={`awake-${m.id}`} onClick={() => send({ type: 'setKeepAwake', mode: m.id })}>
+                <span class="cmd-label">{m.label}</span>
+                {m.hint && <span class="cmd-hint">{m.hint}</span>}
+                <span class="cmd-value">{s.keepAwake.mode === m.id && <span class="radio-mark" aria-hidden="true" />}</span>
+              </button>
+            ))}
+            {s.keepAwake.mode !== 'never' && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  class="cmd-row"
+                  data-row="awake-hours"
+                  title="Click to change"
+                  onClick={() => send({ type: 'setKeepAwake', hours: AWAKE_HOURS[(AWAKE_HOURS.indexOf(s.keepAwake.hours as (typeof AWAKE_HOURS)[number]) + 1) % AWAKE_HOURS.length] })}
+                >
+                  <span class="cmd-label">Give up after</span>
+                  <span class="cmd-value">
+                    <span class="cmd-value-text">{`${s.keepAwake.hours} ${s.keepAwake.hours === 1 ? 'hour' : 'hours'}`}</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitemcheckbox" aria-checked={s.keepAwake.screen} tabIndex={-1} class="cmd-row" data-row="awake-screen" onClick={() => send({ type: 'setKeepAwake', screen: !s.keepAwake.screen })}>
+                  <span class="cmd-label">Also keep the screen on</span>
+                  <span class="cmd-value">
+                    <span class={`switch-mark ${s.keepAwake.screen ? 'on' : ''}`} aria-hidden="true" />
+                  </span>
+                </button>
+                <p class="cmd-note">Only on mains power: on battery the computer may sleep as usual.{s.keepAwake.note ? ` ${s.keepAwake.note}` : ''}</p>
+              </>
+            )}
           </div>
         )}
         {view === 'commands' && (

@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Emitter } from '../../core/emitter';
 import type { Disposable } from '../../core/emitter';
-import type { Engine, EngineContext, TitleSuggestion } from '../../core/engine';
+import type { AsideAnswer, Engine, EngineContext, TitleSuggestion } from '../../core/engine';
 import { EngineError, errorMessage } from '../../core/engine';
 import { newId } from '../../core/ids';
 import { readSse } from '../../core/sse';
@@ -468,6 +468,28 @@ export class OpencodeEngine implements Engine {
    */
   async suggestTitle(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     if (this.v2) return this.v2.suggestTitle(sessionId, request, signal);
+    return this.askInScratch(sessionId, request.text, 'title', request.model, 60_000, signal);
+  }
+
+  /**
+   * A side question. OpenCode 2 answers it from the session itself (`session.generate`).
+   * OpenCode 1 cannot answer inside a session without adding to it, so the question goes, with a
+   * copy of the conversation, to a throw-away child session (as a title request does) with the
+   * read-only `plan` agent.
+   */
+  async askAside(sessionId: string, request: { model?: ModelRef; text: string; transcript?: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined> {
+    if (this.v2) return this.v2.askAside(sessionId, request, signal);
+    if (request.transcript === undefined) return undefined;
+    const answer = await this.askInScratch(sessionId, request.transcript, 'plan', request.model, 5 * 60_000, signal);
+    return answer && { ...answer, branched: false };
+  }
+
+  /**
+   * One prompt in a throw-away child session: a child is in no history list and is not named by
+   * opencode itself, its events are dropped here, and it is deleted as soon as the answer is read.
+   * The session it hangs under is not touched.
+   */
+  private async askInScratch(sessionId: string, text: string, agent: string, model: ModelRef | undefined, timeoutMs: number, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     const api = this.api();
     if (signal?.aborted) return undefined;
     const marker = `OpenHub title request ${newId('tmp')}`;
@@ -478,12 +500,12 @@ export class OpencodeEngine implements Engine {
       this.scratchSessions.add(scratch);
       const reply = await api.post<{ info?: OcMessageInfo; parts?: OcPart[] }>(
         `session/${scratch}/message`,
-        { parts: [{ type: 'text', text: request.text }], agent: 'title', model: request.model ? { providerID: request.model.providerId, modelID: request.model.modelId } : undefined },
-        { timeoutMs: 60_000, signal },
+        { parts: [{ type: 'text', text }], agent, model: model ? { providerID: model.providerId, modelID: model.modelId } : undefined },
+        { timeoutMs, signal },
       );
-      const text = (reply?.parts ?? []).map((part) => (part.type === 'text' && !part.synthetic && typeof part.text === 'string' ? part.text : '')).join('');
+      const answer = (reply?.parts ?? []).map((part) => (part.type === 'text' && !part.synthetic && typeof part.text === 'string' ? part.text : '')).join('');
       const info = reply?.info;
-      return { text, usage: mapUsage(info?.tokens, info?.cost), model: info?.providerID && info.modelID ? { providerId: info.providerID, modelId: info.modelID } : undefined };
+      return { text: answer, usage: mapUsage(info?.tokens, info?.cost), model: info?.providerID && info.modelID ? { providerId: info.providerID, modelId: info.modelID } : undefined };
     } finally {
       // Whatever happened, the throw-away session goes: found by its title when the call that made it never answered.
       try {
@@ -494,7 +516,7 @@ export class OpencodeEngine implements Engine {
           await api.request('DELETE', `session/${id}`);
         }
       } catch (err) {
-        this.ctx.log.warn(`Could not remove the session used for a title request: ${errorMessage(err)}`);
+        this.ctx.log.warn(`Could not remove the throw-away session: ${errorMessage(err)}`);
       }
       this.scratchTitles.delete(marker);
     }

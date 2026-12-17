@@ -14,6 +14,9 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Fork and rewind](#fork-and-rewind) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
+|  | [`!` commands](#-commands) |  |  |
+|  | [Quote and side questions](#quote-and-side-questions) |  |  |
+|  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [The message box](#the-message-box) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
@@ -433,6 +436,39 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 - **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
+### `!` commands
+
+![Two command cards in the chat: git status, and npm test failing, with the error lines in red and Send to agent](images/readme/shell.png)
+
+Start a message with `!` to run it as a command: `!npm test`, `!git status`. While you type, the message box turns into a shell box ("Runs in billing-service · not sent to the model · Enter to run").
+
+- **Where it runs.** In the project folder, with the shell VS Code's terminal uses by default (bash, zsh, PowerShell, cmd). On WSL, SSH and in dev containers it runs where the workspace is, as the terminal would. It runs at once, even while a reply is being written.
+- **The card.** It shows the exit code, the time and how many lines the command printed, with a short view of the output: colour codes and progress bars removed, repeated lines folded into one ("… same line ×212"), the middle of long output folded, and error and warning lines in red. **Stop** ends the command and anything it started. The × closes the card.
+- **Nothing goes to the model** until you press **Send to agent**. The output then goes with your next message, as an attachment you can remove: whole when it is 150 lines or fewer; otherwise the first 20 lines, every error or warning line with 3 lines on each side, the last 60 lines, and the path of the full log, so an agent that can read files (opencode, Claude Code, Codex) reads more when it needs to. The button says about how many tokens that is. Direct BYOK and Copilot cannot read the log, so for them the shortened copy is all there is.
+- **The full log** is saved in `.openhub/shell/` in the project. That folder ignores itself in git (it holds a `.gitignore` with `*`), and logs older than 7 days are removed when the next command runs. **Show all N lines** opens the log.
+- **Quote one line.** Point at an error line and click **Quote** to put just that line in your next message.
+- **History.** In the empty message box, `↑` and `↓` walk the commands you ran in this chat.
+- To send a message that starts with `!`, type `\!`: it is sent with a plain `!`.
+- `!` commands are off in untrusted workspaces. A card belongs to the session it was run in and comes back when you open that session again in the same window; after a reload only the log file is left.
+
+### Quote and side questions
+
+![A side question sheet over the chat: the quoted text, the question, the answer, and a note that Codex resends the chat](images/readme/side-question.png)
+
+- **Select text in a reply** and a small bar offers **Quote** and **Side question**. The row under a reply (Copy, Bookmark, Quote, Side question, ⓘ) has both too, for the whole reply.
+- **Quote** puts the text over the message box; your next message starts with it as a quote ("> "). The × takes it away.
+- **Side question** opens a sheet over the chat, marked *Not added to this session*. Ask about the quoted text or the conversation; the answer comes from the conversation, but neither the question nor the answer becomes part of the session, and nothing in the project is changed. Ask more in the same sheet. **Add to chat** quotes a question and its answer in your next message; **Ask as a message** puts the question in the message box. `Esc` closes the sheet and stops a question still on its way; the answers are gone then.
+- **What it costs depends on the engine.** Claude Code answers from a fork of the conversation that it does not save, in plan mode, and OpenCode 2 from the session itself (`session.generate`): both read the session they already have, and Claude Code can use its prompt cache. OpenCode 1, Codex, Copilot and Direct BYOK cannot branch a session, so the question goes with a copy of the conversation (the newest 80,000 characters, tool output shortened) as one request apart from the session. Each answer from those engines says so, with the tokens it took; the hint under the box shows the cost of the last one. Side questions count in **Usage and cost** like any reply.
+
+### Keep the computer awake
+
+A computer that goes to sleep stops the agents working on it. OpenHub keeps it awake while work runs, with the system's own tool, and lets go as soon as the work is over.
+
+- **When.** By default **While agents run**: while sub-agents run, or while a reply or a `!` command has run for more than 2 minutes. In the `/` menu, **Keep computer awake** has **Never**, **While agents run** and **While any reply runs**, **Give up after** (1, 3 or 8 hours in one stretch) and **Also keep the screen on** (off: the screen can still turn off).
+- **What you see.** While it holds, the header says **Awake** and the status bar "Awake · 3 agents". When it would hold but does not, the header says **May sleep**, and pointing at it says why: on battery, the time limit, or a system where it cannot.
+- **Only on mains power.** On battery the computer may sleep as usual.
+- **How.** macOS: `caffeinate`. Linux: `systemd-inhibit`. Windows: `SetThreadExecutionState` through PowerShell; from WSL the same through `powershell.exe`, which keeps Windows awake. Over SSH it keeps the remote machine awake, not your own. The process that holds it ends when its input closes, so it never outlives VS Code.
+
 ### Send later
 
 The clock next to **Send**, in the message box, schedules the message in the box, with its attachments and the model, agent and effort that are selected:
@@ -479,6 +515,8 @@ The header of the chat has three things: the session title, **History** and **Ne
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
 
+A message that starts with `!` is a [command](#-commands) for your shell, not for the model; the box shows it in a shell colour. A [quote](#quote-and-side-questions) waiting to go with the next message stands over the box.
+
 ![The / menu over the message box: the Agent Smith switch first, then the sections Context and Session](images/readme/slash-menu.png)
 
 The `/` menu has everything that is not the message itself. Type to filter it; the filter also finds slash commands. The arrow keys move, `Enter` chooses and `Esc` closes.
@@ -490,6 +528,7 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Session** | History, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
 | **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Slash commands (the full list) |
+| **While agents work** | [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
 | **View** | Usage and cost (what this session has cost so far) |
 | **Support** | Doctor, Feedback |
 
@@ -552,7 +591,7 @@ Everything the agent does between two of your messages is one turn, however the 
 
 - **While the turn runs** every step shows as it happens, with no icons under the single replies.
 - **When it has finished**, a turn with three or more steps and notes folds them into one line above the answer: "Worked for 3m 42s · 4 agents, 3 commands, 1 search". Click it to see the steps again, with what the model wrote on the way in grey between them. A failed step turns the line red and is counted ("1 failed"). A turn that was stopped, failed, or ended without an answer is not folded, so nothing is hidden.
-- **Copy, Bookmark and ⓘ stand once**, under the answer. Copy takes the answer; **ⓘ** adds up the tokens, cost and model calls of the whole turn.
+- **Copy, Bookmark, Quote, Side question and ⓘ stand once**, under the answer. Copy takes the answer; Quote and Side question take it too (see [Quote and side questions](#quote-and-side-questions)); **ⓘ** adds up the tokens, cost and model calls of the whole turn.
 
 ### Sub-agents
 
@@ -609,7 +648,7 @@ Every reply records what it used, plus cost when the engine reports it.
 
 Token totals (the session figure, the status bar, the bars in `/usage`) leave out the cache reads, which have a figure of their own. A reply of ten tool steps on a 50k-token conversation reads 500k tokens from the cache; counting those would make one question look like half a million tokens.
 
-- Under the answer of each turn, behind the **ⓘ** icon: the model that answered, **in**, **cached**, **out**, the number of model calls when there were several, the cost, and the size of the context after the reply. The numbers are the whole turn's: with an engine that sends a reply per model call (opencode), they are added up. The reply itself stays clean: Copy, Bookmark and ⓘ are icons that name themselves when you point at them, and they stand once per turn.
+- Under the answer of each turn, behind the **ⓘ** icon: the model that answered, **in**, **cached**, **out**, the number of model calls when there were several, the cost, and the size of the context after the reply. The numbers are the whole turn's: with an engine that sends a reply per model call (opencode), they are added up. The reply itself stays clean: Copy, Bookmark, Quote, Side question and ⓘ are icons that name themselves when you point at them, and they stand once per turn.
 - **Usage and cost** in the `/` menu: what the **open session** has cost so far (its tokens when no cost is known). Click it to open the usage panel. The status bar shows the session's tokens and cost.
 - `/usage`: this session with a **per-reply breakdown** (model, in, cache, out, cost of each reply), all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
 - The sessions list shows each session's total.
@@ -782,6 +821,8 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.notifications.finished`, `.failed` | `vscode` | The same for a session that finished, or stopped with an error, while you were elsewhere |
 | `opencodeHub.notifications.sound` | `false` | A short sound with each notification |
 | `opencodeHub.notifications.badgeUnseen` | `true` | Count finished sessions you have not opened in the badges, not only those that need an answer |
+| `opencodeHub.keepAwake.mode` | `agents` | Keep the computer from sleeping: `never`, `agents` (sub-agents, or a reply or `!` command running for more than 2 minutes) or `always` (any reply or command). See [Keep the computer awake](#keep-the-computer-awake) |
+| `opencodeHub.keepAwake.hours`, `.screen` | `3`, `false` | Give up after this many hours (1, 3 or 8); keep the screen on too |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
@@ -805,6 +846,9 @@ A custom provider looks like this:
 - Your prompts and attachments go only to the engine and model you selected. The extension has no telemetry and makes no other network requests. Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
+- `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
+- Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
+- Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
 - In an untrusted workspace no engine is started and chat is off, because engines run executables, load project configuration (MCP servers, plugins) and can run tools. Engine settings stored in the workspace (CLI paths, providers, MCP servers) are ignored there.
@@ -822,6 +866,9 @@ A custom provider looks like this:
 - Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.
 - A new session does not remember earlier ones on its own. Use `/context` to bring one in, or keep lasting instructions in the files your engine reads (`AGENTS.md`, `CLAUDE.md`).
 - Sharing, undo and compaction are available where the engine has them (opencode has all three).
+- A side question on OpenCode 1, Codex, Copilot or Direct BYOK sends a copy of the conversation (the newest 80,000 characters), so it costs about as much as a message in a long chat, and a very long conversation is cut from the start.
+- `!` command cards stay in the window they were run in; after a reload the logs in `.openhub/shell/` are still there, the cards are not. Interactive commands (ones that wait for you to type) cannot be answered from the chat: run those in the terminal.
+- Keeping the computer awake works only while VS Code is open, and on battery it lets the computer sleep.
 
 ## Development
 

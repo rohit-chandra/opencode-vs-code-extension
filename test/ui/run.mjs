@@ -195,10 +195,10 @@ await test('conversation: markdown, code, tool cards, reasoning, files and per-m
   assert.equal(await t.page.$eval('.step.tool.failed .step-label', (el) => el.textContent), 'Command failed');
   assert.ok(await t.page.$('.code .hljs-keyword'), 'code is syntax highlighted');
   assert.equal(await t.text('.code-lang'), 'ts');
-  // Under the reply: three icons and no text. The model that answered and what it used are in the
+  // Under the reply: five icons and no text (copy, bookmark, quote, side question, details). The model that answered and what it used are in the
   // details card. Input read back from the prompt cache is counted apart from new input, and is
   // not part of the session's total.
-  assert.equal(await t.page.$eval('.msg.assistant .msg-foot', (el) => [...el.querySelectorAll('.msg-action')].length), 3);
+  assert.equal(await t.page.$eval('.msg.assistant .msg-foot', (el) => [...el.querySelectorAll('.msg-action')].length), 5);
   assert.equal(await t.page.$eval('.msg.assistant .msg-foot', (el) => [...el.querySelectorAll('.msg-action')].map((b) => b.textContent).join('')), '');
   assert.ok(await t.page.$eval('.msg.assistant .msg-foot', (el) => el.getBoundingClientRect().height < 30), 'the footer is one row of icons');
   assert.equal(await t.page.$eval('.msg.assistant .reply-info-card', (el) => getComputedStyle(el).visibility), 'hidden');
@@ -1297,6 +1297,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Session', 'history bookmarks export new'],
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
+    ['While agents work', 'awake'],
     ['View', 'usage'],
     ['Support', 'doctor feedback'],
   ]);
@@ -3966,7 +3967,7 @@ await test('turns: one footer per turn, the work of a finished turn in one line,
   assert.equal(await t.text('.work-line > .step-main > .step-head > .step-title'), '· 4 agents, 2 commands, 1 search, 1 tool call');
   assert.equal(await t.page.$$eval('.step.tool', (els) => els.length), 0);
   assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 1);
-  assert.equal(await t.page.$$eval('[data-message-id="t6"] .msg-foot .msg-action', (els) => els.length), 3);
+  assert.equal(await t.page.$$eval('[data-message-id="t6"] .msg-foot .msg-action', (els) => els.length), 5);
   assert.deepEqual(await t.page.$$eval('.msg.assistant', (els) => els.map((e) => e.dataset.messageId)), ['t6']);
   assert.match(await t.text('[data-message-id="t6"] .md'), /^Hydrogen cars in numbers/);
   // The details add up every model call of the turn.
@@ -4062,6 +4063,174 @@ await test('bookmarks: bookmark a reply, list the bookmarks and go to one', asyn
   assert.deepEqual(await t.posted('bookmark'), [{ type: 'bookmark', messageId: 'm2', on: false }]);
   await t.host({ type: 'patch', patch: { bookmarks: [] } });
   await t.page.waitForSelector('.sheet .empty-note');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('! commands: shell mode, the card, Send to agent, history', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation, folder: '/work/billing-service' } });
+  await t.page.click('.input-box textarea');
+  await t.page.keyboard.type('!git status');
+  await t.page.waitForSelector('.input-box.shell-mode .shell-hint');
+  assert.match(await t.text('.shell-hint'), /Runs in billing-service · not sent to the model/);
+  // A message that starts with \! is not a command.
+  await t.page.$eval('.input-box textarea', (el) => (el.value = ''));
+  await t.page.keyboard.type('x');
+  await t.page.keyboard.press('Backspace');
+  await t.page.keyboard.type('\\!important');
+  assert.equal(await t.page.$('.input-box.shell-mode'), null);
+  // The card of a long failing run: folded output, the error highlighted, the token estimate on the button.
+  const now = Date.now();
+  const run = {
+    id: 'local_shell_1',
+    command: 'npm test',
+    cwd: '/work/billing-service',
+    status: 'failed',
+    exitCode: 1,
+    startedAt: now - 38_000,
+    endedAt: now,
+    lines: 4812,
+    logPath: '/work/billing-service/.openhub/shell/npm-test-20261216-210905.log',
+    tokens: 912,
+    preview: [
+      { text: '✓ invoices/vat.test.ts (17)', kind: 'line' },
+      { text: '… same line ×212', kind: 'fold' },
+      { text: '✗ refunds/partial.test.ts › rounds to cents', kind: 'error' },
+      { text: '  Expected 10.05, received 10.049999', kind: 'line' },
+      { text: '… 4,790 lines', kind: 'fold' },
+      { text: 'Tests  1 failed | 40 passed (41)', kind: 'error' },
+    ],
+  };
+  const card = { id: run.id, sessionId: 's1', role: 'assistant', createdAt: now, parts: [], shell: run };
+  const earlier = { ...card, id: 'local_shell_0', createdAt: now - 60_000, shell: { ...run, id: 'local_shell_0', command: 'git status', status: 'done', exitCode: 0, startedAt: now - 60_120, endedAt: now - 60_000, lines: 1, preview: [{ text: 'On branch main', kind: 'line' }], tokens: 40, logPath: undefined } };
+  await t.host({ type: 'patch', patch: { messages: [...conversation.messages, earlier, card] } });
+  await t.page.waitForSelector('.shell-card.failed');
+  assert.match(await t.text('.shell-card.failed .shell-status'), /exit 1 · 38s · 4,812 lines/);
+  assert.equal(await t.text('.shell-card.failed .shell-line.error'), '✗ refunds/partial.test.ts › rounds to cents Quote');
+  assert.match(await t.text('.shell-card.failed .btn.primary'), /Send to agent · ~912 tokens/);
+  await t.page.$eval('.input-box textarea', (el) => (el.value = ''));
+  await t.page.keyboard.type('x');
+  await t.page.keyboard.press('Backspace');
+  await t.shot('80-shell-card');
+  await t.clearPosted();
+  await t.page.click('.shell-card.failed .btn.primary');
+  assert.deepEqual(await t.posted('shellSend'), [{ type: 'shellSend', id: 'local_shell_1' }]);
+  await t.page.click('.shell-card.failed .btn.quiet');
+  assert.deepEqual(await t.posted('shellLog'), [{ type: 'shellLog', id: 'local_shell_1' }]);
+  // Quote on an error line puts it over the message box.
+  await t.page.hover('.shell-card.failed .shell-line.error');
+  await t.page.click('.shell-card.failed .shell-line.error .shell-quote');
+  await t.page.waitForSelector('.quote-chip');
+  assert.match(await t.text('.quote-chip'), /npm test: ✗ refunds/);
+  await t.shot('80b-quote-chip');
+  await t.page.click('.quote-chip .chip-x');
+  // Up arrow in the empty box brings back the commands, newest first.
+  await t.page.click('.input-box textarea');
+  await t.page.keyboard.press('ArrowUp');
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.value), '!npm test');
+  await t.page.keyboard.press('ArrowUp');
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.value), '!git status');
+  await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.value), '');
+  // A running command has Stop.
+  await t.host({ type: 'patch', patch: { messages: [...conversation.messages, { ...card, shell: { ...run, status: 'running', endedAt: undefined, exitCode: undefined } }] } });
+  await t.clearPosted();
+  await t.page.click('.shell-card.running .btn');
+  assert.deepEqual(await t.posted('shellStop'), [{ type: 'shellStop', id: 'local_shell_1' }]);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('Quote and Side question: reply actions, the selection bar and the sheet', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation, engine: 'codex' } });
+  await t.page.hover('.msg.assistant .md');
+  await t.page.waitForSelector('.msg.assistant .msg-action.quote-reply');
+  await t.page.click('.msg.assistant .msg-action.quote-reply');
+  await t.page.waitForSelector('.quote-chip');
+  // The quote goes first in the message, as a "> " block.
+  await t.page.click('.input-box textarea');
+  await t.page.keyboard.type('Why that order?');
+  await t.clearPosted();
+  await t.page.keyboard.press('Enter');
+  const [sent] = await t.posted('send');
+  assert.match(sent.text, /^> The middleware re-validates the token/);
+  assert.match(sent.text, /\n\nWhy that order\?$/);
+  assert.equal(await t.page.$('.quote-chip'), null);
+  // Selecting text in a reply offers Quote and Side question.
+  await t.page.evaluate(() => {
+    const p = document.querySelector('.msg.assistant .md p');
+    const range = document.createRange();
+    range.setStart(p.firstChild, 4);
+    range.setEnd(p.firstChild, 20);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  });
+  await t.page.waitForSelector('.selection-bar');
+  await t.shot('81-selection-bar');
+  await t.page.click('.selection-bar button:last-child');
+  await t.page.waitForSelector('.aside-sheet');
+  assert.match(await t.text('.aside-sheet .aside-quote'), /middleware re-v/);
+  await t.clearPosted();
+  await t.page.type('.aside-box textarea', 'What does re-validate mean here?');
+  await t.page.keyboard.press('Enter');
+  const [asked] = await t.posted('aside');
+  assert.equal(asked.text, 'What does re-validate mean here?');
+  assert.match(asked.quote, /middleware re-v/);
+  await t.page.waitForSelector('.aside-wait');
+  // The answer, with the cost note for an engine that resends the chat.
+  await t.host({ type: 'asideAnswer', requestId: asked.requestId, text: 'It checks the **signature** again on each request.', model: 'GPT-5.2', cost: 0.05, tokens: 18000, branched: false });
+  await t.page.waitForSelector('.aside-answer strong');
+  assert.match(await t.text('.aside-meta'), /GPT-5.2 · read the session, changed nothing · \$0\.05/);
+  assert.match(await t.text('.aside-cost'), /^Codex \(ChatGPT\) can't branch a session/);
+  await t.shot('82-side-question');
+  // Add to chat quotes the question and answer over the message box, and closes the sheet.
+  await t.page.click('.aside-actions .btn:first-child');
+  await t.page.waitForSelector('.aside-sheet', { hidden: true, timeout: 2000 });
+  assert.match(await t.text('.quote-chip'), /Side question: What does re-validate mean here\?/);
+  // Esc closes the sheet and stops a question still on its way.
+  await t.page.click('.msg.assistant .msg-action.aside-reply');
+  await t.page.waitForSelector('.aside-sheet');
+  await t.page.type('.aside-box textarea', 'and then?');
+  await t.page.keyboard.press('Enter');
+  const asks = await t.posted('aside');
+  await t.clearPosted();
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.aside-sheet', { hidden: true, timeout: 2000 });
+  assert.deepEqual(await t.posted('asideStop'), [{ type: 'asideStop', requestId: asks[asks.length - 1].requestId }]);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('Keep computer awake: the "/" menu and the header chip', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation } });
+  await slashMenu(t);
+  assert.equal(await t.text('.cmd-menu [data-row="awake"] .cmd-value-text'), 'While agents run');
+  await t.page.click('.cmd-menu [data-row="awake"]');
+  await t.page.waitForSelector('.cmd-menu [data-row="awake-never"]');
+  await t.shot('83-keep-awake-menu');
+  await t.clearPosted();
+  await t.page.click('.cmd-menu [data-row="awake-always"]');
+  await t.page.click('.cmd-menu [data-row="awake-hours"]');
+  await t.page.click('.cmd-menu [data-row="awake-screen"]');
+  assert.deepEqual(await t.posted('setKeepAwake'), [
+    { type: 'setKeepAwake', mode: 'always' },
+    { type: 'setKeepAwake', hours: 8 },
+    { type: 'setKeepAwake', screen: true },
+  ]);
+  await t.page.keyboard.press('Escape');
+  assert.equal(await t.page.$('.awake-chip'), null);
+  await t.host({ type: 'patch', patch: { activity: 'busy', keepAwake: { mode: 'agents', hours: 3, screen: false, holding: true } } });
+  await t.page.waitForSelector('.awake-chip:not(.off)');
+  assert.equal(await t.text('.awake-chip'), 'Awake');
+  await t.shot('84-awake-chip');
+  await t.host({ type: 'patch', patch: { keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false, note: 'On battery, so the computer may sleep. Plug it in to keep it awake.' } } });
+  await t.page.waitForSelector('.awake-chip.off');
+  assert.equal(await t.page.$eval('.awake-chip', (el) => el.getAttribute('title')), 'On battery, so the computer may sleep. Plug it in to keep it awake.');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

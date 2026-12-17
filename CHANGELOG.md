@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.25.0
+
+Three things from the other chat extensions: run a command from the message box, ask a side question without adding it to the session, and keep the computer awake while agents work.
+
+### `!` runs a command
+
+- **Type `!` and a command** (`!npm test`, `!git status`) to run it in the project folder, in your shell (the one VS Code's terminal uses; WSL, SSH and dev containers run it where the workspace is). The message box turns into a shell box while you type: "Runs in billing-service · not sent to the model". It runs at once, even while a reply is being written.
+- **A card shows how it went**: exit code, time, number of lines, and a short view of the output with colours, progress bars and repeated lines folded ("… same line ×212") and error lines in red. **Stop** while it runs.
+- **Nothing goes to the model** unless you press **Send to agent**. Then the output goes with your next message: whole when it is short (150 lines or fewer); otherwise the first 20 lines, every error or warning line with 3 lines around it, the last 60 lines, and where the full log is, so an agent that reads files can look up the rest. The button says how many tokens that is ("Send to agent · ~900 tokens", not 60k).
+- **The full output is saved** in `.openhub/shell/` in the project (the folder ignores itself in git; logs older than 7 days are removed). **Show all N lines** opens it. Hover an error line to **Quote** just that line in your next message.
+- **Up arrow** in the empty message box brings back the commands you ran. Type `\!` to send a message that starts with `!`. `!` commands are off in untrusted workspaces.
+
+### Quote and side questions
+
+- **Select text in a reply** and a small bar offers **Quote** and **Side question**. The row of icons under a reply has both too, for the whole reply.
+- **Quote** puts the text over the message box; it goes first in your next message as a "> " block.
+- **Side question** opens a sheet over the chat, marked "Not added to this session". The question is answered from the conversation, but neither it nor the answer becomes part of the session, and the answers are gone when you close the sheet (Esc). **Add to chat** quotes one in your next message; **Ask as a message** puts the question in the message box.
+- **Claude Code** answers from a fork of the conversation that it does not save (`--fork-session --no-session-persistence`, in plan mode); **OpenCode 2** answers from the session itself (`session.generate`). Both read the session they already have. **OpenCode 1, Codex, Copilot and Direct BYOK** cannot branch a session, so the question goes with a copy of the conversation (the newest 80,000 characters), as one request apart from the session. Those engines say so under each answer, with the tokens it took: a side question there costs about as much as sending the conversation again.
+
+### Keep the computer awake
+
+- **The computer does not go to sleep while agents work**, so a long run is not cut off. By default this is **While agents run**: sub-agents, or a reply or `!` command that has run for more than 2 minutes. Change it in the "/" menu, **Keep computer awake**: Never, While agents run, or While any reply runs; **Give up after** 1, 3 or 8 hours; and **Also keep the screen on**.
+- While it holds, the chat's header says **Awake** and the status bar "Awake · 3 agents". On battery it lets the computer sleep as usual and the header says why.
+- It uses the system's own tool: `caffeinate` on macOS, `systemd-inhibit` on Linux, `SetThreadExecutionState` through PowerShell on Windows and from WSL (where it keeps Windows awake). Over SSH it keeps the remote machine awake. It lets go as soon as the work ends, at the time limit, or when VS Code closes.
+- Settings: `opencodeHub.keepAwake.mode`, `opencodeHub.keepAwake.hours`, `opencodeHub.keepAwake.screen`.
+
 ## v0.24.0
 
 Know when a session needs you, wherever you are.

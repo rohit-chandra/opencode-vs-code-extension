@@ -25,9 +25,18 @@ import type { EnvironmentInfo, FeedbackKind } from '../shared/feedback';
 import type { AvatarStyle, HostToWebview, ViewState, WebviewToHost } from '../shared/protocol';
 import { previewPrompt } from '../shared/htmlPreview';
 import { applyMessageEvent, messageText } from '../shared/reducer';
-import { agentsAtWork } from '../shared/subagents';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
+import { agentsAtWork, agentsRunning } from '../shared/subagents';
+import { runShell } from '../core/shell';
+import type { ShellHandle } from '../core/shell';
+import { KeepAwake, awakePlatform, onBattery } from '../core/keepAwake';
+import type { AwakePlatform } from '../core/keepAwake';
+import { PREVIEW_LINES, cleanOutput, previewLines, roughTokens, shellCommand, shellSummary, unescapeBang } from '../shared/shell';
+import type { ShellRun } from '../shared/shell';
+import { asideRequest, asideWithTranscript } from '../shared/aside';
+import { awakeHours, awakeLabel, awakeMode, awakeWanted } from '../shared/keepAwake';
+import type { AwakeMode, AwakeState } from '../shared/keepAwake';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
@@ -78,6 +87,12 @@ export interface ControllerHost {
   openText(content: string): Promise<void>;
   openSettings(query: string): Promise<void>;
   runInTerminal(name: string, command: string): void;
+  /** The shell VS Code's terminal uses by default, for `!` commands; undefined for the platform's own. */
+  shellPath(): string | undefined;
+  /** Show (or with undefined, hide) the status bar item that says the computer is kept awake. */
+  awakeStatus(text: string | undefined, tooltip?: string): void;
+  /** Which system's tool keeps the computer awake; undefined where none can (the tests). Defaults to this machine's. */
+  awakePlatform?(): AwakePlatform | undefined;
   focusView(): Promise<void>;
   /** Dock the chat in the left side bar, the right (secondary) side bar, or open it as an editor tab. */
   moveView(to: 'left' | 'right' | 'editor'): Promise<void>;
@@ -155,6 +170,7 @@ export class ChatController {
   readonly namer: SessionNamer;
 
   constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
+    this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
     this.namer = new SessionNamer({
       log: host.log,
@@ -214,6 +230,7 @@ export class ChatController {
       modelList: { state: 'loading' },
       attention: [],
       notify: readNotify(host),
+      keepAwake: this.awakeSetting(),
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -304,6 +321,11 @@ export class ChatController {
     this.scheduleTimer = undefined;
     this.disposed = true;
     this.namer.dispose();
+    for (const run of this.shells.values()) run.handle.stop();
+    for (const a of this.asides.values()) a.abort();
+    this.awake.release();
+    if (this.awakeTimer) clearTimeout(this.awakeTimer);
+    this.host.awakeStatus(undefined);
     this.stopSignInWait();
     this.cancelProviderSignIn();
   }
@@ -331,7 +353,12 @@ export class ChatController {
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && this.state.sessionId !== undefined && this.state.canRetry && patch.canRetry === undefined) patch = { ...patch, canRetry: false };
     // Bookmarks belong to a session: another session shows its own.
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && patch.bookmarks === undefined) patch = { ...patch, bookmarks: this.savedBookmarks(patch.sessionId) };
+    const wasIdle = this.state.activity === 'idle';
     this.state = { ...this.state, ...patch };
+    if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
+      this.busySince = patch.activity === 'idle' ? undefined : Date.now();
+      this.debounce('awake', 50, () => void this.awakeTick());
+    }
     if (!this.webviewReady) return;
     this.flushEvents(); // keep ordering: streamed events first, then the patch that follows them
     this.host.post({ type: 'patch', patch });
@@ -1072,7 +1099,7 @@ export class ChatController {
     if (engine !== this.engine) return;
     this.set({
       sessionId,
-      messages,
+      messages: this.withShellCards(messages, sessionId),
       activity,
       activityDetail: undefined,
       ...this.attention.requests(engine.id, sessionId),
@@ -1326,6 +1353,13 @@ export class ChatController {
   /* ---------------------------------------------------------------- send */
 
   async send(rawText: string): Promise<void> {
+    // `!command` runs in the user's shell, at once, whatever the engine is doing; `\!` sends a plain "!".
+    const command = shellCommand(rawText);
+    if (command !== undefined) {
+      void this.runShellCommand(command, rawText);
+      return;
+    }
+    rawText = unescapeBang(rawText);
     // A message sent while a reply is being written (or while another one is on its way to the
     // engine) is not refused: it waits its turn and goes out when the chat is free.
     const slash = parseSlash(rawText.trim());
@@ -1705,6 +1739,221 @@ export class ChatController {
     await this.send(text);
   }
 
+  /* ---------------------------------------------------------- ! commands */
+
+  /** `!` commands still running, by card id. */
+  private shells = new Map<string, { handle: ShellHandle; startedAt: number }>();
+  /** What "Send to agent" adds for each finished command, by card id. */
+  private shellSummaries = new Map<string, string>();
+  /** Every command card of this window, so a session shows its cards again when it is opened again. */
+  private shellCards = new Map<string, ChatMessage>();
+
+  private shellCard(id: string): ChatMessage | undefined {
+    return this.state.messages.find((m) => m.id === id && m.shell) ?? this.shellCards.get(id);
+  }
+
+  /** A session's messages with the command cards that were run in it, each where it was run. */
+  private withShellCards(messages: ChatMessage[], sessionId: string): ChatMessage[] {
+    const cards = [...this.shellCards.values()].filter((c) => c.sessionId === sessionId);
+    if (cards.length === 0) return messages;
+    const out = [...messages];
+    for (const card of cards.sort((a, b) => a.createdAt - b.createdAt)) {
+      const at = out.findIndex((m) => m.createdAt > card.createdAt);
+      out.splice(at === -1 ? out.length : at, 0, card);
+    }
+    return out;
+  }
+
+  private updateShell(id: string, patch: Partial<ShellRun>): void {
+    const old = this.shellCard(id);
+    if (!old?.shell) return;
+    const card: ChatMessage = { ...old, shell: { ...old.shell, ...patch }, completedAt: patch.endedAt ?? old.completedAt };
+    this.shellCards.set(id, card);
+    if (this.state.messages.some((m) => m.id === id)) this.set({ messages: this.state.messages.map((m) => (m.id === id ? card : m)) });
+  }
+
+  /**
+   * Run what the user typed after `!` in their shell, in the project folder. It is not sent to
+   * the model: a card in the chat shows it, and "Send to agent" hands the output over with the
+   * next message.
+   */
+  private async runShellCommand(command: string, rawText: string): Promise<void> {
+    if (!this.host.workspaceTrusted()) {
+      this.notify('warn', '! commands are off in untrusted workspaces. Trust the workspace to run them.');
+      this.host.post({ type: 'insertText', text: rawText });
+      return;
+    }
+    const cwd = this.host.cwd();
+    if (!cwd) {
+      this.notify('warn', 'Open a folder first: ! commands run in the project folder.');
+      this.host.post({ type: 'insertText', text: rawText });
+      return;
+    }
+    const now = Date.now();
+    const id = newId('local_shell');
+    const run: ShellRun = { id, command, cwd, status: 'running', startedAt: now, lines: 0, preview: [], tokens: 0 };
+    const card: ChatMessage = { id, sessionId: this.state.sessionId ?? 'local', role: 'assistant', createdAt: now, parts: [], shell: run };
+    this.shellCards.set(id, card);
+    this.set({ messages: [...this.state.messages, card] });
+    const handle = runShell({
+      command,
+      cwd,
+      shell: this.host.shellPath(),
+      everyMs: 200,
+      onOutput: (output) => {
+        // While it runs, the card shows the latest lines: cleaning all of a long output every tick would cost too much.
+        const tail = cleanOutput(output.slice(-20_000));
+        this.updateShell(id, { lines: (output.match(/\n/g)?.length ?? 0) + (output.endsWith('\n') ? 0 : 1), preview: tail.slice(-PREVIEW_LINES).map((text) => ({ text, kind: 'line' as const })) });
+      },
+    });
+    this.shells.set(id, { handle, startedAt: now });
+    void this.awakeTick();
+    const res = await handle.done;
+    this.shells.delete(id);
+    const ended = Date.now();
+    const lines = cleanOutput(res.output);
+    const status: ShellRun['status'] = res.stopped ? 'stopped' : res.code === 0 ? 'done' : 'failed';
+    const summary = shellSummary({ command, cwd, exitCode: res.code ?? undefined, status, ms: ended - now, lines, logPath: res.logPath });
+    this.shellSummaries.set(id, summary);
+    this.updateShell(id, { status, exitCode: res.code ?? undefined, endedAt: ended, lines: lines.length, preview: previewLines(lines), logPath: res.logPath, tokens: roughTokens(summary) });
+    void this.awakeTick();
+  }
+
+  /** "Send to agent": the command's output (shortened when long) goes with the next message, as an attachment. */
+  private shellToAgent(id: string): void {
+    const run = this.shellCard(id)?.shell;
+    const summary = this.shellSummaries.get(id);
+    if (!run || !summary) return this.notify('warn', run?.status === 'running' ? 'The command is still running. Send its output once it has finished.' : 'That command\'s output is no longer here. Run it again.');
+    const name = `! ${run.command.length > 40 ? `${run.command.slice(0, 39)}…` : run.command} (output)`;
+    if (!this.state.attachments.some((a) => a.name === name && a.text === summary)) {
+      this.set({ attachments: [...this.state.attachments, { id: newId('att'), kind: 'selection', name, mime: 'text/plain', text: summary, size: summary.length }] });
+    }
+    this.updateShell(id, { sent: true });
+    this.host.post({ type: 'focusInput' });
+  }
+
+  /* -------------------------------------------------------- side questions */
+
+  private asides = new Map<number, AbortController>();
+
+  /**
+   * A side question: answered from the conversation without becoming part of it. Engines that
+   * can branch the session (`askAside`) answer from it; the others get a copy of the
+   * conversation with the question, as a request of its own (`suggestTitle` with room to answer).
+   */
+  private async askAside(requestId: number, text: string, quote: string | undefined): Promise<void> {
+    const engine = this.engine;
+    const sessionId = this.state.sessionId;
+    const reply = (answer: Omit<Extract<HostToWebview, { type: 'asideAnswer' }>, 'type' | 'requestId'>) => this.host.post({ type: 'asideAnswer', requestId, ...answer });
+    if (!text.trim()) return reply({ error: 'Type a question first.', branched: false });
+    if (!sessionId || !this.state.messages.some((m) => !m.id.startsWith('local_'))) return reply({ error: 'There is no conversation to ask about yet. Send a message first.', branched: false });
+    if (!this.host.workspaceTrusted()) return reply({ error: 'Chat is disabled in untrusted workspaces. Trust the workspace to continue.', branched: false });
+    const abort = new AbortController();
+    this.asides.set(requestId, abort);
+    const model = this.state.model;
+    const transcript = asideWithTranscript(this.state.messages, text, quote);
+    try {
+      let answer = engine.askAside ? await engine.askAside(sessionId, { model, text: asideRequest(text, quote), transcript }, abort.signal) : undefined;
+      if (!answer && !abort.signal.aborted) {
+        if (!engine.suggestTitle) throw new Error(`${ENGINE_LABELS[engine.id]} cannot answer side questions.`);
+        const t = await engine.suggestTitle(sessionId, { model, text: transcript, maxTokens: 2048 }, abort.signal);
+        answer = t && { ...t, branched: false };
+      }
+      if (abort.signal.aborted) return;
+      if (!answer?.text.trim()) throw new Error('The model sent no answer. Try again, or ask it in the chat.');
+      const used = answer.model ?? model;
+      if (answer.usage && used) this.ledger.record({ engine: engine.id, sessionId, messageId: `aside_${newId('q')}`, model: used, usage: answer.usage, sessionTitle: this.state.sessions.find((x) => x.id === sessionId)?.title });
+      const u = answer.usage;
+      const name = used ? (this.state.providers.flatMap((p) => p.models).find((m) => m.providerId === used.providerId && m.modelId === used.modelId)?.name ?? used.modelId) : undefined;
+      reply({ text: answer.text.trim(), model: name, cost: u?.cost || undefined, tokens: u ? u.input + u.output + u.cacheRead + u.cacheWrite : undefined, branched: answer.branched });
+    } catch (err) {
+      if (!abort.signal.aborted) reply({ error: withoutStack(errorMessage(err)), branched: false });
+    } finally {
+      this.asides.delete(requestId);
+    }
+  }
+
+  /* ------------------------------------------------------------ keep awake */
+
+  private readonly awake: KeepAwake;
+  /** Checks run one after another, so two never start the system's tool twice. */
+  private awakeChain: Promise<void> = Promise.resolve();
+  private awakeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the open session's reply started, while it runs. */
+  private busySince: number | undefined;
+  /** When the current stretch of holding began. */
+  private awakeFrom: number | undefined;
+  /** The time limit ended this stretch; nothing is held again until the work is over. */
+  private awakeGaveUp = false;
+  private battery: { at: number; on: boolean | undefined } | undefined;
+  /** How often the work is looked at again while something runs (the tests shorten it). */
+  awakeCheckMs = 15_000;
+
+  private awakeSetting(): AwakeState {
+    return { mode: awakeMode(this.host.config<string>('keepAwake.mode', 'agents')), hours: awakeHours(this.host.config<number>('keepAwake.hours', 3)), screen: this.host.config<boolean>('keepAwake.screen', false) === true, holding: false };
+  }
+
+  private async setKeepAwake(msg: { mode?: AwakeMode; hours?: number; screen?: boolean }): Promise<void> {
+    const next = { ...this.state.keepAwake };
+    if (msg.mode !== undefined) next.mode = awakeMode(msg.mode);
+    if (msg.hours !== undefined) next.hours = awakeHours(msg.hours);
+    if (msg.screen !== undefined) next.screen = msg.screen === true;
+    this.set({ keepAwake: next });
+    await Promise.all([
+      msg.mode !== undefined ? this.host.updateConfig('keepAwake.mode', next.mode) : undefined,
+      msg.hours !== undefined ? this.host.updateConfig('keepAwake.hours', next.hours) : undefined,
+      msg.screen !== undefined ? this.host.updateConfig('keepAwake.screen', next.screen) : undefined,
+    ]).catch((err) => this.host.log.warn(`Could not save the keep-awake setting: ${errorMessage(err)}`));
+    await this.awakeTick();
+  }
+
+  /**
+   * Hold the computer awake while the work going on calls for it (see `awakeWanted`), and let
+   * go as soon as it does not, when the time limit is reached, or when it runs on battery.
+   */
+  private awakeTick(): Promise<void> {
+    this.awakeChain = this.awakeChain.then(() => this.awakeCheck()).catch((err) => this.host.log.warn(`Keep awake: ${errorMessage(err)}`));
+    return this.awakeChain;
+  }
+
+  private async awakeCheck(): Promise<void> {
+    if (this.disposed) return;
+    if (this.awakeTimer) clearTimeout(this.awakeTimer);
+    this.awakeTimer = undefined;
+    const now = Date.now();
+    const commandSince = [...this.shells.values()].reduce<number | undefined>((min, r) => (min === undefined || r.startedAt < min ? r.startedAt : min), undefined);
+    const work = { busySince: this.busySince, agents: this.state.activity === 'idle' ? 0 : agentsRunning(this.state.messages), commands: this.shells.size, commandSince, now };
+    const setting = this.state.keepAwake;
+    const running = work.busySince !== undefined || work.commands > 0;
+    let holding = false;
+    let note: string | undefined;
+    if (!running) this.awakeGaveUp = false;
+    if (awakeWanted(setting.mode, work)) {
+      this.awakeFrom ??= now;
+      if (this.awakeGaveUp || now - this.awakeFrom >= setting.hours * 3600_000) {
+        this.awakeGaveUp = true;
+        note = `Stopped keeping the computer awake after ${setting.hours} ${setting.hours === 1 ? 'hour' : 'hours'} (the limit in the "/" menu).`;
+      } else if (!this.awake.supported) {
+        note = 'Keeping the computer awake is not possible on this system.';
+      } else {
+        if (!this.battery || now - this.battery.at > 5 * 60_000) this.battery = { at: now, on: await onBattery(this.awake.platformId) };
+        if (this.battery.on) note = 'On battery, so the computer may sleep. Plug it in to keep it awake.';
+        else {
+          holding = await this.awake.hold(setting.screen);
+          if (!holding) note = 'Could not keep the computer awake: the system tool for it did not start. See the OpenHub output for details.';
+        }
+      }
+    }
+    if (!holding) {
+      this.awake.release();
+      if (!awakeWanted(setting.mode, work)) this.awakeFrom = undefined;
+    }
+    if (this.disposed) return this.awake.release();
+    if (holding !== this.state.keepAwake.holding || note !== this.state.keepAwake.note) this.set({ keepAwake: { ...this.state.keepAwake, holding, note } });
+    this.host.awakeStatus(holding ? awakeLabel(work) : undefined, holding ? `OpenHub is keeping this computer from sleeping while ${work.agents > 0 ? 'agents work' : work.commands > 0 && work.busySince === undefined ? 'a command runs' : 'a reply runs'}${setting.screen ? ', with the screen on' : ''}. Change it in the "/" menu, Keep computer awake.` : undefined);
+    if (running) this.awakeTimer = setTimeout(() => void this.awakeTick(), this.awakeCheckMs);
+  }
+
   private localMessage(markdown: string): void {
     const now = Date.now();
     const message: ChatMessage = { id: newId('local_msg'), sessionId: this.state.sessionId ?? 'local', role: 'assistant', createdAt: now, completedAt: now, parts: [{ id: newId('prt'), type: 'text', text: markdown }] };
@@ -1934,7 +2183,8 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')) });
+    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    void this.awakeTick();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
@@ -2511,6 +2761,22 @@ export class ChatController {
         return this.editScheduled(msg.id);
       case 'abort':
         return this.abort();
+      case 'shellStop':
+        return this.shells.get(String(msg.id))?.handle.stop();
+      case 'shellSend':
+        return this.shellToAgent(String(msg.id));
+      case 'shellLog': {
+        const run = this.shellCard(String(msg.id))?.shell;
+        if (run?.logPath) return this.host.openFile(run.logPath);
+        return this.notify('warn', 'The output of that command was not saved to a file.');
+      }
+      case 'aside':
+        return this.askAside(Number(msg.requestId), String(msg.text ?? ''), typeof msg.quote === 'string' ? msg.quote : undefined);
+      case 'asideStop':
+        this.asides.get(Number(msg.requestId))?.abort();
+        return;
+      case 'setKeepAwake':
+        return this.setKeepAwake(msg);
       case 'retry':
         return this.retry();
       case 'forkFrom':
@@ -2644,7 +2910,11 @@ export class ChatController {
         return this.addCustomModel();
       case 'dismissMessage':
         // Only the extension's own messages; replies from a model belong to the session.
-        if (typeof msg.id === 'string' && msg.id.startsWith('local_')) this.set({ messages: this.state.messages.filter((m) => m.id !== msg.id) });
+        if (typeof msg.id === 'string' && msg.id.startsWith('local_')) {
+          this.shellCards.delete(msg.id);
+          this.shellSummaries.delete(msg.id);
+          this.set({ messages: this.state.messages.filter((m) => m.id !== msg.id) });
+        }
         return;
       case 'addActiveFile':
         return this.addActiveFile();

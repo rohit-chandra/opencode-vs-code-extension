@@ -6,6 +6,7 @@ import { spawnCli } from '../../src/core/process';
 import { UsageLedger } from '../../src/core/usageLedger';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
 import { titleRequest } from '../../src/shared/sessionTitle';
+import { asideRequest } from '../../src/shared/aside';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, Part, ToolPart } from '../../src/shared/types';
 import { ChatController } from '../../src/ui/controller';
@@ -339,6 +340,28 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     const text = rec.messages(session.id).filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').pop() as { text: string };
     expect(text.text).toContain('"Which colour?"="Blue"');
     expect(text.text).toContain('"Toppings?"="A, B"');
+  });
+
+  it('answers a side question from the session itself (session.generate), and adds nothing', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'split the invoice tests', attachments: [], model: MODEL });
+    await rec.waitIdle(session.id);
+    await rec.waitFor('session.updated', (e) => e.session.id === session.id && e.session.title === 'Mock session title', 20_000).catch(() => undefined);
+    await sleep(500);
+    const before = (await engine.getMessages(session.id)).map((m) => `${m.role} ${m.id}`);
+    const events = rec.events.length;
+    const sentBefore = mock.log.length;
+    const answer = await engine.askAside(session.id, { model: MODEL, text: asideRequest('what does sharding do?', 'the shard option') });
+    expect(answer?.branched).toBe(true);
+    expect(answer?.text).toContain('what does sharding do?');
+    const sent = mock.log.slice(sentBefore).filter((l) => l.path === '/chat/completions');
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent[0].body.messages)).toContain('split the invoice tests');
+    expect(String(sent[0].body.messages!.at(-1)!.content)).toContain('> the shard option');
+    await sleep(800);
+    expect(rec.events.slice(events).filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect((await engine.getMessages(session.id)).map((m) => `${m.role} ${m.id}`)).toEqual(before);
   });
 
   it('asks the model for a session name without touching the session', async () => {

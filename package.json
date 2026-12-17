@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -468,6 +468,39 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Password for the attached server (`OPENCODE_SERVER_PASSWORD`). Prefer the environment variable for shared settings."
+        },
+        "opencodeHub.keepAwake.mode": {
+          "type": "string",
+          "enum": [
+            "never",
+            "agents",
+            "always"
+          ],
+          "enumDescriptions": [
+            "Never keep the computer awake.",
+            "While sub-agents run, or a reply or ! command has run for more than 2 minutes.",
+            "While any reply or ! command runs."
+          ],
+          "default": "agents",
+          "scope": "application",
+          "markdownDescription": "Keep the computer from going to sleep while agents work, so a long run is not cut off. Uses the system's own tool (`caffeinate` on macOS, `systemd-inhibit` on Linux, `SetThreadExecutionState` on Windows and from WSL). Only on mains power: on battery the computer may sleep as usual. Also in the chat's \"/\" menu, *Keep computer awake*."
+        },
+        "opencodeHub.keepAwake.hours": {
+          "type": "number",
+          "enum": [
+            1,
+            3,
+            8
+          ],
+          "default": 3,
+          "scope": "application",
+          "markdownDescription": "Stop keeping the computer awake after this many hours in one stretch, even if the work is still running."
+        },
+        "opencodeHub.keepAwake.screen": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Also keep the screen on while the computer is kept awake."
         },
         "opencodeHub.approvals": {
           "type": "string",

@@ -8,6 +8,7 @@
  */
 
 import type { Pricing } from './pricing';
+import type { ShellRun } from './shell';
 
 export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
 
@@ -273,6 +274,8 @@ export interface ChatMessage {
   error?: string;
   /** A user message the engine holds a restore point for (see `EngineCapabilities.checkpointed`). */
   checkpoint?: boolean;
+  /** A command the user ran with `!` (a message of the extension's own, never sent to the model). */
+  shell?: ShellRun;
 }
 
 /** What putting the files back reported. */

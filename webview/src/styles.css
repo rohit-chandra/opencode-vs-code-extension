@@ -4488,3 +4488,374 @@ button.agent-node.selected {
 .notify-foot .row-sub {
   white-space: normal;
 }
+
+/* ------------------------------------------------------------ ! commands */
+
+.input-box.shell-mode {
+  border-color: color-mix(in srgb, var(--oh-ok) 70%, var(--oh-border));
+}
+.input-box.shell-mode textarea {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.shell-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.85em;
+  color: var(--oh-muted);
+}
+.shell-hint > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-tag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--vscode-editor-background, #1e1e1e);
+  background: var(--oh-ok);
+}
+.msg.assistant.local.shell-msg {
+  padding: 0;
+  border: none;
+  background: none;
+}
+.msg.shell-msg > .msg-close {
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+}
+.shell-card {
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  overflow: hidden;
+  background: var(--vscode-textCodeBlock-background, var(--oh-surface));
+}
+.shell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 30px 5px 9px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.shell-cmd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.shell-bang {
+  margin-right: 5px;
+  font-weight: 700;
+  color: var(--oh-ok);
+}
+.shell-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85em;
+  color: var(--oh-muted);
+}
+.shell-card.done .shell-status {
+  color: var(--oh-ok);
+}
+.shell-card.failed .shell-status {
+  color: var(--oh-bad);
+}
+.shell-card.stopped .shell-status {
+  color: var(--oh-warn);
+}
+.shell-out {
+  padding: 6px 9px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.88em;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+.shell-line {
+  position: relative;
+  white-space: pre;
+}
+.shell-line.fold {
+  color: var(--oh-muted);
+  font-style: italic;
+}
+.shell-line.error {
+  margin: 0 -9px;
+  padding: 0 9px;
+  color: var(--oh-bad);
+  background: color-mix(in srgb, var(--oh-bad) 12%, transparent);
+}
+.shell-quote {
+  display: none;
+  position: absolute;
+  right: 6px;
+  top: -1px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--oh-border);
+  border-radius: 4px;
+  font: inherit;
+  font-family: var(--vscode-font-family, sans-serif);
+  font-size: 0.85em;
+  color: inherit;
+  background: var(--oh-surface);
+  cursor: pointer;
+}
+.shell-line:hover .shell-quote,
+.shell-quote:focus-visible {
+  display: inline-flex;
+}
+.shell-empty {
+  padding: 6px 9px;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+}
+.shell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--oh-border);
+}
+.shell-actions .shell-copy {
+  margin-left: auto;
+}
+.shell-actions .btn.small {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------- quote and side questions */
+
+.quote-chips {
+  padding: 0 2px 4px;
+}
+.chip.quote-chip {
+  /* Clear of the companion, which stands at the right end over the message box. */
+  max-width: calc(100% - 72px);
+  border-radius: var(--oh-radius);
+}
+.selection-bar {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--oh-border);
+  border-radius: var(--oh-radius);
+  background: var(--vscode-menu-background, var(--oh-surface));
+  box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+}
+.selection-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--vscode-menu-foreground, inherit);
+  background: transparent;
+  cursor: pointer;
+}
+.selection-bar button:hover,
+.selection-bar button:focus-visible {
+  background: var(--oh-hover);
+}
+.aside-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  max-height: 78%;
+  border-top: 1px solid var(--oh-border);
+  border-radius: 10px 10px 0 0;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  box-shadow: 0 -8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+  animation: aside-in 0.14s ease-out;
+}
+@keyframes aside-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aside-sheet {
+    animation: none;
+  }
+}
+.aside-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 6px 7px 12px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.aside-title {
+  font-weight: 600;
+}
+.aside-tag {
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.82em;
+  color: var(--oh-muted);
+  border: 1px solid var(--oh-border);
+}
+.aside-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.aside-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aside-quote {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 0.9em;
+  color: var(--oh-muted);
+  background: var(--oh-hover);
+}
+.aside-quote > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.aside-quote .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.aside-question {
+  padding: 7px 10px;
+  border-radius: var(--oh-radius);
+  background: var(--vscode-input-background, var(--oh-hover));
+  white-space: pre-wrap;
+}
+.aside-wait {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--oh-muted);
+}
+.aside-answer > :first-child {
+  margin-top: 0;
+}
+.aside-answer > :last-child {
+  margin-bottom: 0;
+}
+.aside-meta {
+  font-size: 0.85em;
+  color: var(--oh-muted);
+}
+.aside-cost {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: 0.88em;
+  border: 1px solid color-mix(in srgb, var(--oh-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--oh-warn) 10%, transparent);
+}
+.aside-cost .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--oh-warn);
+}
+.aside-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.aside-box {
+  margin: 0 8px 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 8px;
+  background: var(--vscode-input-background, transparent);
+}
+.aside-box:focus-within {
+  border-color: var(--vscode-focusBorder, var(--oh-accent));
+}
+.aside-box textarea {
+  width: 100%;
+  min-height: 20px;
+  max-height: 120px;
+  padding: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  font: inherit;
+  color: var(--vscode-input-foreground, inherit);
+  background: transparent;
+}
+.aside-hint {
+  margin-top: 4px;
+  font-size: 0.82em;
+  color: var(--oh-muted);
+}
+
+/* ------------------------------------------------------------ keep awake */
+
+.awake-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  font-size: 0.82em;
+  border: 1px solid color-mix(in srgb, var(--oh-accent) 45%, var(--oh-border));
+  background: color-mix(in srgb, var(--oh-accent) 10%, transparent);
+}
+.awake-chip.off {
+  border-color: color-mix(in srgb, var(--oh-warn) 45%, var(--oh-border));
+  background: color-mix(in srgb, var(--oh-warn) 10%, transparent);
+}
+.cmd-note {
+  margin: 4px 10px 6px;
+  font-size: 0.85em;
+  color: var(--oh-muted);
+}
+.radio-mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oh-accent);
+}
+
+/* The details card opens from the start of the reply's icon row, so it stays inside a narrow view
+   now that the row has five icons. */
+.msg-foot {
+  position: relative;
+}
+.msg-foot .reply-info {
+  position: static;
+}

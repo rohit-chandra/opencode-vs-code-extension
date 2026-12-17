@@ -198,7 +198,7 @@ export class DirectEngine extends LocalEngine {
    * in it. No tools, no effort level, and nothing of it is kept: the session's own transcript
    * (`meta.wire`) is neither read nor written.
    */
-  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
+  async suggestTitle(_sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number }, signal?: AbortSignal): Promise<TitleSuggestion | undefined> {
     const model = request.model;
     if (!model) return undefined;
     const provider = this.providers().find((p) => p.id === model.providerId);
@@ -208,7 +208,7 @@ export class DirectEngine extends LocalEngine {
     const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
     const result = await stream(
       // The request text carries its own instruction, so there is no system prompt. A name needs few tokens.
-      { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text: request.text }] }], maxTokens: 256, signal },
+      { baseUrl: provider.baseUrl, apiKey, headers: provider.headers, model: model.modelId, messages: [{ role: 'user', blocks: [{ type: 'text', text: request.text }] }], maxTokens: request.maxTokens ?? 256, signal },
       { onText: () => undefined, onReasoning: () => undefined },
     );
     const usage = result.usage;

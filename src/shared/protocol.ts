@@ -1,5 +1,6 @@
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { FeedbackKind } from './feedback';
+import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
 import type {
   AgentInfo,
@@ -97,6 +98,8 @@ export interface ViewState {
   attention: AttentionItem[];
   /** Which events are told, and how far (see `src/shared/attention.ts`). */
   notify: NotifySettings;
+  /** Keeping the computer from sleeping while agents work: the setting, and whether it is held now. */
+  keepAwake: AwakeState;
 }
 
 export type HostToWebview =
@@ -109,6 +112,8 @@ export type HostToWebview =
   /** `messages` is left out when the engine keeps no session for its agents; `error` when reading it failed. */
   | { type: 'agentTranscript'; requestId: number; messages?: ChatMessage[]; error?: string }
   | { type: 'insertText'; text: string }
+  /** The answer to a side question (`aside`); `error` when it could not be answered. */
+  | { type: 'asideAnswer'; requestId: number; text?: string; error?: string; model?: string; cost?: number; tokens?: number; branched: boolean }
   | { type: 'focusInput' }
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
   | { type: 'visible'; visible: boolean }
@@ -128,6 +133,15 @@ export type WebviewToHost =
   /** The user has started writing a message (sent once per message, not per key). */
   | { type: 'composing' }
   | { type: 'abort' }
+  /** A `!` command's card: stop it, hand its output to the agent with the next message, or open its full log. */
+  | { type: 'shellStop'; id: string }
+  | { type: 'shellSend'; id: string }
+  | { type: 'shellLog'; id: string }
+  /** A side question: answered apart from the conversation and not added to it. Answered with `asideAnswer`. */
+  | { type: 'aside'; requestId: number; text: string; quote?: string }
+  | { type: 'asideStop'; requestId: number }
+  /** "Keep computer awake" in the "/" menu. */
+  | { type: 'setKeepAwake'; mode?: AwakeMode; hours?: number; screen?: boolean }
   | { type: 'retry' }
   /** From a message of the user's: start a new session that ends before it, optionally with the files put back too. */
   | { type: 'forkFrom'; messageId: string; rewind: boolean }

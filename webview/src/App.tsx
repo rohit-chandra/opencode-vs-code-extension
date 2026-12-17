@@ -6,6 +6,7 @@ import { OPEN_AGENTS } from './agentOpen';
 import { Composer, droppedPaths, fileToAttachment } from './components/Composer';
 import type { Attachment } from '../../src/shared/types';
 import { MessageList } from './components/Messages';
+import { AsideSheet } from './components/Aside';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
@@ -15,7 +16,7 @@ import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
 import { shortAge } from './format';
 import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
-import { IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
+import { IconAwake, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef } from '../../src/shared/types';
 import { setPreviews } from './markdown';
@@ -222,6 +223,17 @@ export function App() {
           <IconChevron size={12} />
         </button>
         <span class="spacer" />
+        {(s.keepAwake.holding || s.keepAwake.note) && (
+          <span
+            class={`awake-chip ${s.keepAwake.holding ? '' : 'off'}`}
+            role="status"
+            tabIndex={0}
+            title={s.keepAwake.holding ? `Keeping this computer from sleeping while the work runs${s.keepAwake.screen ? ', with the screen on' : ''}. The screen ${s.keepAwake.screen ? 'stays on' : 'can still turn off'}. Change it in the "/" menu, Keep computer awake.` : s.keepAwake.note}
+          >
+            <IconAwake size={12} />
+            <span>{s.keepAwake.holding ? 'Awake' : 'May sleep'}</span>
+          </span>
+        )}
         <button type="button" class={`icon-btn history-btn ${panel === 'sessions' ? 'on' : ''} ${waiting ? 'has-count' : ''}`} title={waiting ? `History: ${waiting === 1 ? '1 session' : `${waiting} sessions`} to look at` : 'History'} aria-label={waiting ? `History, ${waiting} to look at` : 'History'} onClick={() => toggle('sessions')}>
           <IconHistory />
           {waiting > 0 && <span class="count-badge">{waiting}</span>}
@@ -298,6 +310,7 @@ export function App() {
         {panel === 'bookmarks' && <BookmarksPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
         {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
+        <AsideSheet s={s} />
 
         {toast && (
           <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>

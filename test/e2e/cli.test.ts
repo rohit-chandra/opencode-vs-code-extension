@@ -7,6 +7,7 @@ import type { Engine } from '../../src/core/engine';
 import { ClaudeCodeEngine } from '../../src/engines/cli/claudeCode';
 import { CodexEngine } from '../../src/engines/cli/codex';
 import { filesChangedFrom } from '../../src/shared/rewind';
+import { asideRequest } from '../../src/shared/aside';
 import { titleRequest } from '../../src/shared/sessionTitle';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { EngineId, ToolPart } from '../../src/shared/types';
@@ -550,6 +551,36 @@ describe.skipIf(!claudeBin)('Claude Code engine (real `claude` CLI + mock Anthro
     } finally {
       await ctx.secrets.delete(engine.account.secretKey);
     }
+  });
+
+  it('answers a side question from a fork of the conversation that Claude Code does not save', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'split the invoice tests', attachments: [], model: { providerId: 'claude-code', modelId: 'sonnet' } });
+    await rec.waitIdle(session.id, 100_000);
+    await (engine as unknown as { procs: { stopAll(now: boolean): Promise<void> } }).procs.stopAll(true);
+    const projects = path.join(ctx.env!.HOME!, '.claude', 'projects');
+    const saved = filesUnder(projects).map((f) => `${f}:${readFileSync(path.join(projects, f), 'utf8').length}`);
+    const events = rec.events.length;
+    const before = mock.log.length;
+
+    const answer = await engine.askAside(session.id, { model: { providerId: 'claude-code', modelId: 'sonnet' }, text: asideRequest('what does sharding do?', 'the shard option') });
+    expect(answer?.branched).toBe(true);
+    expect(answer?.text).toContain('what does sharding do?');
+    expect(answer?.usage?.cost).toBeGreaterThan(0);
+    // The model read the conversation itself (the earlier message) with the question after it.
+    const sent = mock.log.slice(before).filter((l) => l.path === '/messages');
+    expect(sent.length).toBeGreaterThanOrEqual(1);
+    const body = JSON.stringify(sent[sent.length - 1].body.messages);
+    expect(body).toContain('split the invoice tests');
+    expect(body).toContain('> the shard option');
+    // Nothing is left behind: the conversation, the history and Claude Code's own files are as they were.
+    expect(filesUnder(projects).map((f) => `${f}:${readFileSync(path.join(projects, f), 'utf8').length}`)).toEqual(saved);
+    expect(rec.events.length).toBe(events);
+    expect((await engine.getMessages(session.id)).map((m) => m.role)).toEqual(['user', 'assistant']);
+    // A session with no Claude conversation yet: the chat sends a copy instead.
+    const fresh = await engine.createSession();
+    expect(await engine.askAside(fresh.id, { text: 'anything?' })).toBeUndefined();
   });
 
   it('asks the model for a session name in a run of its own that Claude Code does not save', async () => {

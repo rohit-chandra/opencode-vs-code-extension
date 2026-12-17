@@ -6,6 +6,7 @@ import { findBin, makeContext, record, sleep } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeProject } from '../helpers/opencodeProject';
 import { titleRequest } from '../../src/shared/sessionTitle';
+import { asideRequest, asideWithTranscript } from '../../src/shared/aside';
 import { agentTurn, agentTranscript } from '../../src/shared/subagents';
 import type { ToolPart } from '../../src/shared/types';
 // @ts-expect-error plain ESM fixture without types
@@ -231,6 +232,36 @@ describe.skipIf(!bin)('opencode engine (real `opencode serve` + mock LLM)', () =
     await rec.waitIdle(session.id);
     const tool = rec.messages(session.id).filter((m) => m.role === 'assistant').flatMap((m) => m.parts).find((p) => p.type === 'tool')!;
     expect(tool).toMatchObject({ tool: 'bash', status: 'error' });
+  });
+
+  it('answers a side question in a throw-away session with a copy of the conversation, and leaves nothing behind', async () => {
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'split the invoice tests', attachments: [], model: MODEL });
+    await rec.waitIdle(session.id);
+    await rec.waitFor('session.updated', (e) => e.session.id === session.id && e.session.title === 'Mock session title', 20_000).catch(() => undefined);
+    await sleep(500);
+    const api = (engine as unknown as { client: { get<T>(p: string, q?: Record<string, unknown>): Promise<T> } }).client;
+    const snapshot = async () => ({
+      listed: (await engine.listSessions()).map((s) => `${s.id} ${s.title}`).sort(),
+      server: (await api.get<{ id: string }[]>('session', { limit: 1000 })).map((s) => s.id).sort(),
+      messages: (await engine.getMessages(session.id)).map((m) => `${m.role} ${m.id}`),
+    });
+    const before = await snapshot();
+    const events = rec.events.length;
+    const requests = mock.log.length;
+    const messages = await engine.getMessages(session.id);
+    // Without a copy of the conversation, OpenCode 1 cannot answer apart from the session.
+    expect(await engine.askAside(session.id, { model: MODEL, text: asideRequest('why?') })).toBeUndefined();
+    const answer = await engine.askAside(session.id, { model: MODEL, text: asideRequest('what does sharding do?'), transcript: asideWithTranscript(messages, 'what does sharding do?') });
+    expect(answer?.branched).toBe(false);
+    expect(answer?.text).toContain('what does sharding do?');
+    const sent = mock.log.slice(requests).filter((l) => l.path === '/chat/completions') as unknown as { body: { messages: unknown[] } }[];
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent[0].body.messages)).toContain('split the invoice tests');
+    await sleep(800);
+    expect(rec.events.slice(events).filter((e) => e.type !== 'catalog.changed' && e.type !== 'mcp.changed')).toEqual([]);
+    expect(await snapshot()).toEqual(before);
   });
 
   it('asks the model for a session name in a throw-away session, and leaves nothing of it behind', async () => {

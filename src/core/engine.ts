@@ -56,6 +56,11 @@ export interface TitleSuggestion {
   model?: ModelRef;
 }
 
+/** A side question's answer. `branched`: answered from the session itself, without sending the conversation again. */
+export interface AsideAnswer extends TitleSuggestion {
+  branched: boolean;
+}
+
 export interface Engine {
   readonly id: EngineId;
   readonly capabilities: EngineCapabilities;
@@ -80,7 +85,16 @@ export interface Engine {
    * Engines that cannot do this cleanly leave the method out, and the session is named after
    * the user's own words instead.
    */
-  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
+  suggestTitle?(sessionId: string, request: { model?: ModelRef; text: string; maxTokens?: number }, signal?: AbortSignal): Promise<TitleSuggestion | undefined>;
+  /**
+   * A side question: answered from the session as it stands (the model reads the conversation)
+   * without adding anything to it, in this history or the backend's own, and without tools or
+   * changes to files. `transcript` is the question with a copy of the conversation, for an engine
+   * that cannot branch the session but can still answer apart from it (`branched: false`).
+   * Resolves to undefined when it cannot answer: the chat then sends `transcript` through
+   * `suggestTitle`, as it does for engines without this method.
+   */
+  askAside?(sessionId: string, request: { model?: ModelRef; text: string; transcript?: string }, signal?: AbortSignal): Promise<AsideAnswer | undefined>;
   /**
    * The sessions of every project in the engine's store, each with its `directory`. The history
    * is per project; this is for the "All projects" view, to find a conversation without knowing

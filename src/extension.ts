@@ -117,6 +117,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     return { id: newId('att'), kind: 'selection' as const, name: `${vscode.workspace.asRelativePath(doc.uri, false)}:${sel.start.line + 1}-${endLine}`, mime: 'text/plain', path: doc.uri.fsPath, text: doc.getText(sel), range: { startLine: sel.start.line + 1, endLine } };
   };
 
+  // "Awake · 3 agents" while the computer is kept from sleeping; clicking it opens the chat.
+  const awakeItem = vscode.window.createStatusBarItem('openhub.keepAwake', vscode.StatusBarAlignment.Right, 89);
+  awakeItem.name = 'OpenHub: keep awake';
+  awakeItem.command = 'opencodeHub.focus';
+  context.subscriptions.push(awakeItem);
+
   const host: ControllerHost = {
     log,
     post: (m) => view.post(m),
@@ -197,6 +203,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const terminal = vscode.window.createTerminal({ name, cwd: cwd() });
       terminal.show();
       terminal.sendText(command);
+    },
+    shellPath: () => vscode.env.shell || undefined,
+    awakeStatus: (text, tooltip) => {
+      if (!text) return awakeItem.hide();
+      awakeItem.text = `$(eye) ${text}`;
+      awakeItem.tooltip = tooltip;
+      awakeItem.show();
     },
     focusView: async () => {
       if (view.panelOnly) view.revealPanel();
@@ -445,7 +458,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
       if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
-      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`)) controller.onConfigChanged(providers);
+      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
     }),

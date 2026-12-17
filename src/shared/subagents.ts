@@ -102,6 +102,18 @@ export function agentsAtWork(messages: readonly ChatMessage[]): boolean {
   return false;
 }
 
+/** How many sub-agents of the latest turn are still running, background agents included. */
+export function agentsRunning(messages: readonly ChatMessage[]): number {
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user' && !isLocal(m)) break;
+    if (m.role !== 'assistant' || m.error) continue;
+    for (const p of m.parts) if (p.type === 'tool' && p.sub?.status === 'running') n++;
+  }
+  return n;
+}
+
 function collect(messages: ChatMessage[], from: number, to: number, busy: boolean): AgentNode[] {
   const out: AgentNode[] = [];
   /** The call that started each agent, to find who started an agent that an agent started. */

@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.25** | 💻 **`!` runs a command** from the message box (`!npm test`): a card shows how it went, and **Send to agent** hands the output over, shortened to what matters when it is long. ❓ **Side questions** about a reply, answered without being added to the session, and **Quote** for any text you select. ☀️ **The computer stays awake** while agents work |
 | **v0.24** | 🔔 **Know when a session needs you**: History lists sessions waiting for an answer first, a banner over the message box lets you open them (or allow a short command once), and badges, the status bar and VS Code or desktop notifications tell you while you work elsewhere. You choose how far each event goes |
 | **v0.23** | 🏷️ **See which provider you are on**: the message box reads "Sonnet 5.5 · Copilot (opencode)", and pointing at it shows how you are signed in. 📅 **Messages span the chat**, with a dated line when a session carries over to a new day and "Switched to …" when you change the model |
 | **v0.22** | 🧹 **A reply reads as one answer**: a finished turn folds its steps into one line ("Worked for 3m 42s · 4 agents, 3 commands"), with one row of icons under the answer instead of one under every step; sub-agents are named by their task; long outputs show 10 lines. 🏷️ **Sessions name themselves** after what the chat is about |
 | **v0.21** | ⚡ **Claude Code answers follow-up messages much sooner**: one process stays open per conversation, so only the first message waits for the CLI and its MCP servers (measured with two slow MCP servers: 1.7 s, then about 15 ms), and that process starts while you write the first message. 🧹 **A quieter chat**: everything is in the message box, behind `+`, `/` and the model's name; tool steps fold into single lines. Agent Smith stands on the message box, strolls, and can be carried |
-| **v0.20** | 🛒 **On the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)**: search *OpenHub* in the Extensions view, and updates arrive by themselves. A new logo, and 💲 **current model prices** again (GPT-6.3 Astra, Gemini 4 Neon and ~90 more), now refreshed weekly from models.dev |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -222,9 +222,27 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <td valign="top">
 
 #### One turn, one answer, one footer
-When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
+When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark, Quote, Side question and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
 
 <img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, the answer under it, and one row of icons: copy, bookmark and details">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### `!` runs a command
+Type `!npm test` and it runs in your project, not through the model. The card folds repeats and shows the errors; **Send to agent** hands over the output with your next message, shortened to the first lines, every error and the last lines when it is long, with the full log saved for the agent to read.
+
+<img src="docs/images/readme/shell.png" alt="Two command cards: git status, and npm test failing with one test, the error lines in red and a Send to agent button with about 912 tokens">
+
+</td>
+<td valign="top">
+
+#### Side questions
+Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead. While agents work, the computer stays awake.
+
+<img src="docs/images/readme/side-question.png" alt="A side question sheet over the chat, marked Not added to this session, with the quoted text, the question and the answer">
 
 </td>
 </tr>

@@ -3,7 +3,9 @@ import type { ComponentChildren, FunctionComponent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ChatMessage, ModelRef, Part } from '../../../src/shared/types';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
-import { IconAgent, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { ShellCard } from './Shell';
+import { SelectionBar } from './Aside';
+import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
 import { agentTurn } from '../../../src/shared/subagents';
@@ -665,6 +667,18 @@ function RewindMenu({ message }: { message: ChatMessage }) {
  * (`parts`) and whether the turn's footer goes under it (`foot`: the turn's replies as one).
  */
 const Message = memo(function Message({ message, live, parts, foot }: { message: ChatMessage; live: boolean; parts?: Part[]; foot?: ChatMessage }) {
+  if (message.shell) {
+    return (
+      <div class="msg assistant local shell-msg" data-message-id={message.id}>
+        {message.shell.status !== 'running' && (
+          <button type="button" class="icon-btn msg-close" title="Close" aria-label="Close this command" onClick={() => send({ type: 'dismissMessage', id: message.id })}>
+            <IconClose size={12} />
+          </button>
+        )}
+        <ShellCard run={message.shell} />
+      </div>
+    );
+  }
   if (message.role === 'user') {
     const files = message.parts.filter((p) => p.type === 'file');
     // `/preview` adds instructions for the model after a marker; the bubble shows what the user typed.
@@ -727,6 +741,16 @@ const Message = memo(function Message({ message, live, parts, foot }: { message:
         <div class="msg-foot">
           {canCopy && <CopyReply message={foot} />}
           {canCopy && !local && <BookmarkReply message={foot} />}
+          {canCopy && !local && (
+            <button type="button" class="msg-action quote-reply" data-tip="Quote" aria-label="Quote this response in your next message" onClick={() => store.setQuote(replyText(foot))}>
+              <IconQuote size={14} />
+            </button>
+          )}
+          {canCopy && !local && (
+            <button type="button" class="msg-action aside-reply" data-tip="Side question" aria-label="Ask a side question about this response" onClick={() => store.openAside(replyText(foot))}>
+              <IconAside size={14} />
+            </button>
+          )}
           {u && foot.completedAt && <ReplyInfo message={foot} />}
         </div>
       )}
@@ -1059,6 +1083,9 @@ function useFollowEnd(sessionId: string | undefined) {
 export function MessageList({ messages, busy, canRetry }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean }) {
   const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
+  // The reply being written: a command card run in the middle of a reply does not take its place.
+  let liveId: string | undefined;
+  for (let i = messages.length - 1; i >= 0 && !liveId; i--) if (!messages[i].id.startsWith('local_')) liveId = messages[i].id;
   const chunks = useChunks(useRows(messages));
   // The model each group starts from, filled in while the groups are drawn.
   let model: ModelRef | undefined;
@@ -1105,7 +1132,7 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
           {chunks.map((c, i) => {
             const beforeModel = model;
             model = lastModel(c) ?? model;
-            return <MessageChunk key={i} rows={c} liveId={busy && i === chunks.length - 1 ? lastId : undefined} before={i > 0 ? chunks[i - 1].at(-1)?.at(-1)?.createdAt : undefined} beforeModel={beforeModel} />;
+            return <MessageChunk key={i} rows={c} liveId={busy && chunks.length - i <= 2 ? liveId : undefined} before={i > 0 ? chunks[i - 1].at(-1)?.at(-1)?.createdAt : undefined} beforeModel={beforeModel} />;
           })}
           {canRetry && !busy && messages.length > 0 && (
             <div class="retry-row">
@@ -1119,6 +1146,7 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
           )}
         </div>
       </div>
+      <SelectionBar scroller={scroller} />
       {jump && (
         <button type="button" class="jump" onClick={toEnd}>
           <IconChevron size={12} /> Latest

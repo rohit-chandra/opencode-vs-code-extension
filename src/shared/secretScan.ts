@@ -98,8 +98,29 @@ const RULES: Rule[] = [
   { kind: 'password in a Basic header', re: /\bAuthorization:\s*Basic\s+([A-Za-z0-9+/]{12,}={0,2})/gi, group: 1, notSaveable: 'It is a user name and password together; save the password alone with Add secret… instead.' },
 ];
 
-/** Labels that introduce a secret value: `token: …`, `API_KEY=…`, `"password": "…"`. */
-const LABEL = /(?:^|[^A-Za-z0-9])((?:[A-Za-z0-9]+[_.-])*(?:personal[ _-]access[ _-]token|access[ _-]?token|auth[ _-]?token|api[ _-]?key|apikey|access[ _-]?key|secret[ _-]?key|client[ _-]?secret|private[ _-]?key|token|secret|password|passwd|pwd|passphrase|pat|credentials?)(?:[_.-][A-Za-z0-9]+)*)["']?\s*(?:[:=]|=>|\bis\b)\s*["'`]?([^\s"'`,;)}\]]+)/gi;
+/** Words that name a secret in a label: `token: …`, `API_KEY=…`, `"password": "…"`. Found first, then the label around them. */
+const LABEL_WORD = /personal[ _-]access[ _-]token|access[ _-]?token|auth[ _-]?token|api[ _-]?key|apikey|access[ _-]?key|secret[ _-]?key|client[ _-]?secret|private[ _-]?key|token|secret|password|passwd|pwd|passphrase|pat|credentials?/gi;
+/** After the label: the rest of its name, a quote, `:` / `=` / `=>` / `is`, and the value. Anchored (`y`), so no scan runs twice. */
+const LABEL_TAIL = /(?:[_.-][A-Za-z0-9]{1,30}){0,4}["']?\s{0,5}(?:[:=]|=>|\bis\b)\s{0,5}["'`]?([^\s"'`,;)}\]]{1,1000})/y;
+
+/** Labelled values, in linear time (a regular expression with a repeated prefix took seconds on long snake_case text). */
+function labelled(text: string): { label: string; value: string; index: number }[] {
+  const out: { label: string; value: string; index: number }[] = [];
+  for (const m of text.matchAll(LABEL_WORD)) {
+    const at = m.index ?? 0;
+    // The word must not run on into letters or digits on its left side (`mytoken` is not a label; `MY_TOKEN` is).
+    const before = text[at - 1];
+    if (before && /[A-Za-z0-9]/.test(before)) continue;
+    LABEL_TAIL.lastIndex = at + m[0].length;
+    const tail = LABEL_TAIL.exec(text);
+    if (!tail) continue;
+    // The label's own prefix (`AWS_`, `github.`), at most 40 characters back.
+    let from = at;
+    while (from > 0 && at - from < 40 && /[A-Za-z0-9_.-]/.test(text[from - 1])) from--;
+    out.push({ label: text.slice(from, at) + m[0] + tail[0].slice(0, tail[0].length - tail[1].length), value: tail[1], index: LABEL_TAIL.lastIndex - tail[1].length });
+  }
+  return out;
+}
 
 const AWS_EXAMPLES = /EXAMPLE(?:KEY)?$/;
 const PLACEHOLDER = /^(?:x+|\*+|\.+|-+|_+|0+|1234.*|abc.*|test|testing|password|secret|token|changeme|change[_-]?me|example.*|sample.*|dummy.*|placeholder.*|redacted|null|none|undefined|true|false|todo|tbd|fixme|your[_-].*|my[_-].*|<.*>|\[.*\]|\{.*\}|\$\{.*\}|\$[A-Za-z_][A-Za-z0-9_]*|%[A-Za-z_]+%|process\.env.*|os\.environ.*|env\..*|secrets\..*|.*\.\.\.)$/i;
@@ -255,13 +276,12 @@ export function scanSecrets(text: string, options: ScanOptions = {}): SecretMatc
       if (m[0].length === 0) re.lastIndex++;
     }
   }
-  for (const m of text.matchAll(LABEL)) {
-    const label = m[1];
-    const value = m[2].replace(/[.!?]+$/, '');
+  for (const l of labelled(text)) {
+    const value = l.value.replace(/[.!?]+$/, '');
     if (!looksRandom(value)) continue;
-    const start = (m.index ?? 0) + m[0].lastIndexOf(m[2]);
+    const start = l.index;
     const end = start + value.length;
-    const k = labelKind(label);
+    const k = labelKind(l.label);
     const site = nearestHost(text, start, end);
     add({ kind: k.kind, start, end, value, site, saveable: !k.notSaveable, why: k.notSaveable, short: k.short });
   }

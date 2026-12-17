@@ -141,6 +141,16 @@ describe('secret scanner: false positives', () => {
   });
 });
 
+describe('secret scanner: speed', () => {
+  it('stays linear on long text that looks almost like labels (a 1 MB terminal log is scanned before every send)', () => {
+    for (const text of ['a_'.repeat(200_000), 'ab-cd-'.repeat(80_000) + 'token', Array.from({ length: 30_000 }, (_, i) => `some_var_name_${i}_x`).join('_'), 'x'.repeat(500_000)]) {
+      const t = Date.now();
+      scanSecrets(text);
+      expect(Date.now() - t, text.slice(0, 20)).toBeLessThan(1500);
+    }
+  });
+});
+
 describe('secret scanner: helpers', () => {
   it('masks every secret', () => {
     const { text, matches } = maskSecrets('a ' + 'gh' + 'p_' + r(36) + ' and API_KEY=' + 'q8Zr4LmX2pK7vT9w');

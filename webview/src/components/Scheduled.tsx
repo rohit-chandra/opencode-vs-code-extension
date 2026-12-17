@@ -110,10 +110,11 @@ export function Scheduled({ s }: { s: ViewState }) {
   // The countdowns ("in 28 min") move on their own.
   useTick(s.scheduled.length > 0, 15_000);
   const [open, setOpen] = useState(true);
-  if (s.scheduled.length === 0) return null;
   const now = Date.now();
   const here = (m: ScheduledMessage) => m.engine === s.engine && m.sessionId === s.sessionId;
-  const list = [...s.scheduled].sort((a, b) => Number(here(b)) - Number(here(a)) || a.sendAt - b.sendAt);
+  // This conversation's queue has a list of its own, over the message box (`Queue`).
+  const list = s.scheduled.filter((m) => !(m.queued && here(m))).sort((a, b) => Number(here(b)) - Number(here(a)) || a.sendAt - b.sendAt);
+  if (list.length === 0) return null;
   return (
     <section class="scheduled" aria-label="Scheduled messages">
       <button type="button" class="scheduled-head" aria-expanded={open} onClick={() => setOpen(!open)}>

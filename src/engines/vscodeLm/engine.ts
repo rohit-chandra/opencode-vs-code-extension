@@ -5,7 +5,7 @@ import { LocalEngine } from '../../core/localEngine';
 import type { Turn } from '../../core/localEngine';
 import type { McpManager, McpTool } from '../../mcp/manager';
 import { ASK_USER_TOOL } from '../../shared/questions';
-import type { EngineCapabilities, McpServerInfo, ModelRef, ProviderInfo } from '../../shared/types';
+import type { EngineCapabilities, McpServerInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { DEFAULT_SYSTEM_PROMPT } from '../direct/engine';
 import { callCost, copilotModelDetails, readUsagePart } from './copilot';
 import type { ReportedUsage } from './copilot';
@@ -37,6 +37,7 @@ export class VscodeLmEngine extends LocalEngine {
     permissions: true,
     providerAuth: false,
     remoteSessions: false,
+    steer: true,
   };
 
   private allowed = new Set<string>();
@@ -218,7 +219,13 @@ export class VscodeLmEngine extends LocalEngine {
         if (replyText) reply.push({ type: 'text', text: replyText });
         for (const c of calls) reply.push({ type: 'tool_call', id: c.id, name: c.name, args: JSON.stringify(c.input ?? {}) });
         if (reply.length) wire.push({ role: 'assistant', blocks: reply });
-        if (calls.length === 0) return;
+        if (calls.length === 0) {
+          // The user handed the agent a message while it was answering: answer that too, in this turn.
+          if (!this.hasSteering(session.info.id)) return;
+          wire.push({ role: 'user', blocks: await steerText(this.landSteering(turn)) });
+          assistant.breakText();
+          continue;
+        }
 
         const results: WireBlock[] = [];
         for (const call of calls) {
@@ -259,7 +266,9 @@ export class VscodeLmEngine extends LocalEngine {
             done(err instanceof Error ? err.message : String(err), true);
           }
         }
-        wire.push({ role: 'user', blocks: results });
+        // A message the user handed over while the tools ran goes with their results.
+        const steered = this.hasSteering(session.info.id) ? await steerText(this.landSteering(turn)) : [];
+        wire.push({ role: 'user', blocks: [...results, ...steered] });
         assistant.breakText();
       }
       assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
@@ -282,4 +291,15 @@ function safeObject(json: string): object {
   } catch {
     return {};
   }
+}
+
+/** What the model is given for messages the user handed over while it worked ("Steer now"). Text only: this engine takes no images. */
+async function steerText(inputs: PromptInput[]): Promise<WireBlock[]> {
+  const out: WireBlock[] = [];
+  for (const input of inputs) {
+    const resolved = await Promise.all(input.attachments.map(resolveAttachment));
+    const text = [input.text, attachmentsAsText(resolved)].filter(Boolean).join('\n\n');
+    out.push({ type: 'text', text: `The user sent a new message while you were working:\n${text}` });
+  }
+  return out;
 }

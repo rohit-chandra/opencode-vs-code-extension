@@ -2903,6 +2903,122 @@ await test('send later: menu, presets, a time of your own, and the Scheduled lis
   await t.page.close();
 });
 
+await test('queue: edit in place, reorder, remove and undo, steer now, and stop and send', async () => {
+  const t = await open('dark', 400, 760);
+  const now = Date.now();
+  const q = (id, text, at, extra = {}) => ({ id, engine: 'opencode', sessionId: 'ses_1', text, attachments: [], sendAt: at, createdAt: at, queued: true, ...extra });
+  const scheduled = [
+    q('q1', 'Also round VAT per invoice line, not on the total', now - 3000),
+    q('q2', "Don't touch the public API of refund.ts", now - 2000),
+    q('q3', 'Then update the CHANGELOG', now - 1000, { attachments: [{ id: 'a', kind: 'file', name: 'notes.md', mime: 'text/plain', path: '/w/notes.md' }] }),
+    // Queued in another conversation: it stays on the Scheduled list, with where it goes.
+    { ...q('q4', 'check the build', now - 500), engine: 'claude-code', sessionId: 'other', sessionTitle: 'Fix the flaky test' },
+  ];
+  await t.host({ type: 'state', state: { ...conversation, activity: 'busy', capabilities: { ...conversation.capabilities, steer: true }, scheduled } });
+  await t.page.waitForSelector('.queue-item');
+  assert.equal(await t.page.$$eval('.queue-item', (els) => els.length), 3);
+  assert.equal(await t.text('.queue-toggle'), 'Queued (3)· after this reply · Ctrl+Enter steers');
+  assert.equal(await t.text('.scheduled-head'), 'Scheduled (1)');
+  assert.deepEqual(await t.page.$$eval('.queue-text', (els) => els.map((e) => e.textContent)), ['Also round VAT per invoice line, not on the total', "Don't touch the public API of refund.ts", 'Then update the CHANGELOG · 1 file']);
+  await t.page.hover('.queue-item:nth-child(2)');
+  await t.shot('80-queue-dark');
+
+  // Edit where it is: the message box keeps what is being typed.
+  await t.page.type('.input-box textarea', 'Use Decimal, not float');
+  await t.clearPosted();
+  await t.page.click('.queue-item:nth-child(1) [aria-label="Edit this message"]');
+  await t.page.waitForSelector('.queue-edit');
+  await t.shot('81-queue-edit-dark');
+  await t.page.keyboard.type(' please');
+  await t.page.keyboard.press('Enter');
+  assert.deepEqual(await t.posted('scheduledUpdate'), [{ type: 'scheduledUpdate', id: 'q1', text: 'Also round VAT per invoice line, not on the total please' }]);
+  assert.equal(await t.page.$eval('.input-box textarea', (el) => el.value), 'Use Decimal, not float');
+  // Esc leaves the edit without stopping the reply.
+  await t.page.click('.queue-item:nth-child(1) [aria-label="Edit this message"]');
+  await t.page.waitForSelector('.queue-edit');
+  await t.clearPosted();
+  await t.page.keyboard.press('Escape');
+  await t.page.waitForSelector('.queue-edit', { hidden: true });
+  assert.deepEqual((await t.posted()).filter((m) => m.type === 'abort' || m.type === 'scheduledUpdate'), []);
+
+  // Steer now, reorder with the keyboard, remove and undo.
+  await t.clearPosted();
+  await t.page.hover('.queue-item:nth-child(2)');
+  await t.page.click('.queue-item:nth-child(2) .queue-steer');
+  assert.deepEqual(await t.posted('steerQueued'), [{ type: 'steerQueued', id: 'q2', stop: false }]);
+  await t.page.focus('.queue-item:nth-child(3) [aria-label="Edit this message"]');
+  await t.page.keyboard.down('Alt');
+  await t.page.keyboard.press('ArrowUp');
+  await t.page.keyboard.up('Alt');
+  assert.deepEqual(await t.posted('scheduledMove'), [{ type: 'scheduledMove', id: 'q3', index: 1 }]);
+  await t.page.click('.queue-item:nth-child(3) [aria-label="Remove this message from the queue"]');
+  assert.deepEqual(await t.posted('scheduledCancel'), [{ type: 'scheduledCancel', id: 'q3' }]);
+  await t.host({ type: 'patch', patch: { scheduled: scheduled.filter((m) => m.id !== 'q3') } });
+  await t.page.waitForSelector('.queue-undo');
+  await t.page.click('.queue-undo');
+  const [restore] = await t.posted('scheduledRestore');
+  assert.equal(restore.item.id, 'q3');
+  assert.equal(restore.item.text, 'Then update the CHANGELOG');
+
+  // Ctrl+Enter in the message box steers; Enter queues.
+  await t.clearPosted();
+  await t.page.focus('.input-box textarea');
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.up('Control');
+  assert.deepEqual(await t.posted('steer'), [{ type: 'steer', text: 'Use Decimal, not float', stop: false }]);
+
+  // An engine that cannot take a message mid-reply asks first, then stops the reply and sends.
+  await t.host({ type: 'patch', patch: { scheduled, capabilities: { ...conversation.capabilities, steer: false } } });
+  await t.page.waitForFunction(() => document.querySelector('.queue-item:nth-child(2) .queue-steer')?.textContent === 'Stop and send');
+  await t.page.type('.input-box textarea', 'Verify the signature first');
+  await t.clearPosted();
+  await t.page.keyboard.down('Control');
+  await t.page.keyboard.press('Enter');
+  await t.page.keyboard.up('Control');
+  await t.page.waitForSelector('.queue-ask');
+  assert.match(await t.text('.queue-ask p'), /^(opencode|OpenCode \d) can't take a message during a reply\. To send “Verify the signature first” now, OpenHub stops this reply and sends it straight after\./);
+  assert.deepEqual((await t.posted()).filter((m) => m.type === 'steer' || m.type === 'send'), []);
+  await t.shot('82-queue-stop-and-send-dark');
+  await t.page.click('.queue-ask-check input');
+  await t.page.click('.queue-ask .btn.primary');
+  assert.deepEqual((await t.posted()).filter((m) => m.type === 'steer' || m.type === 'steerNoAsk'), [
+    { type: 'steerNoAsk', engine: 'opencode', on: true },
+    { type: 'steer', text: 'Verify the signature first', stop: true },
+  ]);
+  // Keep it queued: the message waits its turn like any other.
+  await t.clearPosted();
+  await t.page.hover('.queue-item:nth-child(1)');
+  await t.page.click('.queue-item:nth-child(1) .queue-steer');
+  await t.page.waitForSelector('.queue-ask');
+  await t.page.click('.queue-ask .btn.quiet');
+  await t.page.waitForSelector('.queue-ask', { hidden: true });
+  assert.deepEqual((await t.posted()).filter((m) => m.type.startsWith('steer')), []);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('steering messages: labelled where the agent read them, and waiting until it does', async () => {
+  const t = await open('dark', 400, 760);
+  const base = conversation.messages;
+  const steps = base.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'tool').length;
+  const steer = { id: 'mS', sessionId: 'ses_1', role: 'user', createdAt: Date.now(), parts: [{ id: 'pS', type: 'text', text: "Don't touch the public API of refund.ts" }] };
+  const after = { id: 'mA', sessionId: 'ses_1', role: 'assistant', createdAt: Date.now() + 1, parts: [{ id: 'pA', type: 'text', text: 'Understood: only the internal helper changes.' }] };
+  await t.host({ type: 'state', state: { ...conversation, activity: 'busy', messages: [...base, steer, after], steered: ['mS'], steering: [{ id: 'x1', sessionId: 'ses_1', text: 'Use Decimal, not float' }] } });
+  await t.page.waitForSelector('.msg.user.steered .steer-label');
+  const labels = await t.page.$$eval('.msg.user.steered .steer-label', (els) => els.map((e) => e.textContent.trim()));
+  assert.equal(labels[0], steps ? `Steered in after ${steps} ${steps === 1 ? 'step' : 'steps'}` : 'Steered in while it worked');
+  assert.equal(labels[1], 'Reaches the agent after its current step');
+  assert.equal(await t.text('.msg.user.steered.pending .bubble'), 'Use Decimal, not float');
+  await t.page.evaluate(() => document.querySelector('.msg.user.steered').scrollIntoView({ block: 'center' }));
+  await t.shot('83-steered-dark');
+  // Read by the agent: the waiting one goes.
+  await t.host({ type: 'patch', patch: { steering: [] } });
+  await t.page.waitForSelector('.msg.user.steered.pending', { hidden: true });
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('html previews: drawn in the chat, without scripts, forms or anything that leaves their box', async () => {
   const t = await open('dark', 440, 820);
   await t.page.evaluate(() => (window.__pwned = 0));

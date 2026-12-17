@@ -14,6 +14,7 @@ import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useCh
 import { Requests } from './components/Requests';
 import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
+import { Queue } from './components/Queue';
 import { shortAge } from './format';
 import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
 import { IconAwake, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
@@ -290,7 +291,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} />
+          <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} />
         )}
 
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
@@ -327,6 +328,7 @@ export function App() {
       <Requests permissions={s.permissions} questions={s.questions} />
       {panel === 'none' && !detail && <AttentionBanner s={s} />}
       <Scheduled s={s} />
+      <Queue s={s} />
       <Composer s={s} agents={agents} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );

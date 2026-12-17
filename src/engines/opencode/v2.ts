@@ -635,6 +635,17 @@ export class OpencodeV2 {
     await this.client.post(`api/session/${sessionId}/command`, { name, text: args, ...(files.length ? { files } : {}) });
   }
 
+  /**
+   * "Steer now": a prompt sent while the session works goes to its inbox, and the server hands
+   * it to the model after the current step, in the same turn. When the session is not working
+   * the caller sends the message as usual.
+   */
+  async steer(sessionId: string, input: PromptInput): Promise<boolean> {
+    if ((await this.sessionActivity(sessionId)) === 'idle') return false;
+    await this.sendPrompt(sessionId, input);
+    return true;
+  }
+
   async abort(sessionId: string): Promise<void> {
     // Stop means everything of the turn: the agents it left working in the background too.
     const agents = this.subagents.running(sessionId);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filesChangedFrom, messageActions, promptText } from '../../src/shared/rewind';
 import type { ChatMessage, EngineCapabilities, Part } from '../../src/shared/types';
 
-const caps = (over: Partial<EngineCapabilities>): EngineCapabilities => ({ agents: false, fork: true, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, ...over });
+const caps = (over: Partial<EngineCapabilities>): EngineCapabilities => ({ agents: false, fork: true, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, steer: false, ...over });
 const msg = (id: string, role: 'user' | 'assistant', parts: Part[] = [], extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, sessionId: 's', role, createdAt: 0, parts, ...extra });
 const tool = (name: string, input: unknown, status: 'completed' | 'error' = 'completed'): Part => ({ id: `p${Math.random()}`, type: 'tool', tool: name, callId: 'c', status, input });
 

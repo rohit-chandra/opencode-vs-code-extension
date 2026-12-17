@@ -183,3 +183,28 @@ export const IconAwake = svg(
     <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1" />
   </>,
 );
+/** An arrow up to a bar: hand a message to the agent now, while it works ("Steer now"). */
+export const IconSteer = svg(
+  <>
+    <path d="M2.5 8h8M7.5 4.5 11 8l-3.5 3.5" />
+    <path d="M13.5 3.5v9" />
+  </>,
+);
+/** Lines waiting their turn: the queue of messages sent while a reply is written. */
+export const IconQueue = svg(
+  <>
+    <path d="M2.5 4h11M2.5 8h7M2.5 12h4.5" />
+    <path d="m11 10.5 2 1.5-2 1.5" />
+  </>,
+);
+/** Six dots: a handle to drag something to another place in a list. */
+export const IconGrip = svg(
+  <>
+    <circle cx="6" cy="4" r=".6" />
+    <circle cx="10" cy="4" r=".6" />
+    <circle cx="6" cy="8" r=".6" />
+    <circle cx="10" cy="8" r=".6" />
+    <circle cx="6" cy="12" r=".6" />
+    <circle cx="10" cy="12" r=".6" />
+  </>,
+);

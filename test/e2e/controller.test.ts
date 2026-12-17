@@ -622,8 +622,8 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     let v = await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant'), 30_000, 'reply started');
     const session = v.sessionId!;
     await controller.handleMessage({ type: 'send', text: '/later next and now the follow-up' });
-    expect(host.view!.notice!.text).toBe('It will be sent when this reply is done.');
-    expect(host.view!.scheduled).toMatchObject([{ text: 'and now the follow-up', sessionId: session }]);
+    // It shows under Queued, over the message box: no notice needed.
+    expect(host.view!.scheduled).toMatchObject([{ text: 'and now the follow-up', sessionId: session, queued: true }]);
     // Still the first reply: nothing was interrupted.
     expect(host.view!.messages.filter((m) => m.role === 'user')).toHaveLength(1);
     v = await host.until((s) => s.messages.filter((m) => m.role === 'user').length === 2 && s.scheduled.length === 0, 60_000, 'the queued message to follow');
@@ -679,13 +679,74 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant'), 30_000, 'reply started');
     // Enter, or a click on Send, while the reply is still running.
     await controller.handleMessage({ type: 'send', text: 'and one more thing' });
-    expect(host.view!.notice).toMatchObject({ level: 'info', text: 'It will be sent when this reply is done.' });
-    expect(host.view!.scheduled).toMatchObject([{ text: 'and one more thing' }]);
+    expect(host.view!.scheduled).toMatchObject([{ text: 'and one more thing', queued: true }]);
     expect(host.view!.messages.filter((m) => m.role === 'user')).toHaveLength(1);
     const v = await host.until((s) => s.messages.filter((m) => m.role === 'user').length === 2 && s.scheduled.length === 0, 60_000, 'the second message to follow');
     expect(texts(v.messages.filter((m) => m.role === 'user')[1].parts).join('')).toBe('and one more thing');
     expect(v.messages.filter((m) => m.role === 'assistant')[0].completedAt).toBeDefined();
     await host.until((s) => s.activity === 'idle', 60_000, 'its reply');
+  });
+
+  it('the queue: change a message where it is, reorder, remove and undo, send later', async () => {
+    controller.scheduleRetryMs = 300;
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: 'count slowly and carefully from one to twenty please [[slow]]' });
+    await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant'), 30_000, 'reply started');
+    for (const t of ['first queued', 'second queued', 'third queued']) await controller.handleMessage({ type: 'send', text: t });
+    const order = () => host.view!.scheduled.filter((m) => m.queued).sort((a, b) => a.sendAt - b.sendAt).map((m) => m.text);
+    expect(order()).toEqual(['first queued', 'second queued', 'third queued']);
+    const [first, second, third] = [...host.view!.scheduled].sort((a, b) => a.sendAt - b.sendAt);
+    // Edit in place: the message box is left alone.
+    const posted = host.posted.length;
+    await controller.handleMessage({ type: 'scheduledUpdate', id: second.id, text: '  second, changed  ' });
+    expect(order()).toEqual(['first queued', 'second, changed', 'third queued']);
+    expect(host.posted.slice(posted).some((m) => m.type === 'insertText')).toBe(false);
+    // Reorder: the third goes first, then the first goes last.
+    await controller.handleMessage({ type: 'scheduledMove', id: third.id, index: 0 });
+    expect(order()).toEqual(['third queued', 'first queued', 'second, changed']);
+    await controller.handleMessage({ type: 'scheduledMove', id: first.id, index: 5 });
+    expect(order()).toEqual(['third queued', 'second, changed', 'first queued']);
+    // Remove, then Undo puts it back where it was.
+    const removed = host.view!.scheduled.find((m) => m.id === second.id)!;
+    await controller.handleMessage({ type: 'scheduledCancel', id: second.id });
+    expect(order()).toEqual(['third queued', 'first queued']);
+    await controller.handleMessage({ type: 'scheduledRestore', item: removed });
+    expect(order()).toEqual(['third queued', 'second, changed', 'first queued']);
+    // Send later takes it off the queue and onto the Scheduled list.
+    await controller.handleMessage({ type: 'scheduledReschedule', id: first.id, at: Date.now() + 3600_000 });
+    expect(order()).toEqual(['third queued', 'second, changed']);
+    expect(host.view!.scheduled.find((m) => m.id === first.id)).toMatchObject({ queued: undefined });
+    await controller.handleMessage({ type: 'scheduledCancel', id: first.id });
+    // An emptied text with nothing attached removes it.
+    await controller.handleMessage({ type: 'scheduledUpdate', id: second.id, text: '   ' });
+    expect(order()).toEqual(['third queued']);
+    // What is left goes out, in order, once the reply is done.
+    const v = await host.until((s) => s.scheduled.length === 0 && s.messages.filter((m) => m.role === 'user').length === 2, 60_000, 'the queue to be sent');
+    expect(texts(v.messages.filter((m) => m.role === 'user')[1].parts).join('')).toBe('third queued');
+    await host.until((s) => s.activity === 'idle', 60_000, 'its reply');
+  });
+
+  it('Stop and send, on an engine that cannot take a message during a reply (OpenCode 1)', async () => {
+    controller.scheduleRetryMs = 300;
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.capabilities.steer).toBe(false);
+    await controller.handleMessage({ type: 'send', text: 'count slowly and carefully from one to twenty please [[slow]]' });
+    await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant'), 30_000, 'reply started');
+    await controller.handleMessage({ type: 'send', text: 'waits behind' });
+    // From the message box (Ctrl+Enter, after the card): the reply stops, and this goes first.
+    await controller.handleMessage({ type: 'steer', text: 'STOP_AND_SEND_MARKER', stop: true });
+    let v = await host.until((s) => s.messages.filter((m) => m.role === 'user').length === 2, 60_000, 'stop and send');
+    expect(texts(v.messages.filter((m) => m.role === 'user')[1].parts).join('')).toBe('STOP_AND_SEND_MARKER');
+    // The other one was not held by the stop: it follows.
+    v = await host.until((s) => s.messages.filter((m) => m.role === 'user').length === 3 && s.scheduled.length === 0, 60_000, 'the one behind it');
+    expect(texts(v.messages.filter((m) => m.role === 'user')[2].parts).join('')).toBe('waits behind');
+    await host.until((s) => s.activity === 'idle', 60_000, 'its reply');
+    // "Don't ask again" is remembered per engine.
+    await controller.handleMessage({ type: 'steerNoAsk', engine: 'opencode', on: true });
+    expect(host.view!.steerNoAsk).toEqual(['opencode']);
+    expect(host.state.get('steer.stopWithoutAsking')).toEqual(['opencode']);
+    await controller.handleMessage({ type: 'steerNoAsk', engine: 'opencode', on: false });
+    expect(host.view!.steerNoAsk).toEqual([]);
   });
 
   it('a message the server refuses does not leave the chat stuck on "working": Enter and Send work again', async () => {
@@ -869,6 +930,42 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     v = await host.until((s) => s.engine === 'opencode' && !s.loading, 20_000, 'back to opencode');
     expect(v.sessions.length).toBeGreaterThan(0);
     expect(host.state.get('engine')).toBe('opencode');
+  });
+
+  it('Steer now on Direct BYOK: the agent reads the message in the same turn, and it is labelled', async () => {
+    await controller.handleMessage({ type: 'setEngine', engine: 'direct' });
+    await host.until((s) => s.engine === 'direct' && !s.loading && !!s.model, 20_000, 'direct engine');
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.capabilities.steer).toBe(true);
+    const sentAt = mock.log.length;
+    await controller.handleMessage({ type: 'send', text: 'count slowly and carefully from one to twenty please [[slow]]' });
+    await host.until((s) => s.activity !== 'idle' && s.messages.some((m) => m.role === 'assistant' && m.parts.length > 0), 30_000, 'reply started');
+    let statuses = 0;
+    const seen = host.posted.length;
+    await controller.handleMessage({ type: 'steer', text: 'STEER_MARKER and keep it short' });
+    // Handed over, not queued; shown as waiting until the agent reads it.
+    expect(host.view!.scheduled).toEqual([]);
+    expect(host.view!.steering).toMatchObject([{ text: 'STEER_MARKER and keep it short' }]);
+    const v = await host.until((s) => s.activity === 'idle' && s.steering.length === 0 && s.messages.filter((m) => m.role === 'user').length === 2, 60_000, 'the steered turn to end');
+    const users = v.messages.filter((m) => m.role === 'user');
+    expect(users[1].steered).toBe(true);
+    expect(v.steered).toContain(users[1].id);
+    // Answered in the same turn: the reply goes on after it.
+    expect(v.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(texts(v.messages[3].parts).join('')).toContain('STEER_MARKER');
+    const bodies = JSON.stringify(mock.log.slice(sentAt).map((l) => l.body));
+    expect(bodies).toContain('The user sent a new message while you were working:\\nSTEER_MARKER');
+    for (const m of host.posted.slice(seen)) if (m.type === 'patch' && m.patch.activity === 'idle') statuses++;
+    expect(statuses).toBe(1);
+    // The label stays when the conversation is opened again.
+    const sid = v.sessionId!;
+    await controller.handleMessage({ type: 'newSession' });
+    expect(host.view!.steered).toEqual([]);
+    await controller.handleMessage({ type: 'switchSession', sessionId: sid });
+    await host.until((s) => s.sessionId === sid && s.messages.length === 4, 10_000, 'session reopened');
+    expect(host.view!.steered).toContain(users[1].id);
+    await controller.handleMessage({ type: 'setEngine', engine: 'opencode' });
+    await host.until((s) => s.engine === 'opencode' && !s.loading, 20_000, 'back to opencode');
   });
 
   it('shows the models an engine listed last time at once, and replaces them when the fresh list arrives', async () => {

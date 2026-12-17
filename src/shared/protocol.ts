@@ -15,6 +15,7 @@ import type {
   McpServerInfo,
   ModelRef,
   ScheduledMessage,
+  SteerMessage,
   PermissionReply,
   PermissionRequest,
   ProviderInfo,
@@ -100,6 +101,12 @@ export interface ViewState {
   notify: NotifySettings;
   /** Keeping the computer from sleeping while agents work: the setting, and whether it is held now. */
   keepAwake: AwakeState;
+  /** Messages handed to the agent while it works ("Steer now") that it has not read yet. */
+  steering: SteerMessage[];
+  /** Ids of the open conversation's user messages that were steering messages (labelled as such). */
+  steered: string[];
+  /** Engines for which "Stop and send" goes ahead without asking (`capabilities.steer` false). */
+  steerNoAsk: EngineId[];
 }
 
 export type HostToWebview =
@@ -130,6 +137,17 @@ export type WebviewToHost =
   | { type: 'scheduledCancel'; id: string }
   /** Take a scheduled message back into the message box to change it. */
   | { type: 'scheduledEdit'; id: string }
+  /** Change a queued message's text where it is. */
+  | { type: 'scheduledUpdate'; id: string; text: string }
+  /** Move a queued message to `index` in its conversation's queue. */
+  | { type: 'scheduledMove'; id: string; index: number }
+  /** Undo of Remove: put the message back. */
+  | { type: 'scheduledRestore'; item: ScheduledMessage }
+  /** Hand the message box's text to the agent while it works; `stop`: stop the reply first and send it next. */
+  | { type: 'steer'; text: string; stop?: boolean }
+  | { type: 'steerQueued'; id: string; stop?: boolean }
+  /** "Don't ask again" on the Stop and send card. */
+  | { type: 'steerNoAsk'; engine: EngineId; on: boolean }
   /** The user has started writing a message (sent once per message, not per key). */
   | { type: 'composing' }
   | { type: 'abort' }

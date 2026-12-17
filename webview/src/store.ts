@@ -15,7 +15,7 @@ export const send = (message: WebviewToHost): void => vscode.postMessage(message
 const EMPTY: ViewState = {
   engine: 'opencode',
   engines: [],
-  capabilities: { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false },
+  capabilities: { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, steer: false },
   sessions: [],
   folder: undefined,
   otherSessions: [],
@@ -59,6 +59,9 @@ const EMPTY: ViewState = {
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
   keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
+  steering: [],
+  steered: [],
+  steerNoAsk: [],
 };
 
 /** A side question as the sheet shows it. */

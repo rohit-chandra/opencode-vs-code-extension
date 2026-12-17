@@ -731,6 +731,33 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
   const bodyWith = (text: string) => mock.log.filter((l) => l.path === '/messages' && JSON.stringify(l.body.messages).includes(text)).pop()!.body;
   const replies = (rec: ReturnType<typeof record>, sessionId: string) => rec.messages(sessionId).filter((m) => m.role === 'assistant');
 
+  it('Steer now: a message written while Claude works is read after the current tool call, in the same reply', async () => {
+    ctx.settings.approvals = 'auto';
+    onTestFinished(() => void delete ctx.settings.approvals);
+    expect(engine.capabilities.steer).toBe(true);
+    const rec = record(engine);
+    const session = await engine.createSession();
+    await engine.sendPrompt(session.id, { text: 'run it [[tool:Bash {"command":"sleep 2; echo slept-before-steer","description":"wait a moment"}]]', attachments: [], model });
+    await rec.waitFor('part.updated', (e) => e.sessionId === session.id && e.part.type === 'tool', 60_000);
+    expect(await engine.steer(session.id, { id: 'steer-1', text: 'STEER_CLAUDE_MARKER', attachments: [], model })).toBe(true);
+    await rec.waitIdle(session.id, 100_000);
+    const messages = rec.messages(session.id);
+    // Read where it was read: after the tool's result, with the reply going on in a message of its own.
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(messages[1].parts.some((p) => p.type === 'tool')).toBe(true);
+    expect(messages[2]).toMatchObject({ steered: true, checkpoint: true });
+    expect(messages[2].parts).toMatchObject([{ type: 'text', text: 'STEER_CLAUDE_MARKER' }]);
+    expect(messages[3].error).toBeUndefined();
+    // One request carried both the tool's result and the new message.
+    const sent = sentWith('STEER_CLAUDE_MARKER');
+    expect(sent).toContain('slept-before-steer');
+    // One reply: idle was said once.
+    expect(rec.events.filter((e) => e.type === 'session.status' && e.sessionId === session.id && e.activity === 'idle')).toHaveLength(1);
+    expect(rec.events.some((e) => e.type === 'steer.returned')).toBe(false);
+    // Nothing to steer once the reply is over.
+    expect(await engine.steer(session.id, { id: 'steer-2', text: 'too late', attachments: [], model })).toBe(false);
+  });
+
   it('answers later messages from the same process, without waiting for the MCP servers again', async () => {
     const rec = record(engine);
     const session = await engine.createSession();

@@ -49,9 +49,10 @@ interface OcEvent {
 /** How often the credentials file is checked for a sign-in made outside the extension. */
 const CREDENTIAL_POLL_MS = 1500;
 
-const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true };
+const CAPABILITIES: EngineCapabilities = { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true, steer: false };
 /** OpenCode 2 has no share links in its API. */
-const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false };
+// OpenCode 2 takes a message while it works (its inbox) and hands it to the model after the current step.
+const CAPABILITIES_V2: EngineCapabilities = { ...CAPABILITIES, share: false, steer: true };
 
 export class OpencodeEngine implements Engine {
   readonly id = 'opencode' as const;
@@ -744,6 +745,11 @@ export class OpencodeEngine implements Engine {
         this.emitter.fire({ type: 'error', sessionId, message: errorMessage(err) });
         this.emitter.fire({ type: 'session.status', sessionId, activity: 'idle' });
       });
+  }
+
+  /** OpenCode 2 only (`capabilities.steer`); OpenCode 1 cannot take a message during a reply. */
+  async steer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
+    return this.v2 ? this.v2.steer(sessionId, input) : false;
   }
 
   async abort(sessionId: string): Promise<void> {

@@ -310,6 +310,16 @@ export class ClaudeProcess {
     });
   }
 
+  /**
+   * Hand the CLI another message while it answers: it reads it after the current tool call and
+   * answers it in the same reply. False when it is not answering (or has gone).
+   */
+  inject(line: string): boolean {
+    if (!this.current || this.exit || this.child.stdin.destroyed) return false;
+    this.write(line);
+    return true;
+  }
+
   private write(line: string | object): void {
     if (this.exit || this.child.stdin.destroyed) return;
     this.child.stdin.write((typeof line === 'string' ? line : JSON.stringify(line)) + '\n');

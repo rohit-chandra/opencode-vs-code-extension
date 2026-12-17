@@ -9,7 +9,7 @@ import type { McpManager, McpTool } from '../../mcp/manager';
 import { toEffortLevels } from '../../shared/effort';
 import { ASK_USER_TOOL } from '../../shared/questions';
 import { totalTokens } from '../../shared/types';
-import type { EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, ProviderInfo } from '../../shared/types';
+import type { EffortLevel, EngineCapabilities, McpServerInfo, ModelInfo, ModelRef, PromptInput, ProviderInfo } from '../../shared/types';
 import { dropOldestTurns, isContextOverflow, startForBudget } from './context';
 import { resolveProvider, secretKeyFor } from './presets';
 import type { ProviderConfig } from './presets';
@@ -61,6 +61,7 @@ export class DirectEngine extends LocalEngine {
     permissions: true,
     providerAuth: false,
     remoteSessions: false,
+    steer: true,
   };
 
   private modelCache = new Map<string, { at: number; models: ModelInfo[]; error?: string }>();
@@ -306,7 +307,13 @@ export class DirectEngine extends LocalEngine {
       if (result.text) reply.push({ type: 'text', text: result.text });
       for (const c of result.toolCalls) reply.push({ type: 'tool_call', id: c.id, name: c.name, args: c.args });
       if (reply.length) wire.push({ role: 'assistant', blocks: reply });
-      if (result.toolCalls.length === 0) return;
+      if (result.toolCalls.length === 0) {
+        // The user handed the agent a message while it was answering: answer that too, in this turn.
+        if (!this.hasSteering(session.info.id)) return;
+        wire.push({ role: 'user', blocks: await steerBlocks(this.landSteering(turn)) });
+        assistant.breakText();
+        continue;
+      }
 
       const results: WireBlock[] = [];
       for (const call of result.toolCalls) {
@@ -353,9 +360,23 @@ export class DirectEngine extends LocalEngine {
           done(err instanceof Error ? err.message : String(err), true);
         }
       }
-      wire.push({ role: 'user', blocks: results });
+      // A message the user handed over while the tools ran goes with their results, like Claude Code does.
+      const steered = this.hasSteering(session.info.id) ? await steerBlocks(this.landSteering(turn)) : [];
+      wire.push({ role: 'user', blocks: [...results, ...steered] });
       assistant.breakText();
     }
     assistant.notice('warn', `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.`);
   }
+}
+
+/** What the model is given for messages the user handed over while it worked ("Steer now"). */
+async function steerBlocks(inputs: PromptInput[]): Promise<WireBlock[]> {
+  const blocks: WireBlock[] = [];
+  for (const input of inputs) {
+    const resolved = await Promise.all(input.attachments.map(resolveAttachment));
+    const text = [input.text, attachmentsAsText(resolved)].filter(Boolean).join('\n\n');
+    blocks.push({ type: 'text', text: `The user sent a new message while you were working:\n${text}` });
+    for (const r of resolved) if (r.image) blocks.push({ type: 'image', mime: r.image.mime, data: r.image.data });
+  }
+  return blocks;
 }

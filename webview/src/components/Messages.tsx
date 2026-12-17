@@ -1,11 +1,12 @@
-import { Component, Fragment, h } from 'preact';
+import { Component, Fragment, createContext, h } from 'preact';
 import type { ComponentChildren, FunctionComponent } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { ChatMessage, ModelRef, Part } from '../../../src/shared/types';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ChatMessage, ModelRef, Part, SteerMessage } from '../../../src/shared/types';
+import { steeredLabel, steeredSteps } from '../../../src/shared/steer';
 import { compact, costSource, costText, tokensCached, tokensIn, tokensOut, usageDetail } from '../format';
 import { ShellCard } from './Shell';
 import { SelectionBar } from './Aside';
-import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconTerminal, IconTool, IconWarn } from '../icons';
+import { IconAgent, IconAside, IconQuote, IconBookmark, IconBrain, IconCheck, IconChevron, IconClock, IconClose, IconCopy, IconFile, IconFork, IconGlobe, IconImage, IconInfo, IconList, IconPencil, IconPlug, IconRefresh, IconRewind, IconSearch, IconSteer, IconTerminal, IconTool, IconWarn } from '../icons';
 import { splitPreviewPrompt } from '../../../src/shared/htmlPreview';
 import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, stepDuration, stepKind, stepLabel, stepPhrase, stepTarget } from '../../../src/shared/steps';
 import { agentTurn } from '../../../src/shared/subagents';
@@ -662,6 +663,65 @@ function RewindMenu({ message }: { message: ChatMessage }) {
   );
 }
 
+/** The steering messages of the open conversation, with the steps taken before each was read. */
+const SteeredContext = createContext<Map<string, number>>(new Map());
+
+/** A message of the user's; a steering message is labelled with when the agent read it. */
+function UserMessage({ message }: { message: ChatMessage }) {
+  const steered = useContext(SteeredContext);
+  const isSteer = steered.has(message.id) || !!message.steered;
+  const files = message.parts.filter((p) => p.type === 'file');
+  // `/preview` adds instructions for the model after a marker; the bubble shows what the user typed.
+  const { text, preview } = splitPreviewPrompt(
+    message.parts
+      .filter((p): p is Extract<Part, { type: 'text' }> => p.type === 'text')
+      .map((p) => p.text)
+      .join('\n\n'),
+  );
+  return (
+    <div class={`msg user ${isSteer ? 'steered' : ''}`} data-message-id={message.id}>
+      {isSteer && (
+        <div class="steer-label">
+          <IconSteer size={11} /> {steeredLabel(steered.get(message.id))}
+        </div>
+      )}
+      {text && (
+        <div class="bubble-row">
+          <div class="bubble">
+            {text}
+            {preview && (
+              <span class="bubble-tag" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
+                HTML preview
+              </span>
+            )}
+          </div>
+          {/* After the bubble: the button sits on the message's top right corner. */}
+          {!message.id.startsWith('local_') && <RewindMenu message={message} />}
+        </div>
+      )}
+      {files.length > 0 && <div class="chips">{files.map((p) => <FileChip key={p.id} part={p as Extract<Part, { type: 'file' }>} />)}</div>}
+    </div>
+  );
+}
+
+/** Messages handed to the agent that it has not read yet: they wait at the end of the reply. */
+function SteeringPending({ steering }: { steering: SteerMessage[] }) {
+  return (
+    <>
+      {steering.map((m) => (
+        <div key={m.id} class="msg user steered pending" aria-live="polite">
+          <div class="steer-label">
+            <span class="spinner small" /> Reaches the agent after its current step
+          </div>
+          <div class="bubble-row">
+            <div class="bubble">{m.text}</div>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 /**
  * One message. A reply is drawn by its turn (see `Turn`), which says which parts to show here
  * (`parts`) and whether the turn's footer goes under it (`foot`: the turn's replies as one).
@@ -679,35 +739,7 @@ const Message = memo(function Message({ message, live, parts, foot }: { message:
       </div>
     );
   }
-  if (message.role === 'user') {
-    const files = message.parts.filter((p) => p.type === 'file');
-    // `/preview` adds instructions for the model after a marker; the bubble shows what the user typed.
-    const { text, preview } = splitPreviewPrompt(
-      message.parts
-        .filter((p): p is Extract<Part, { type: 'text' }> => p.type === 'text')
-        .map((p) => p.text)
-        .join('\n\n'),
-    );
-    return (
-      <div class="msg user" data-message-id={message.id}>
-        {text && (
-          <div class="bubble-row">
-            <div class="bubble">
-              {text}
-              {preview && (
-                <span class="bubble-tag" title="Sent with /preview: the model is asked to answer with a visual that is drawn in the chat">
-                  HTML preview
-                </span>
-              )}
-            </div>
-            {/* After the bubble: the button sits on the message's top right corner. */}
-            {!message.id.startsWith('local_') && <RewindMenu message={message} />}
-          </div>
-        )}
-        {files.length > 0 && <div class="chips">{files.map((p) => <FileChip key={p.id} part={p as Extract<Part, { type: 'file' }>} />)}</div>}
-      </div>
-    );
-  }
+  if (message.role === 'user') return <UserMessage message={message} />;
   const shown = parts ?? message.parts;
   const u = foot?.usage;
   const empty = message.parts.length === 0 && !message.error;
@@ -1080,7 +1112,8 @@ function useFollowEnd(sessionId: string | undefined) {
   return { scroller, content, jump, onScroll, pin, toEnd };
 }
 
-export function MessageList({ messages, busy, canRetry }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean }) {
+export function MessageList({ messages, busy, canRetry, steered = [], steering = [] }: { messages: ChatMessage[]; busy: boolean; canRetry: boolean; steered?: string[]; steering?: SteerMessage[] }) {
+  const steeredMap = useMemo(() => steeredSteps(messages, new Set(steered)), [messages, steered]);
   const { scroller, content, jump, onScroll, pin, toEnd } = useFollowEnd(messages[0]?.sessionId);
   const lastId = messages[messages.length - 1]?.id;
   // The reply being written: a command card run in the middle of a reply does not take its place.
@@ -1128,7 +1161,8 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
     <div class="messages-wrap">
       <FindBar />
       <div class="messages" ref={scroller} onScroll={onScroll} onClick={onClick}>
-        <div class="messages-list" ref={content}>
+        <SteeredContext.Provider value={steeredMap}>
+          <div class="messages-list" ref={content}>
           {chunks.map((c, i) => {
             const beforeModel = model;
             model = lastModel(c) ?? model;
@@ -1144,7 +1178,9 @@ export function MessageList({ messages, busy, canRetry }: { messages: ChatMessag
               </button>
             </div>
           )}
-        </div>
+          {steering.length > 0 && <SteeringPending steering={steering} />}
+          </div>
+        </SteeredContext.Provider>
       </div>
       <SelectionBar scroller={scroller} />
       {jump && (

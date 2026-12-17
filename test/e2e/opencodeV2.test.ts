@@ -259,6 +259,28 @@ describe.skipIf(!bin)('opencode engine on OpenCode 2 (real `opencode serve` + mo
     expect(history).toMatchObject({ id: tool.id, status: 'completed' });
   });
 
+  it('Steer now: a message sent while it works goes to the inbox and is read after the current step', async () => {
+    expect(engine.capabilities.steer).toBe(true);
+    const rec = record(engine);
+    const session = await engine.createSession();
+    const asked = rec.waitFor('permission.asked', (e) => e.request.sessionId === session.id);
+    await engine.sendPrompt(session.id, { text: 'run it [[tool:shell {"command":"sleep 2; echo slept-before-steer"}]]', attachments: [], model: MODEL });
+    const { request } = await asked;
+    await engine.replyPermission(session.id, request.id, 'once');
+    await sleep(500);
+    expect(await engine.steer(session.id, { id: 'steer-1', text: 'STEER_V2_MARKER', attachments: [], model: MODEL })).toBe(true);
+    await rec.waitIdle(session.id, 60_000);
+    await sleep(500);
+    // The next model call after the tool carried the tool's result and the new message together.
+    const after = requests('STEER_V2_MARKER')[0];
+    expect(JSON.stringify(after.body.messages)).toContain('slept-before-steer');
+    expect(after.body.messages!.at(-1)).toMatchObject({ role: 'user' });
+    const users = (await engine.getMessages(session.id)).filter((m) => m.role === 'user');
+    expect(users.map((m) => m.parts.find((p) => p.type === 'text')?.type === 'text' && (m.parts.find((p) => p.type === 'text') as { text: string }).text)).toEqual([expect.stringContaining('run it'), 'STEER_V2_MARKER']);
+    // Idle: nothing to steer, the chat sends it as usual.
+    expect(await engine.steer(session.id, { id: 'steer-2', text: 'too late', attachments: [], model: MODEL })).toBe(false);
+  });
+
   it('follows the sub-agents a reply starts in the background until each has reported', async () => {
     const rec = record(engine);
     const session = await engine.createSession();

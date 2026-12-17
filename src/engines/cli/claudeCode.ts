@@ -83,7 +83,7 @@ const SPARE = '(next new conversation)';
 
 export class ClaudeCodeEngine extends LocalEngine {
   readonly id = 'claude-code' as const;
-  readonly capabilities: EngineCapabilities = {
+  private readonly caps: EngineCapabilities = {
     agents: false,
     fork: true,
     forkAt: true,
@@ -98,7 +98,17 @@ export class ClaudeCodeEngine extends LocalEngine {
     permissions: true,
     providerAuth: false,
     remoteSessions: false,
+    steer: false,
   };
+  /**
+   * With a process kept open per session (the default), a message written to it while Claude
+   * works is read after the current tool call, in the same turn ("Steer now"). A process per
+   * message has its stdin closed by then.
+   */
+  private readonly capsKept: EngineCapabilities = { ...this.caps, steer: true };
+  get capabilities(): EngineCapabilities {
+    return this.keepsProcess() ? this.capsKept : this.caps;
+  }
 
   /** Claude Code keeps every conversation in `~/.claude/projects`; the history here and `claude --resume` are one. */
   protected override readonly cliRefKey = 'claudeSessionId';
@@ -469,6 +479,13 @@ export class ClaudeCodeEngine extends LocalEngine {
     return args;
   }
 
+  /** "Steer now": the message goes straight to the process that is answering; it is placed when the CLI repeats it. */
+  protected override async onSteer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
+    const proc = this.procs.get(sessionId);
+    if (!proc) return false;
+    return proc.inject(await userLine(input));
+  }
+
   /** Whether one `claude` process is kept open per session (the setting; on unless switched off). */
   private keepsProcess(): boolean {
     return this.ctx.config<boolean>('claudeCode.keepProcess', true) !== false;
@@ -676,6 +693,19 @@ export class ClaudeCodeEngine extends LocalEngine {
 
   private onTurnEvent(turn: Turn, translator: ClaudeStreamTranslator, ev: Record<string, unknown>, resumeAt: string | undefined): void {
     const { session } = turn;
+    // The CLI repeats a message it was handed during the reply (`--replay-user-messages`) at the
+    // moment it reads it: that is where it goes in the conversation.
+    if (ev.type === 'user' && ev.isReplay === true && !ev.parent_tool_use_id && turn.user.checkpoint && this.hasSteering(session.info.id)) {
+      this.landSteering(turn, 1);
+      const steered = session.messages[session.messages.length - 2];
+      if (steered?.role === 'user' && typeof ev.uuid === 'string') {
+        const at = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
+        session.meta.checkpoints = { ...checkpointsOf(session.meta), [steered.id]: { uuid: ev.uuid, ...(at ? { resumeAt: at } : {}) } };
+        steered.checkpoint = true;
+        this.emit({ type: 'message.updated', message: structuredClone(steered) });
+      }
+      return;
+    }
     translator.handle(ev);
     this.noteCheckpoint(turn, ev, resumeAt);
     // Keep the CLI's session id from the first event, so --resume works even if VS Code closes mid-reply.

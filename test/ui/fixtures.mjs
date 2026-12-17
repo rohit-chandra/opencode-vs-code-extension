@@ -20,7 +20,7 @@ export const base = {
     { engine: 'codex', state: 'unavailable', detail: 'Codex CLI not found.' },
     { engine: 'vscode-lm', state: 'idle' },
   ],
-  capabilities: { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true },
+  capabilities: { agents: true, fork: true, forkAt: true, rewind: true, checkpointed: false, share: true, undo: true, compact: true, images: true, mcpToggle: true, permissions: true, providerAuth: true, remoteSessions: true, steer: true },
   folder: '/work/app',
   sessions: [
     { id: 'ses_1', engine: 'opencode', title: 'Refactor the auth middleware', createdAt: now - 3600_000, updatedAt: now - 120_000 },
@@ -76,6 +76,9 @@ export const base = {
   attention: [],
   notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
   keepAwake: { mode: 'agents', hours: 3, screen: false, holding: false },
+  steering: [],
+  steered: [],
+  steerNoAsk: [],
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

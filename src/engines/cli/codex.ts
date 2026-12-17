@@ -60,6 +60,7 @@ export class CodexEngine extends LocalEngine {
     permissions: false,
     providerAuth: false,
     remoteSessions: false,
+    steer: false,
   };
 
   private exe: string | undefined;

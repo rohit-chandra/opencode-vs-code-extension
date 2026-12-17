@@ -14,6 +14,7 @@ import { ModelPopup } from './ModelPopup';
 import type { PanelName } from './Panels';
 import { AgentRows, moveFocus } from './Pickers';
 import { WhenMenu } from './Scheduled';
+import { askStopAndSend } from './Queue';
 import { compact, contextAfter } from '../format';
 import { send, store } from '../store';
 
@@ -184,10 +185,15 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     store.setQuote(undefined);
     return `${quote.split('\n').map((l) => `> ${l}`).join('\n')}\n\n${value}`;
   };
-  const submit = (value = text) => {
+  const submit = (value = text, steer = false) => {
     if (!value.trim() && s.attachments.length === 0) return;
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
-    send({ type: 'send', text: withQuote(value) });
+    // Ctrl+Enter hands it to the agent now instead ("Steer now"); an engine that cannot take it mid-reply asks first.
+    if (steer && busy && shellCommand(value) === undefined) {
+      const text = withQuote(value);
+      if (s.capabilities.steer || s.steerNoAsk.includes(s.engine)) send({ type: 'steer', text, stop: !s.capabilities.steer });
+      else askStopAndSend({ text });
+    } else send({ type: 'send', text: withQuote(value) });
     history.current = -1;
     setText('');
     // A file search still on its way must not open its list over the emptied box and swallow the next Enter.
@@ -284,7 +290,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       // The box itself is the source of truth: a key pressed right after typing must not see an older text.
-      submit(input.current?.value ?? text);
+      submit(input.current?.value ?? text, e.ctrlKey || e.metaKey);
     }
     if (e.key === 'Escape' && busy) send({ type: 'abort' });
   };
@@ -584,7 +590,14 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             </button>
           )}
           {(!busy || !nothingToSend) && (
-            <button type="button" class="send" title={busy ? 'Send when this reply is done (Enter)' : 'Send (Enter)'} aria-label={busy ? 'Send when this reply is done' : 'Send'} disabled={nothingToSend} onClick={() => submit(input.current?.value ?? text)}>
+            <button
+              type="button"
+              class="send"
+              title={busy ? `Queue: send when this reply is done (Enter). ${s.capabilities.steer ? 'Steer now: the agent reads it after its current step' : 'Stop and send'} (Ctrl+Enter)` : 'Send (Enter)'}
+              aria-label={busy ? 'Queue, send when this reply is done' : 'Send'}
+              disabled={nothingToSend}
+              onClick={(e) => submit(input.current?.value ?? text, e.ctrlKey || e.metaKey)}
+            >
               <IconSend />
             </button>
           )}

@@ -53,10 +53,25 @@ export interface ToolPatch {
 export class AssistantWriter {
   private current: Extract<Part, { type: 'text' | 'reasoning' }> | undefined;
   private tools = new Map<string, ToolPart>();
+  /** The message each tool call's part is in: after a steering message the reply goes on in a new one. */
+  private owners = new Map<string, ChatMessage>();
   usage: TokenUsage = emptyUsage();
   private hasUsage = false;
 
-  constructor(readonly message: ChatMessage, private readonly emit: (event: EngineEvent) => void) {}
+  constructor(
+    /** The message being written; `continueIn` moves on to the next one. */
+    public message: ChatMessage,
+    private readonly emit: (event: EngineEvent) => void,
+  ) {}
+
+  /**
+   * Go on writing the reply in `next`: the user handed the agent a message while it worked
+   * (see `LocalEngine.landSteering`). Tool calls already started stay in their own message.
+   */
+  continueIn(next: ChatMessage): void {
+    this.current = undefined;
+    this.message = next;
+  }
 
   private append(type: 'text' | 'reasoning', delta: string): void {
     if (!delta) return;
@@ -90,15 +105,17 @@ export class AssistantWriter {
     if (!part) {
       part = { id: newId('prt'), type: 'tool', tool: patch.tool ?? 'tool', callId, status: patch.status ?? 'running', startedAt: Date.now() };
       this.tools.set(callId, part);
+      this.owners.set(callId, this.message);
       this.message.parts.push(part);
     }
+    const owner = this.owners.get(callId) ?? this.message;
     const { sub, ...rest } = patch;
     Object.assign(part, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
     if (rest.output) part.output = clipOutput(rest.output);
     // A fresh object every time: the copies already handed out must not change under their readers.
     if (sub) part.sub = { status: 'running', ...part.sub, ...Object.fromEntries(Object.entries(sub).filter(([, v]) => v !== undefined)) };
     if ((part.status === 'completed' || part.status === 'error') && !part.endedAt) part.endedAt = Date.now();
-    this.emit({ type: 'part.updated', sessionId: this.message.sessionId, messageId: this.message.id, part: { ...part } });
+    this.emit({ type: 'part.updated', sessionId: owner.sessionId, messageId: owner.id, part: { ...part } });
   }
 
   hasTool(callId: string): boolean {
@@ -179,6 +196,8 @@ export abstract class LocalEngine implements Engine {
   protected state: EngineStatus;
   private _store: LocalSessionStore | undefined;
   private running = new Map<string, AbortController>();
+  /** Messages handed to a working session (`steer`), oldest first, until the turn reads them. */
+  private inbox = new Map<string, (PromptInput & { id: string })[]>();
   private pendingPermissions = new Map<string, { sessionId: string; resolve: (reply: PermissionReply) => void }>();
 
   constructor(protected readonly ctx: EngineContext, id: EngineId) {
@@ -537,18 +556,22 @@ export abstract class LocalEngine implements Engine {
         await this.runTurn({ session, input, user, assistant: writer, signal: controller.signal, model: input.model });
       } catch (err) {
         if (!controller.signal.aborted) {
-          assistantMessage.error = errorMessage(err);
+          writer.message.error = errorMessage(err);
           this.ctx.log.error(`[${this.id}] turn failed: ${errorMessage(err)}`);
         }
       } finally {
         clearInterval(autosave);
+        // Messages handed over too late for this turn go back to the chat, which sends them next.
+        const unread = this.inbox.get(sessionId) ?? [];
+        this.inbox.delete(sessionId);
         this.running.delete(sessionId);
         this.cancelPermissions(sessionId);
+        const last = writer.message;
         if (controller.signal.aborted) {
           writer.finishOpenTools('Stopped');
           writer.notice('info', 'Stopped');
         }
-        assistantMessage.completedAt = Date.now();
+        last.completedAt = Date.now();
         if (writer.usageKnown) {
           let usage = writer.usage;
           // The engine counted tokens but gave no cost: estimate one from list prices.
@@ -556,21 +579,22 @@ export abstract class LocalEngine implements Engine {
             const cost = estimateCost(usage, await Promise.resolve(this.listPricing(input.model)).catch(() => undefined));
             if (cost > 0) usage = { ...usage, cost };
           }
-          assistantMessage.usage = usage;
+          last.usage = usage;
         }
         if (writer.context && writer.context.tokens > 0) {
-          assistantMessage.contextTokens = writer.context.tokens;
-          assistantMessage.calls = writer.context.calls;
+          last.contextTokens = writer.context.tokens;
+          last.calls = writer.context.calls;
         }
-        session.info = { ...session.info, updatedAt: assistantMessage.completedAt };
+        session.info = { ...session.info, updatedAt: last.completedAt };
         await this.markCliRead(session).catch(() => undefined);
         await save();
         this.store.unpin(sessionId);
-        this.emit({ type: 'message.updated', message: structuredClone(assistantMessage) });
-        if (assistantMessage.usage && assistantMessage.model) {
-          this.emit({ type: 'usage', sessionId, messageId: assistantMessage.id, model: assistantMessage.model, usage: assistantMessage.usage });
+        this.emit({ type: 'message.updated', message: structuredClone(last) });
+        if (last.usage && last.model) {
+          this.emit({ type: 'usage', sessionId, messageId: last.id, model: last.model, usage: last.usage });
         }
         this.emit({ type: 'session.updated', session: session.info });
+        if (unread.length) this.emit({ type: 'steer.returned', sessionId, ids: unread.map((m) => m.id) });
         this.emit({ type: 'session.status', sessionId, activity: 'idle' });
       }
     })();
@@ -580,6 +604,77 @@ export abstract class LocalEngine implements Engine {
 
   async abort(sessionId: string): Promise<void> {
     this.running.get(sessionId)?.abort();
+  }
+
+  /**
+   * "Steer now": keep the message for the turn that is running, which reads it after its current
+   * step (`landSteering`). Engines that cannot take one say so in `capabilities.steer`.
+   */
+  async steer(sessionId: string, input: PromptInput & { id: string }): Promise<boolean> {
+    if (!this.capabilities.steer || !this.running.has(sessionId)) return false;
+    const box = this.inbox.get(sessionId) ?? [];
+    box.push(input);
+    this.inbox.set(sessionId, box);
+    if (await this.onSteer(sessionId, input)) return true;
+    // The engine could not pass it on: it is the chat's again.
+    const left = (this.inbox.get(sessionId) ?? []).filter((m) => m !== input);
+    if (left.length) this.inbox.set(sessionId, left);
+    else this.inbox.delete(sessionId);
+    return false;
+  }
+
+  /**
+   * A message was handed to a working session. Engines that pass it on at once (a CLI's stdin) do
+   * it here and say whether it went; the others read it from the inbox between steps.
+   */
+  protected onSteer(_sessionId: string, _input: PromptInput & { id: string }): boolean | Promise<boolean> {
+    return true;
+  }
+
+  /** Whether messages are waiting to be read by the running turn. */
+  protected hasSteering(sessionId: string): boolean {
+    return (this.inbox.get(sessionId)?.length ?? 0) > 0;
+  }
+
+  /**
+   * The turn reads the messages handed to it (all of them, or the next `count`): each becomes a
+   * user message of the conversation at this point, marked `steered`, and the reply goes on in
+   * a new assistant message after it. Returns them, for the engine to put in its next request.
+   */
+  protected landSteering(turn: Turn, count = Infinity): (PromptInput & { id: string })[] {
+    const sid = turn.session.info.id;
+    const box = this.inbox.get(sid) ?? [];
+    const taken = box.splice(0, count);
+    if (box.length === 0) this.inbox.delete(sid);
+    for (const input of taken) {
+      const now = Date.now();
+      const before = turn.assistant.message;
+      before.completedAt = now;
+      // An empty reply so far (the agent was still thinking) is not worth a message of its own.
+      if (before.parts.length === 0) {
+        turn.session.messages = turn.session.messages.filter((m) => m !== before);
+        this.emit({ type: 'message.removed', sessionId: sid, messageId: before.id });
+      } else this.emit({ type: 'message.updated', message: structuredClone(before) });
+      const user: ChatMessage = {
+        id: newId('msg'),
+        sessionId: sid,
+        role: 'user',
+        createdAt: now,
+        completedAt: now,
+        model: input.model,
+        steered: true,
+        parts: [
+          ...(input.text ? [{ id: newId('prt'), type: 'text' as const, text: input.text }] : []),
+          ...input.attachments.map((a) => ({ id: newId('prt'), type: 'file' as const, filename: a.name, mime: a.mime, url: a.path })),
+        ],
+      };
+      const next: ChatMessage = { id: newId('msg'), sessionId: sid, role: 'assistant', createdAt: now + 1, parts: [], model: before.model, agent: before.agent };
+      turn.session.messages.push(user, next);
+      this.emit({ type: 'message.updated', message: structuredClone(user) });
+      this.emit({ type: 'message.updated', message: structuredClone(next) });
+      turn.assistant.continueIn(next);
+    }
+    return taken;
   }
 
   isRunning(sessionId: string): boolean {

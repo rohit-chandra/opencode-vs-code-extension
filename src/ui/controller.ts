@@ -112,12 +112,18 @@ export interface ControllerHost {
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
 const SCHEDULE_KEY = 'sendLater';
+/** Engines for which "Stop and send" goes ahead without asking (the user ticked "Don't ask again"). */
+const STEER_NO_ASK_KEY = 'steer.stopWithoutAsking';
+/** Ids of the user's messages that were steering messages, per conversation, so the label stays. */
+const STEERED_KEY = 'steer.steered';
+/** How many steering messages are remembered per conversation. */
+const STEERED_KEEP = 100;
 const MAX_SCHEDULED = 50;
 const MAX_SCHEDULED_INLINE = 1024 * 1024;
 
 const MAX_BOOKMARKS = 200;
 const MAX_BOOKMARKED_SESSIONS = 300;
-const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false };
+const EMPTY_CAPS = { agents: false, fork: false, forkAt: false, rewind: false, checkpointed: false, share: false, undo: false, compact: false, images: false, mcpToggle: false, permissions: false, providerAuth: false, remoteSessions: false, steer: false };
 
 /**
  * Glue between engines, the usage ledger and the chat view. Owns the view state, reduces
@@ -231,6 +237,9 @@ export class ChatController {
       attention: [],
       notify: readNotify(host),
       keepAwake: this.awakeSetting(),
+      steering: [],
+      steered: [],
+      steerNoAsk: (host.state.get<EngineId[]>(STEER_NO_ASK_KEY) ?? []).filter((e) => engines.has(e)),
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -353,6 +362,8 @@ export class ChatController {
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && this.state.sessionId !== undefined && this.state.canRetry && patch.canRetry === undefined) patch = { ...patch, canRetry: false };
     // Bookmarks belong to a session: another session shows its own.
     if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && patch.bookmarks === undefined) patch = { ...patch, bookmarks: this.savedBookmarks(patch.sessionId) };
+    // So do the labels on its steering messages.
+    if ('sessionId' in patch && patch.sessionId !== this.state.sessionId && patch.steered === undefined) patch = { ...patch, steered: this.steeredOf(patch.sessionId) };
     const wasIdle = this.state.activity === 'idle';
     this.state = { ...this.state, ...patch };
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
@@ -954,6 +965,10 @@ export class ChatController {
   /* --------------------------------------------------------------- events */
 
   private onEngineEvent(engineId: EngineId, event: EngineEvent): void {
+    if (event.type === 'steer.returned') {
+      this.unsteer(event.ids, 'front');
+      return;
+    }
     if (event.type === 'usage') {
       const title = engineId === this.state.engine ? this.state.sessions.find((s) => s.id === event.sessionId)?.title : undefined;
       this.ledger.record({ engine: engineId, sessionId: event.sessionId, messageId: event.messageId, model: event.model, usage: event.usage, sessionTitle: title });
@@ -1026,11 +1041,17 @@ export class ChatController {
         // A turn that was stopped, or ended in an error, can be sent again with one click.
         const canRetry = ended ? this.stopRequested || (last?.role === 'assistant' && !!last.error) : event.activity === 'idle' ? this.state.canRetry : false;
         // Messages queued behind a reply the user stopped wait for the user: stop means stop.
-        if (ended && this.stopRequested) this.holdDue('You stopped the reply it was waiting for.');
+        // Unless the reply was stopped to send one of them ("Stop and send"): then the queue goes on.
+        if (ended && this.stopRequested && !this.state.scheduled.some((m) => m.afterStop)) this.holdDue('You stopped the reply it was waiting for.');
         if (ended) this.stopRequested = false;
         this.set({ activity: event.activity, activityDetail: event.detail, canRetry });
         if (event.activity !== 'idle' && !this.timers.has('activity')) this.watchActivity();
         if (ended) this.debounce('sendLater', 500, () => void this.deliverDue());
+        // A steering message the engine took but has not shown yet is still the engine's: it is not sent twice.
+        if (ended && this.state.steering.some((m) => m.sessionId === event.sessionId)) {
+          const sid = event.sessionId;
+          this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
+        }
         // A failed reply may mean the login expired: show the sign-in prompt if so.
         if (ended && last?.role === 'assistant' && last.error && this.engine.account) void this.refreshAuth();
         // A long-lived window: look for new models now and then, when a reply has just finished.
@@ -1048,6 +1069,11 @@ export class ChatController {
         // Streaming updates go to the webview as events (cheap); it runs the same reducer.
         this.state = { ...this.state, messages: next };
         if (this.webviewReady) this.queueEvent(event);
+        if (event.type === 'message.updated' || event.type === 'part.updated') {
+          const id = event.type === 'message.updated' ? event.message.id : event.messageId;
+          const message = (event.type === 'message.updated' && event.message.steered) || this.state.steering.length ? next.find((m) => m.id === id) : undefined;
+          if (message) this.noteSteered(message);
+        }
         if (this.waitingForAgents === this.state.sessionId && !agentsAtWork(next)) this.debounce('agentsDone', this.agentReportMs, () => this.endWaitingForAgents());
         return;
       }
@@ -1609,11 +1635,14 @@ export class ChatController {
       effort: this.state.effort,
       sendAt: Math.max(at, now),
       createdAt: now,
+      ...(at <= now ? { queued: true } : {}),
     };
     const soon = at <= now;
     this.set({ attachments: [] });
     this.saveScheduled([...this.state.scheduled, item]);
-    this.notify('info', soon ? (this.state.activity === 'idle' ? 'Sending it now.' : 'It will be sent when this reply is done.') : `Scheduled for ${whenLabel(item.sendAt, now)} (${untilLabel(item.sendAt, now)}). VS Code has to be open then.`);
+    // A queued message shows up under Queued, over the message box: that says enough.
+    if (!soon) this.notify('info', `Scheduled for ${whenLabel(item.sendAt, now)} (${untilLabel(item.sendAt, now)}). VS Code has to be open then.`);
+    else if (this.state.activity === 'idle') this.notify('info', 'Sending it now.');
     if (soon) await this.deliverDue();
   }
 
@@ -1625,16 +1654,168 @@ export class ChatController {
     const now = Date.now();
     if (!Number.isFinite(at) || at - now > MAX_AHEAD) return this.notify('warn', 'Pick a time within the next 60 days.');
     if (!this.state.scheduled.some((m) => m.id === id)) return;
-    this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, sendAt: Math.max(at, now), held: undefined, problem: undefined } : m)));
+    this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, sendAt: Math.max(at, now), held: undefined, problem: undefined, queued: at <= now || undefined, afterStop: undefined } : m)));
     if (at <= now) void this.deliverDue();
   }
 
   /** Send a scheduled message without waiting for its time (it still waits for a reply in progress). */
   async sendScheduledNow(id: string): Promise<void> {
     if (!this.state.scheduled.some((m) => m.id === id)) return;
-    this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, sendAt: Date.now(), held: undefined, problem: undefined } : m)));
-    if (this.state.activity !== 'idle') this.notify('info', 'It will be sent when this reply is done.');
+    this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, sendAt: Date.now(), held: undefined, problem: undefined, queued: true } : m)));
     await this.deliverDue();
+  }
+
+  /* ------------------------------------------------- the queue, and steering */
+
+  /** Change a queued message's text in place. An empty text with nothing attached takes it off the queue. */
+  updateQueued(id: string, rawText: string): void {
+    const item = this.state.scheduled.find((m) => m.id === id);
+    if (!item) return;
+    const text = rawText.trim();
+    if (!text && item.attachments.length === 0) return this.cancelScheduled(id);
+    this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, text, problem: undefined } : m)));
+  }
+
+  /**
+   * Put a queued message at `index` among the queued messages of its conversation. The order is
+   * kept in their times (all in the past, so all due): the same times are handed out again in the new order.
+   */
+  moveQueued(id: string, index: number): void {
+    const item = this.state.scheduled.find((m) => m.id === id);
+    if (!item?.queued || !Number.isFinite(index)) return;
+    const group = this.state.scheduled.filter((m) => m.queued && m.engine === item.engine && m.sessionId === item.sessionId).sort((a, b) => a.sendAt - b.sendAt || a.createdAt - b.createdAt);
+    const from = group.findIndex((m) => m.id === id);
+    const to = Math.max(0, Math.min(group.length - 1, Math.round(index)));
+    if (from < 0 || from === to) return;
+    const times = group.map((m) => m.sendAt);
+    const order = [...group];
+    order.splice(to, 0, ...order.splice(from, 1));
+    // Equal times would leave the order to `createdAt`: make them distinct first.
+    for (let i = 1; i < times.length; i++) if (times[i] <= times[i - 1]) times[i] = times[i - 1] + 1;
+    const at = new Map(order.map((m, i) => [m.id, times[i]]));
+    this.saveScheduled(this.state.scheduled.map((m) => (at.has(m.id) ? { ...m, sendAt: at.get(m.id)! } : m)));
+  }
+
+  /** Undo of Remove: the message comes back where it was. */
+  restoreScheduled(raw: ScheduledMessage): void {
+    if (!raw || typeof raw.id !== 'string' || typeof raw.text !== 'string' || !this.engines.has(raw.engine) || !Number.isFinite(raw.sendAt)) return;
+    if (this.state.scheduled.some((m) => m.id === raw.id)) return;
+    const item: ScheduledMessage = { ...raw, attachments: Array.isArray(raw.attachments) ? raw.attachments : [], afterStop: undefined };
+    this.saveScheduled([...this.state.scheduled, item]);
+    if (item.sendAt <= Date.now()) void this.deliverDue();
+  }
+
+  /** Engines for which "Stop and send" goes ahead without asking first. */
+  setSteerNoAsk(engine: EngineId, on: boolean): void {
+    const list = new Set(this.state.steerNoAsk);
+    if (on) list.add(engine);
+    else list.delete(engine);
+    const steerNoAsk = [...list];
+    this.set({ steerNoAsk });
+    void Promise.resolve(this.host.state.update(STEER_NO_ASK_KEY, steerNoAsk)).catch(() => undefined);
+  }
+
+  /** Steering messages handed over and not read yet, with everything needed to queue them again. */
+  private steerItems = new Map<string, ScheduledMessage>();
+
+  /**
+   * "Steer now" for the text in the message box (Ctrl+Enter during a reply). With `stop`, for
+   * engines that cannot take a message mid-reply: the reply is stopped and the message goes first.
+   */
+  async steer(rawText: string, stop = false): Promise<void> {
+    const text = unescapeBang(rawText).trim();
+    if (!text && this.state.attachments.length === 0) return;
+    if (this.state.activity === 'idle' && !this.handing) return this.send(rawText);
+    const session = this.state.sessions.find((x) => x.id === this.state.sessionId);
+    const now = Date.now();
+    const item: ScheduledMessage = { id: newId('later'), engine: this.state.engine, sessionId: this.state.sessionId, sessionTitle: session?.title, text, attachments: this.state.attachments, model: this.state.model, agent: this.state.agent, effort: this.state.effort, sendAt: now, createdAt: now, queued: true };
+    this.set({ attachments: [] });
+    await this.steerItem(item, stop);
+  }
+
+  /** "Steer now" (or "Stop and send") on a queued message. */
+  async steerQueued(id: string, stop = false): Promise<void> {
+    const item = this.state.scheduled.find((m) => m.id === id);
+    if (!item) return;
+    await this.steerItem(item, stop);
+  }
+
+  private async steerItem(item: ScheduledMessage, stop: boolean): Promise<void> {
+    const here = item.engine === this.state.engine && item.sessionId === this.state.sessionId;
+    const sid = this.state.sessionId;
+    const others = this.state.scheduled.filter((m) => m.id !== item.id);
+    // Not this conversation's, or nothing to steer any more: it simply goes next.
+    if (!here || !sid || this.state.activity === 'idle') {
+      this.saveScheduled([...others, { ...item, queued: true, sendAt: this.frontOfQueue(item), held: undefined, problem: undefined }]);
+      return void this.deliverDue();
+    }
+    if (!stop && this.engine.capabilities.steer && this.engine.steer) {
+      const input = { id: item.id, text: item.text, attachments: item.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+      this.saveScheduled(others);
+      this.steerItems.set(item.id, item);
+      this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
+      let taken = false;
+      try {
+        taken = await this.engine.steer(sid, input);
+      } catch (err) {
+        this.host.log.warn(`Steer failed: ${errorMessage(err)}`);
+      }
+      if (taken) return;
+      // The reply ended meanwhile (or the engine refused): the message goes first in the queue.
+      this.unsteer([item.id], 'front');
+      return;
+    }
+    // Stop and send: first in the queue, held for nothing, and the reply is stopped.
+    this.saveScheduled([...others, { ...item, queued: true, afterStop: true, sendAt: this.frontOfQueue(item), held: undefined, problem: undefined }]);
+    await this.abort();
+  }
+
+  /** A time that puts a queued message before every other queued one of its conversation. */
+  private frontOfQueue(item: ScheduledMessage): number {
+    const group = this.state.scheduled.filter((m) => m.id !== item.id && m.queued && m.engine === item.engine && m.sessionId === item.sessionId);
+    const first = Math.min(Date.now(), ...group.map((m) => m.sendAt));
+    return first - 1;
+  }
+
+  /** Steering messages that were not read go back to the queue (first) or are forgotten. */
+  private unsteer(ids: string[], back: 'front' | 'drop'): void {
+    const gone = new Set(ids);
+    if (!this.state.steering.some((m) => gone.has(m.id))) return;
+    this.set({ steering: this.state.steering.filter((m) => !gone.has(m.id)) });
+    const items = ids.map((id) => this.steerItems.get(id)).filter((m): m is ScheduledMessage => !!m);
+    for (const id of ids) this.steerItems.delete(id);
+    if (back === 'drop' || items.length === 0) return;
+    const first = Math.min(Date.now(), ...this.state.scheduled.filter((m) => m.queued).map((m) => m.sendAt)) - items.length;
+    this.saveScheduled([...this.state.scheduled, ...items.map((m, i) => ({ ...m, queued: true, sendAt: first + i, held: undefined, problem: undefined }))]);
+    this.notify('info', items.length === 1 ? 'The reply ended before the agent read your message, so it goes next.' : 'The reply ended before the agent read your messages, so they go next.');
+    this.debounce('sendLater', 300, () => void this.deliverDue());
+  }
+
+  /**
+   * A user message arrived in the open conversation: when it is a steering message (the engine
+   * marked it, or it matches one handed over), it is labelled, and no longer waits.
+   */
+  private noteSteered(message: ChatMessage): void {
+    if (message.role !== 'user' || message.sessionId !== this.state.sessionId) return;
+    const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
+    const pending = this.state.steering.find((m) => m.sessionId === message.sessionId && (m.text === text || (!!m.text && text.startsWith(m.text))));
+    if (!message.steered && !pending) return;
+    if (pending) {
+      this.steerItems.delete(pending.id);
+      this.set({ steering: this.state.steering.filter((m) => m.id !== pending.id) });
+    }
+    if (this.state.steered.includes(message.id)) return;
+    const steered = [...this.state.steered, message.id].slice(-STEERED_KEEP);
+    this.set({ steered });
+    const key = `${this.state.engine}|${message.sessionId}`;
+    const all = { ...(this.host.state.get<Record<string, string[]>>(STEERED_KEY) ?? {}), [key]: steered };
+    void Promise.resolve(this.host.state.update(STEERED_KEY, all)).catch(() => undefined);
+  }
+
+  /** The steering messages of a conversation, for the label on them. */
+  private steeredOf(sessionId: string | undefined): string[] {
+    if (!sessionId) return [];
+    return this.host.state.get<Record<string, string[]>>(STEERED_KEY)?.[`${this.state.engine}|${sessionId}`] ?? [];
   }
 
   /** Put a scheduled message back into the message box, with its attachments, to change it. */
@@ -1649,8 +1830,10 @@ export class ChatController {
   /** Messages that are due right now stop waiting for the chat and wait for the user instead. */
   private holdDue(problem: string): void {
     const now = Date.now();
-    if (!this.state.scheduled.some((m) => m.sendAt <= now && !m.held && !m.problem)) return;
-    this.saveScheduled(this.state.scheduled.map((m) => (m.sendAt <= now && !m.held && !m.problem ? { ...m, problem } : m)));
+    // "Stop and send" stopped it so that this one goes: that one is not held.
+    const hold = (m: ScheduledMessage) => m.sendAt <= now && !m.held && !m.problem && !m.afterStop;
+    if (!this.state.scheduled.some(hold)) return;
+    this.saveScheduled(this.state.scheduled.map((m) => (hold(m) ? { ...m, problem } : m)));
   }
 
   /**
@@ -2759,6 +2942,18 @@ export class ChatController {
         return this.cancelScheduled(msg.id);
       case 'scheduledEdit':
         return this.editScheduled(msg.id);
+      case 'scheduledUpdate':
+        return this.updateQueued(String(msg.id), String(msg.text ?? ''));
+      case 'scheduledMove':
+        return this.moveQueued(String(msg.id), Number(msg.index));
+      case 'scheduledRestore':
+        return this.restoreScheduled(msg.item);
+      case 'steer':
+        return this.steer(String(msg.text ?? ''), msg.stop === true);
+      case 'steerQueued':
+        return this.steerQueued(String(msg.id), msg.stop === true);
+      case 'steerNoAsk':
+        return this.engines.has(msg.engine) ? this.setSteerNoAsk(msg.engine, msg.on === true) : undefined;
       case 'abort':
         return this.abort();
       case 'shellStop':

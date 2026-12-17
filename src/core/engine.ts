@@ -129,6 +129,14 @@ export interface Engine {
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;
   /**
+   * Hand a message to the agent while it works on a reply (`capabilities.steer`): it reads it
+   * after its current step, in the same turn, and the message shows up in the conversation
+   * where it was read (`steered: true` on engines that build the messages themselves). Resolves
+   * to false when the session is not working any more, so the caller sends it as usual. A
+   * message the turn ends without reading comes back as `steer.returned`.
+   */
+  steer?(sessionId: string, input: PromptInput & { id: string }): Promise<boolean>;
+  /**
    * A few words on how the latest reply of a session started, for the timing line in the log
    * ("process reused; CLI ready after 3 ms"). Nothing sensitive.
    */

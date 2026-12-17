@@ -276,6 +276,8 @@ export interface ChatMessage {
   checkpoint?: boolean;
   /** A command the user ran with `!` (a message of the extension's own, never sent to the model). */
   shell?: ShellRun;
+  /** A user message handed to the agent while it was working ("Steer now"), read in the same turn. */
+  steered?: boolean;
 }
 
 /** What putting the files back reported. */
@@ -320,6 +322,20 @@ export interface ScheduledMessage {
   held?: boolean;
   /** Why the last attempt to send it did not work. It then waits for the user as well. */
   problem?: string;
+  /**
+   * Sent while a reply was being written, to go out when it is done: shown under Queued, in
+   * the order the user put them, apart from messages scheduled for a time.
+   */
+  queued?: boolean;
+  /** The user chose "Stop and send": it goes first, as soon as the stopped reply has ended. */
+  afterStop?: boolean;
+}
+
+/** A message handed to the agent while it works, until the agent has read it. */
+export interface SteerMessage {
+  id: string;
+  sessionId: string;
+  text: string;
 }
 
 export type PermissionReply = 'once' | 'always' | 'reject';
@@ -402,6 +418,11 @@ export interface EngineCapabilities {
   providerAuth: boolean;
   /** Engine keeps sessions itself (true) or the extension stores them locally (false). */
   remoteSessions: boolean;
+  /**
+   * A message can be handed to the agent while it works ("Steer now"): it reads it after its
+   * current step, in the same turn. Without it, steering means stopping the reply first.
+   */
+  steer: boolean;
 }
 
 export type EngineState = 'idle' | 'starting' | 'ready' | 'unavailable' | 'error';
@@ -451,7 +472,9 @@ export type EngineEvent =
   | { type: 'usage'; sessionId: string; messageId: string; model: ModelRef; usage: TokenUsage }
   | { type: 'mcp.changed' }
   | { type: 'catalog.changed' }
-  | { type: 'error'; sessionId?: string; message: string };
+  | { type: 'error'; sessionId?: string; message: string }
+  /** Messages handed over with `steer` that the turn ended before reading: the chat sends them next instead. */
+  | { type: 'steer.returned'; sessionId: string; ids: string[] };
 
 export interface PromptInput {
   text: string;

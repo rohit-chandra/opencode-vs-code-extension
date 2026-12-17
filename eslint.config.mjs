@@ -22,7 +22,7 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['**/webview/**'], message: 'Host code cannot import webview code.' }] }] },
   },
   {
-    files: ['src/core/**/*.ts', 'src/engines/opencode/**/*.ts', 'src/engines/direct/**/*.ts', 'src/engines/cli/**/*.ts', 'src/shared/**/*.ts', 'src/mcp/**/*.ts', 'src/ui/controller.ts'],
+    files: ['src/core/**/*.ts', 'src/vault/**/*.ts', 'src/engines/opencode/**/*.ts', 'src/engines/direct/**/*.ts', 'src/engines/cli/**/*.ts', 'src/shared/**/*.ts', 'src/mcp/**/*.ts', 'src/ui/controller.ts'],
     rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'vscode', message: 'Keep this module free of the vscode API so it can be tested without an editor. Inject what you need.' }] }] },
   },
   {

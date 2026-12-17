@@ -32,7 +32,7 @@ The agent calls the `openhub_request` tool (`secret`, `method`, `url`, optional 
 - Redirects are never followed: the agent gets the status and the `Location`.
 - Only OpenHub sets the credential: `Authorization`, `Cookie`, `X-Api-Key` and similar headers the agent passes are dropped (the answer says which).
 - The answer is cut at 1 MB and the value is removed from it (as is, base64, URL-encoded, and the Basic `user:value`). 30-second time limit.
-- The first read (GET/HEAD) of a secret in a conversation asks ("Agent wants to read wiki.example.com"); later reads don't; they show as a step "Used a saved secret · host/path · name" whose output starts with "(allowed: …)". Every change (POST, PUT, PATCH, DELETE) asks, with the method, host, path and a summary: the page title when the body has one, and the size of the change (+lines/−lines) against an earlier read of the same address, else its size in bytes. **See change** opens a diff (or the body) in an editor tab.
+- The first read (GET/HEAD) of a secret in a conversation asks ("Agent wants to read wiki.example.com"); later reads don't; they show as a step "Used a saved secret · host/path · name" whose result says "(allowed: …)". Every change (POST, PUT, PATCH, DELETE) asks, with the method, host, path and a summary: the page title when the body has one, and the size of the change (+lines/−lines) against an earlier read of the same address, else its size in bytes. **See change** opens a diff (or the body) in an editor tab.
 
 ## Settings
 

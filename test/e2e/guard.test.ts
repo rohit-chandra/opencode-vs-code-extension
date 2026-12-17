@@ -307,7 +307,9 @@ describe.skipIf(!codexBin)('guard with Codex (real CLI, through the chat)', () =
   });
 
   it('runs commands without GITHUB_TOKEN, and keeps the key its config names', async () => {
-    await controller.handleMessage({ type: 'send', text: 'env [[tool:exec_command {"cmd":"printenv GITHUB_TOKEN; printenv MOCK_API_KEY; echo end-of-env"}]]' });
+    // A script, not `printenv`: Codex runs commands in PowerShell on Windows.
+    writeFileSync(path.join(ctx.cwd()!, 'show-env.cjs'), "console.log(process.env.GITHUB_TOKEN ?? ''); console.log(process.env.MOCK_API_KEY ?? ''); console.log('end-of-env');\n");
+    await controller.handleMessage({ type: 'send', text: 'env [[tool:exec_command {"cmd":"node show-env.cjs"}]]' });
     await until('idle', () => host.view?.activity === 'idle' && toolsOf(host).some((t) => t.status !== 'running'), 100_000).catch((e) => {
       console.log(JSON.stringify(host.view?.notice), host.errors, host.infos, host.view?.model, host.view?.auth, host.view?.engines);
       throw e;

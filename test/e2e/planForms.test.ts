@@ -189,16 +189,17 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       const rec = record(engine);
       const session = await engine.createSession();
       // Plan mode tells the model where to write the plan; the mock writes it there with Write.
+      // Plan mode's own housekeeping (making the plans folder, writing the plan file) may ask first on some
+      // platforms (Windows): allow those, up to the plan itself. What is tested is the plan, not that policy.
+      const allowPlanWrite = engine.onEvent((e) => {
+        if (e.type === 'permission.asked' && e.request.sessionId === session.id) void engine.replyPermission?.(session.id, e.request.id, 'once');
+      });
       const before = mock.log.length;
       await engine.sendPrompt(session.id, { text: 'plan the refund change', attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
       const planFile = planFileIn(mock.log.slice(before));
       expect(planFile, 'plan mode names the plan file').toBeTruthy();
       const write = { file_path: planFile, content: '# Plan\n\n1. Add toCents()\n2. Migrate the table\n' };
-      // Writing the plan file is plan mode's own business; some platforms (Windows) still ask first, so allow that one write.
-      const allowPlanWrite = engine.onEvent((e) => {
-        if (e.type === 'permission.asked' && e.request.sessionId === session.id) void engine.replyPermission?.(session.id, e.request.id, 'once');
-      });
       try {
         await engine.sendPrompt(session.id, { text: `write it [[tool!:Write ${JSON.stringify(write)}]]`, attachments: [], model });
         await rec.waitIdle(session.id, 100_000);

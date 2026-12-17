@@ -408,3 +408,11 @@
 .wf-empty-cards {
   padding-bottom: 6px;
 }
+.wf-budget-pop .wf-row > span:first-child {
+  white-space: nowrap;
+}
+.wf-budget-pop input.field-input.wf-warn,
+.wf-budget-pop .wf-money input.field-input {
+  flex: none;
+  width: 92px;
+}

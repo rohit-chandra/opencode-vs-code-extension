@@ -84,6 +84,7 @@
 }
 .env-allow {
   margin-left: auto;
+  color: var(--vscode-textLink-foreground, #6cb6ff);
 }
 /* A file step the agent was refused: a calm green line, not a failure. */
 .blocked-wrap {

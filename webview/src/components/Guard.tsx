@@ -131,7 +131,8 @@ export function blockedOf(part: ToolPart): { path: string; short: string } | und
 
 /** The green line in place of a refused file step, and the card under it. */
 export function BlockedStep({ part, short, path }: { part: ToolPart; short: string; path: string }) {
-  const s = store.state;
+  // Its own subscription: whether one read can be allowed follows the engine and the activity.
+  const s = useStore();
   const allowOnce = s.guard.engines[s.engine]?.allowOnce && s.activity === 'idle';
   return (
     <div class="blocked-wrap" data-part={part.id}>

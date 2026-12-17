@@ -116,6 +116,15 @@ try {
       console.error(`--- ${path.basename(f)} (last 150 lines)`);
       console.error(readFileSync(f, 'utf8').split('\n').slice(-150).join('\n'));
     }
+    // opencode's own log (OpenCode 1 writes one file per start), to see what a stuck turn waits for.
+    const ocLogs = path.join(os.homedir(), '.local', 'share', 'opencode', 'log');
+    if (existsSync(ocLogs)) {
+      const newest = readdirSync(ocLogs).filter((n) => n.endsWith('.log')).sort().slice(-2);
+      for (const n of newest) {
+        console.error(`--- opencode ${n} (last 120 lines)`);
+        console.error(readFileSync(path.join(ocLogs, n), 'utf8').split('\n').slice(-120).join('\n'));
+      }
+    }
     console.error(`--- mock model: last requests`);
     for (const r of (mock.log ?? []).slice(-8)) console.error(JSON.stringify(r).slice(0, 600));
   } catch (e) {

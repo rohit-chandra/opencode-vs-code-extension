@@ -187,7 +187,7 @@ export function MonthView({ s }: { s: ViewState }) {
       <div class={`wf-total ${level}`}>
         <div class="wf-total-head">
           <span class="wf-big">{usd(m.counted)}</span>
-          <span class="wf-of">{m.budget > 0 ? `of ${usdShort(m.budget)} budget · ${Math.floor(m.percent!)}%` : 'no budget set'}</span>
+          <span class="wf-of">{m.budget > 0 ? `of ${usdShort(m.budget)} budget · ${Math.floor(m.percent! + 1e-9)}%` : 'no budget set'}</span>
         </div>
         {m.budget > 0 && <Bar pct={m.percent!} color={barColor} ticks={m.warnAt} />}
         <div class="wf-total-foot">

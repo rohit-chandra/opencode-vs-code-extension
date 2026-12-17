@@ -271,7 +271,7 @@ export function newWarnings(spend: MonthSpend, warned: string[]): BudgetWarning[
     const levels = [...spend.warnAt, 100].filter((n) => spend.percent! >= n);
     const top = levels.at(-1);
     if (top !== undefined && !told.has(String(top))) {
-      const pct = Math.floor(spend.percent);
+      const pct = Math.floor(spend.percent + 1e-9);
       const over = top >= 100;
       const pace = spend.passesOn && !over ? ` At this pace you pass it around ${spend.passesOn}.` : '';
       const text = over ? `You've used ${pct}% of this month's ${usdShort(spend.budget)} budget (${usd(spend.counted)}).` : `${pct}% of this month's ${usdShort(spend.budget)} budget used (${usd(spend.counted)}).${pace}`;

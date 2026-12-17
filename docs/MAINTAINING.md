@@ -163,3 +163,7 @@ Until the secret exists the workflow changes nothing; it says so in its log and 
 ### Private vulnerability reports
 
 `SECURITY.md` sends security reports to GitHub's private reporting form. Turn it on under **Settings → Code security → Private vulnerability reporting**.
+
+## Known gaps in the tests
+
+- `test/e2e/planForms.test.ts`, "shows a plan from plan mode, sends comments back, and approves the edited version", is skipped on Windows: in CI a permission request that Claude Code raised during plan mode never resolved, even with the test approving every request of the session. The same flow passes on Linux and macOS, and the controller-level plan test passes on Windows. To look into it, log each `permission.asked` request's title and detail in that test and run it on a Windows runner.

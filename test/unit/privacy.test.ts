@@ -47,6 +47,6 @@ describe('privacy: where the extension can make a network request', () => {
 
   it('the package ships code and documentation only', () => {
     const allowed = readFileSync('.vscodeignore', 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('!'));
-    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|media\/[\w/*.]+\.(png|svg|md))$/);
+    for (const line of allowed) expect(line).toMatch(/^!(package\.json|README\.md|CHANGELOG\.md|LICENSE|dist\/[\w.]+\.(js|css|txt)|media\/[\w/*.-]+\.(png|svg|md))$/);
   });
 });

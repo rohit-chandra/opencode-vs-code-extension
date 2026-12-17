@@ -1,3 +1,4 @@
+import { blockedMessage } from '../../shared/protectedFiles';
 import type * as vscode from 'vscode';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
 import { attachmentsAsText, resolveAttachment } from '../../core/attachments';
@@ -249,14 +250,22 @@ export class VscodeLmEngine extends LocalEngine {
             done(`Unknown tool "${call.name}".`, true);
             continue;
           }
-          if (!tool.builtin && !this.allowed.has(tool.name)) {
+          // Protected files (`.env`, keys): refused before anyone is asked, unless the user allowed one read.
+          const blocked = this.ctx.safety?.blockedArg(session.info.id, call.input, this.cwdOf(session));
+          if (blocked) {
+            done(blockedMessage(blocked.path), true);
+            continue;
+          }
+          // A dangerous command is asked about even after "Always allow" for its tool.
+          const dangerous = !!this.ctx.safety?.requestDanger({ kind: 'mcp' }, call.input, this.cwdOf(session));
+          if ((!tool.builtin && !this.allowed.has(tool.name)) || dangerous) {
             const answer = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(call.input, null, 2), callId: call.id }, signal);
             if (signal.aborted) return;
             if (answer === 'reject') {
               done('The user declined this tool call.', true);
               continue;
             }
-            if (answer === 'always') this.allowed.add(tool.name);
+            if (answer === 'always' && !dangerous) this.allowed.add(tool.name);
           }
           assistant.tool(call.id, { status: 'running' });
           try {

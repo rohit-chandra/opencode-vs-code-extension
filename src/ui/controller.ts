@@ -73,6 +73,9 @@ import { NAME_RE } from '../shared/secretScan';
 import type { SecretDecision, SecretsView, VaultAsk } from '../shared/vault';
 import { NO_SECRETS } from '../shared/vault';
 import type { DiffSide } from './changeTracker';
+import { Safety } from '../core/safety';
+import { GuardKeeper } from './guardKeeper';
+import { GUARD_DEFAULT } from '../shared/guard';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
@@ -171,6 +174,8 @@ export interface ControllerHost {
   debugSnapshot(): Promise<{ snapshot?: DebugSnapshot; problem?: string }>;
   /** A budget warning while the chat is out of sight: a VS Code notification with "Open usage". */
   budgetAlert(text: string): void;
+  /** The clean environment, protected files and the command guard, shared with the engines (`src/core/safety.ts`). */
+  safety?: Safety;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -390,6 +395,7 @@ export class ChatController {
       sessionMarks: this.marks.marks,
       fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
       secrets: NO_SECRETS,
+      guard: GUARD_DEFAULT,
     };
     this.state.secrets = this.secretsView();
     let had = this.vault.size > 0;
@@ -405,6 +411,7 @@ export class ChatController {
     // "This session" secrets of an earlier window go now.
     void this.vault.sweep().then((gone) => gone.length && host.log.info(`Saved secrets: removed ${gone.length} kept for an earlier window's session.`), () => undefined);
     this.makeWorktreesAndCompare(host);
+    this.makeGuard(host);
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
     this.subscriptions.push(this.ledger.onDidChange(() => this.workflow.usageChanged()));
@@ -428,6 +435,35 @@ export class ChatController {
         return i >= 0 ? i + 1 : undefined;
       },
     });
+  }
+
+  /* ------------------------------------------------------------ the guard */
+
+  /** The clean environment, protected files and the command guard (see `guardKeeper.ts`). */
+  readonly guardKeeper!: GuardKeeper;
+
+  private makeGuard(host: ControllerHost): void {
+    const safety = host.safety ?? new Safety({ log: host.log, config: (k, f) => host.config(k, f), state: host.state, cwd: () => host.cwd() });
+    (this as { guardKeeper: GuardKeeper }).guardKeeper = new GuardKeeper({
+      log: host.log,
+      safety,
+      engines: this.engines,
+      config: (k, f) => host.config(k, f),
+      updateConfig: (k, v) => host.updateConfig(k, v),
+      input: (o) => host.input(o),
+      openSettings: (q) => host.openSettings(q),
+      current: () => ({ engine: this.state.engine, sessionId: this.state.sessionId, busy: this.state.activity !== 'idle' }),
+      send: (text) => this.send(text),
+      restart: async (engine) => (engine === this.state.engine ? this.restartEngine() : void (await this.engines.get(engine)?.restart())),
+      notify: (level, text) => this.notify(level, text),
+      publish: (guard) => this.set({ guard }),
+    });
+    this.state.guard = this.guardKeeper.view;
+  }
+
+  /** Settings of the guard changed (environment, protected files, command guard, Codex's sandbox). */
+  onGuardConfigChanged(): void {
+    this.guardKeeper.refresh();
   }
 
   /* ---------------------------------------------- worktrees and comparisons */
@@ -1527,8 +1563,17 @@ export class ChatController {
     if ((event.type === 'session.updated' || event.type === 'session.deleted') && engineId !== this.state.engine) this.debounce('otherSessions', 500, () => void this.refreshOtherSessions());
     if (event.type === 'question.asked' && event.request.plan) this.planProposed(engineId, event.request);
     else if (event.type === 'question.resolved') this.planResolved(engineId, event.sessionId, event.requestId);
+    // Protected files are answered by OpenHub itself; a dangerous command gets `danger` and is always asked about.
+    if (event.type === 'permission.asked') {
+      const answer = this.guardKeeper.permission(engineId, event.request);
+      if (answer) {
+        void this.engines.get(engineId)?.replyPermission?.(event.request.sessionId, event.request.id, answer).catch((e) => this.host.log.warn(`protected files: ${errorMessage(e)}`));
+        return;
+      }
+    }
+    this.guardKeeper.event(engineId, event);
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
-    if (event.type === 'permission.asked' && this.state.approvals === 'auto') {
+    if (event.type === 'permission.asked' && this.state.approvals === 'auto' && !event.request.danger) {
       const engine = this.engines.get(engineId);
       this.host.log.info(`Auto-approved: ${event.request.title}`);
       void engine?.replyPermission?.(event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
@@ -3146,7 +3191,7 @@ export class ChatController {
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets'): void {
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected'): void {
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -3845,6 +3890,8 @@ export class ChatController {
       case 'permissionReply': {
         const req = this.state.permissions.find((p) => p.id === msg.requestId);
         if (!req || !this.engine.replyPermission) return;
+        // A dangerous command has no "Always allow": a stray Alt+2 allows it this once at most.
+        if (req.danger && msg.reply === 'always') return;
         this.attention.resolve(req.id);
         this.attentionChanged();
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
@@ -3938,6 +3985,8 @@ export class ChatController {
         return this.setApprovals(msg.mode === 'auto' ? 'auto' : 'ask');
       case 'restartEngine':
         return this.restartEngine();
+      case 'guard':
+        return this.guardKeeper.handle(msg.guard);
       case 'retryModels':
         return this.retryModels();
       case 'attachSession':

@@ -15,6 +15,10 @@ import type { AuthMode, AuthStatus, ChatMessage, EngineCapabilities, EngineStatu
 import { FreshList } from './freshList';
 import { claudeInitInfo, claudeModelInfo, claudeVersions } from './modelDiscovery';
 import type { ClaudeVersion } from './modelDiscovery';
+import { signInVars } from '../../core/cleanEnv';
+import { configVars } from '../../core/configVars';
+import { claudeDenyRules } from '../../shared/protectedFiles';
+import { createHash } from 'node:crypto';
 import { apiKeySecret, authMode, claudeEnv, parseClaudeAuthStatus, shellExe } from './auth';
 import { APPROVER_SERVER, APPROVER_TOOL, ClaudeApprover } from './claudeApprover';
 import type { ApproverHandle, TurnCallbacks } from './claudeApprover';
@@ -156,7 +160,23 @@ export class ClaudeCodeEngine extends LocalEngine {
   /** Environment for the CLI: without API-key variables in subscription mode, with the stored key in API-key mode. */
   private async runEnv(): Promise<NodeJS.ProcessEnv> {
     const mode = this.account.mode();
-    return claudeEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
+    const env = claudeEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
+    // Without secrets Claude Code does not sign in with (see `src/core/cleanEnv.ts`).
+    return this.ctx.safety ? this.ctx.safety.env('claude-code', env, { signIn: { ...(await configVars('claude-code', env, this.ctx.cwd())), ...signInVars('claude-code', env, mode) } }) : env;
+  }
+
+  /**
+   * Claude Code's deny rules for protected files, in a settings file given with `--settings`
+   * (added to the user's own settings): its Read, Grep, Glob and editing tools refuse them.
+   */
+  private async protectArgs(): Promise<string[]> {
+    const patterns = this.ctx.safety?.activePatterns() ?? [];
+    if (!patterns.length) return [];
+    const body = JSON.stringify({ permissions: { deny: claudeDenyRules(patterns) } });
+    const file = path.join(this.ctx.storageDir, `claude-protect-${createHash('sha256').update(body).digest('hex').slice(0, 12)}.json`);
+    await fs.mkdir(this.ctx.storageDir, { recursive: true });
+    if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, 'utf8');
+    return ['--settings', file];
   }
 
   readonly account: EngineAccount = {
@@ -463,6 +483,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const { defs } = await this.mcpDefinitions();
     if (strict) Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
     if (strict) args.push('--strict-mcp-config');
+    args.push(...(await this.protectArgs()));
     args.push('--permission-prompt-tool', APPROVER_TOOL);
     // Saved secrets: OpenHub's own tool server, added only while a secret is saved. OpenHub asks
     // the user itself (first read, every change), so Claude Code does not ask a second time.
@@ -519,7 +540,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     // (or approves it straight away in Auto mode). With permissions bypassed nothing needs approval,
     // but Claude's questions still come through the bridge, so it is opened either way.
     const sid = session.info.id;
-    const approver = await this.approver.open(this.alwaysFor(sid), this.asking(sid, mode, signal));
+    const approver = await this.approver.open(this.alwaysFor(sid), this.asking(sid, mode, signal, this.cwdOf(session)));
     servers[APPROVER_SERVER] = approver.server as McpDefs[string];
     const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${session.info.id}.json`);
     await fs.mkdir(this.ctx.storageDir, { recursive: true });
@@ -604,7 +625,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     // A CLI that says `init` once per process rather than once per reply: what it said then still holds.
     if (!fresh && proc.lastInit) translator.handle(proc.lastInit);
     const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
-    bridge.approver.use(this.asking(sid, mode, signal));
+    bridge.approver.use(this.asking(sid, mode, signal, this.cwdOf(session)));
     this.procs.wake(sid);
     let readyMs: number | undefined;
     try {
@@ -696,9 +717,11 @@ export class ClaudeCodeEngine extends LocalEngine {
   }
 
   /** How one reply answers the CLI's approval requests and questions. */
-  private asking(sid: string, mode: string, signal: AbortSignal): TurnCallbacks {
+  private asking(sid: string, mode: string, signal: AbortSignal, dir?: string): TurnCallbacks {
     return {
       ask: (req) => (mode === 'bypassPermissions' ? Promise.resolve<PermissionReply>('once') : this.askPermission(sid, req, signal)),
+      // A dangerous command is asked about even after "Always allow" for its tool.
+      dangerous: (tool, input) => tool === 'Bash' && !!this.ctx.safety?.requestDanger({ kind: 'bash' }, input, dir),
       questions: (questions) => this.askQuestions(sid, questions, signal),
       plan: (plan) => this.askPlan(sid, plan, signal),
       // Started in plan mode by the setting: an approved plan goes on with file edits allowed,

@@ -1,4 +1,6 @@
 import { VAULT_SERVER } from '../../shared/vault';
+import { signInVars } from '../../core/cleanEnv';
+import { configVars } from '../../core/configVars';
 import { codexAllSessions, codexSessions, readCodexSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
@@ -82,7 +84,9 @@ export class CodexEngine extends LocalEngine {
   /** Environment for the CLI: without CODEX_API_KEY in subscription mode, with the stored key in API-key mode. */
   private async runEnv(): Promise<NodeJS.ProcessEnv> {
     const mode = this.account.mode();
-    return codexEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
+    const env = codexEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
+    // Without secrets Codex does not sign in with (see `src/core/cleanEnv.ts`).
+    return this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: { ...(await configVars('codex', env, this.ctx.cwd())), ...signInVars('codex', env, mode) } }) : env;
   }
 
   readonly account: EngineAccount = {

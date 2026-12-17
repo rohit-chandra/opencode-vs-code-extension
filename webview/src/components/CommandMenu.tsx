@@ -167,6 +167,16 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       ],
     },
     {
+      title: 'Options',
+      rows: [
+        { id: 'protected', label: 'Protected files', hint: s.guard.protectedOn ? 'Files agents can\'t open' : 'Switched off', value: s.guard.protectedOn ? String(s.guard.patterns.length) : 'Off', more: true, run: done(() => onPanel('protected')) },
+        { id: 'environment', label: 'Environment…', hint: s.guard.envClean ? 'Secrets kept from the agent' : 'Not cleaned (setting off)', run: done(() => send({ type: 'guard', guard: { action: 'showNotice' } })) },
+        ...(s.engine === 'codex' && s.guard.codexSandbox === 'danger-full-access'
+          ? [{ id: 'codex-sandbox', label: 'Codex sandbox: full access', hint: 'Codex can change any file. Set it to workspace-write', title: 'Codex runs commands without asking OpenHub; with "danger-full-access" its sandbox is off, so it can change files outside the project.', alert: true, more: true, run: done(() => send({ type: 'guard', guard: { action: 'openSettings', query: 'opencodeHub.codex.sandbox' } })) }]
+          : []),
+      ],
+    },
+    {
       title: 'View',
       rows: [
         { id: 'usage', label: 'Usage and cost', hint: cost ? 'This session' : 'Tokens and cost', value: cost?.text, title: cost?.title, more: true, run: slash('/usage') },

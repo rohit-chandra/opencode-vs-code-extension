@@ -288,6 +288,7 @@ export function mapPermission(p: { id: string; sessionID: string; permission?: s
     title: p.title ?? `Allow ${kind}${patterns.length === 1 && patterns[0].length < 60 ? `: ${patterns[0]}` : ''}?`,
     detail: detail ? clipDetail(detail) : undefined,
     callId: p.tool?.callID,
+    ...(kind === 'read' || kind === 'edit' ? { paths: typeof meta.filepath === 'string' ? [meta.filepath, ...patterns] : patterns } : {}),
   };
 }
 

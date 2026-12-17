@@ -1,6 +1,7 @@
 import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/protocol';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import { NO_WORKFLOW } from '../../src/shared/workflow';
+import { GUARD_DEFAULT } from '../../src/shared/guard';
 import type { ChatMessage } from '../../src/shared/types';
 import { NO_SECRETS } from '../../src/shared/vault';
 
@@ -73,6 +74,7 @@ const EMPTY: ViewState = {
   sessionMarks: {},
   fileLinks: 'side',
   secrets: NO_SECRETS,
+  guard: GUARD_DEFAULT,
 };
 
 /** A side question as the sheet shows it. */

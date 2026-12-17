@@ -4,6 +4,7 @@ import type { PermissionRequest, QuestionRequest } from '../../../src/shared/typ
 import { send } from '../store';
 import { McpFormCard } from './McpForm';
 import { PlanCard } from './Plan';
+import { DangerCard } from './Guard';
 
 /** The message box: answering a prompt hands the keyboard back to it. */
 const messageBox = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
@@ -31,7 +32,8 @@ export function Requests({ permissions, questions: all, plan }: { permissions: P
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const r = REPLIES.find((x) => e.code === `Digit${x.key}` || e.code === `Numpad${x.key}`);
-      if (!r) return;
+      // A dangerous command is answered with the mouse, except Deny.
+      if (!r || (first.danger && r.reply !== 'reject')) return;
       e.preventDefault();
       answer(first.id, r.reply);
     };
@@ -62,6 +64,7 @@ function Permission({ request: p, first }: { request: PermissionRequest; first: 
     if (e.detail === 0 && Date.now() - shownAt.current < ARM_MS) return;
     answer(p.id, reply);
   };
+  if (p.danger) return <DangerCard request={p} danger={p.danger} onAnswer={onPress} />;
   return (
     <div class="request" role="alertdialog" aria-label={p.title}>
       <div class="request-title">{p.title}</div>

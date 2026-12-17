@@ -14,6 +14,7 @@ import { CodexEngine } from './engines/cli/codex';
 import { DirectEngine } from './engines/direct/engine';
 import { OpencodeEngine } from './engines/opencode/engine';
 import { VscodeLmEngine } from './engines/vscodeLm/engine';
+import { Safety } from './core/safety';
 import { McpManager } from './mcp/manager';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
@@ -73,7 +74,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       });
   }
 
+  // The clean environment, protected files and the command guard: one instance for the engines and the chat.
+  const projectState = folderScopedState(context.globalState, context.workspaceState, cwd);
+  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd });
+
   const engineContext: EngineContext = {
+    safety,
     log,
     cwd,
     config: (key, fallback) => cfg().get(key, fallback),
@@ -99,6 +105,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const mcp = new McpManager({
     log,
     cwd,
+    cleanEnv: (env, explicit) => safety.env('direct', env, { explicit, quiet: true }),
     readConfig: () => cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {},
     writeEnabled: async (name, enabled) => {
       const servers = { ...(cfg().get<Record<string, McpServerConfig>>('mcp.servers', {}) ?? {}) };
@@ -216,7 +223,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const host: ControllerHost = {
     log,
     post: (m) => view.post(m),
-    state: folderScopedState(context.globalState, context.workspaceState, cwd),
+    state: projectState,
+    safety,
     storageDir: engineContext.storageDir,
     secrets: engineContext.secrets,
     config: engineContext.config,
@@ -569,6 +577,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     await host.focusView();
     controller.showPanel('notifications');
   });
+  reg('opencodeHub.protectedFiles', async () => {
+    await host.focusView();
+    controller.showPanel('protected');
+  });
   reg('opencodeHub.abort', () => controller.abort());
   reg('opencodeHub.reviewChanges', async () => {
     await host.focusView();
@@ -663,6 +675,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
+      if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
     }),

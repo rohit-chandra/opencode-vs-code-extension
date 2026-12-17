@@ -62,6 +62,8 @@ export interface BuiltinTools {
 
 export interface McpHost {
   log: Logger;
+  /** The environment a stdio server starts with, without secrets; `explicit`: names its config sets. */
+  cleanEnv?(env: Record<string, string>, explicit: string[]): NodeJS.ProcessEnv;
   cwd(): string | undefined;
   /** Current `opencodeHub.mcp.servers` setting. */
   readConfig(): Record<string, McpServerConfig>;
@@ -209,7 +211,10 @@ export class McpManager {
     const transport = new StdioClientTransport({
       command: cfg.command,
       args: cfg.args ?? [],
-      env: { ...getDefaultEnvironment(), ...(cfg.env ?? {}) },
+      // The SDK's default environment holds only what a process needs (PATH, HOME, …); the
+      // server's own `env` from its config is kept as written, and anything else that looks like
+      // a secret is taken out (`McpHost.cleanEnv`, see `src/core/cleanEnv.ts`).
+      env: this.host.cleanEnv ? (this.host.cleanEnv({ ...getDefaultEnvironment(), ...(cfg.env ?? {}) }, Object.keys(cfg.env ?? {})) as Record<string, string>) : { ...getDefaultEnvironment(), ...(cfg.env ?? {}) },
       cwd: cfg.cwd ?? this.host.cwd(),
       stderr: 'pipe',
     });

@@ -703,7 +703,8 @@ export abstract class LocalEngine implements Engine {
   /** Ask the user before running a tool. Resolves to 'reject' when the turn is aborted. */
   protected askPermission(sessionId: string, request: Omit<PermissionRequest, 'id' | 'sessionId'>, signal: AbortSignal): Promise<PermissionReply> {
     // Auto mode: proceed without asking, like the Claude app's auto mode.
-    if (approvalMode(this.ctx.config<string>('approvals', 'ask')) === 'auto') {
+    // A command the guard flags is asked about in Auto mode too (see `src/shared/commandGuard.ts`).
+    if (approvalMode(this.ctx.config<string>('approvals', 'ask')) === 'auto' && !this.ctx.safety?.requestDanger(request)) {
       this.ctx.log.info(`Auto-approved: ${request.title}`);
       return Promise.resolve(signal.aborted ? 'reject' : 'once');
     }

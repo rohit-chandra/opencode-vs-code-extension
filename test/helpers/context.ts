@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { existsSync } from 'node:fs';
 import type { EngineContext } from '../../src/core/engine';
 import { findExecutable } from '../../src/core/process';
+import { Safety } from '../../src/core/safety';
 import type { KeyValueStore } from '../../src/core/usageLedger';
 import type { ChatMessage, EngineEvent } from '../../src/shared/types';
 import type { Engine } from '../../src/core/engine';
@@ -17,7 +18,7 @@ export interface TestContext extends EngineContext {
   cleanup(): void;
 }
 
-export function makeContext(options: { cwd?: string; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv } = {}): TestContext {
+export function makeContext(options: { cwd?: string; settings?: Record<string, unknown>; env?: NodeJS.ProcessEnv; safety?: boolean } = {}): TestContext {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ochub-test-'));
   const settings: Record<string, unknown> = { ...(options.settings ?? {}) };
   const secretValues = new Map<string, string>();
@@ -26,10 +27,12 @@ export function makeContext(options: { cwd?: string; settings?: Record<string, u
     logs.push(`${level} ${m}`);
     if (process.env.OCHUB_TEST_VERBOSE) console.log(`[${level}] ${m}`);
   };
-  return {
-    log: { debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error') },
+  const logger = { debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error') };
+  const config = <T>(key: string, fallback: T) => (key in settings ? (settings[key] as T) : fallback);
+  const ctx: TestContext = {
+    log: logger,
     cwd: () => options.cwd,
-    config: <T>(key: string, fallback: T) => (key in settings ? (settings[key] as T) : fallback),
+    config,
     secrets: {
       get: async (k) => secretValues.get(k),
       set: async (k, v) => void secretValues.set(k, v),
@@ -49,6 +52,10 @@ export function makeContext(options: { cwd?: string; settings?: Record<string, u
       }
     },
   };
+  // The clean environment, protected files and the command guard, shared by the engines and the
+  // FakeHost (and so the controller), as in the extension. `cwd` follows the context's own.
+  if (options.safety) ctx.safety = new Safety({ log: logger, config, state: new MemoryStore(), cwd: () => ctx.cwd(), home: os.homedir() });
+  return ctx;
 }
 
 export class MemoryStore implements KeyValueStore {

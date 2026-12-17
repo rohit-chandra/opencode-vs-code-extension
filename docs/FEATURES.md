@@ -9,6 +9,7 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - 🚀 [Getting started](#start)
 - 🧠 [Models and effort](#models)
 - 💬 [Reading a reply](#replies)
+- 🔍 [Review and steer](#review)
 - 🤖 [Sub-agents](#agents)
 - ✋ [Approvals and questions](#approvals)
 - 🗂️ [Sessions](#sessions)
@@ -241,6 +242,63 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
+<a name="review"></a>
+
+## 🔍 Review and steer
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### See what a turn changed
+<sub>Since v0.26 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
+
+"Changed 3 files +42 −7" under the answer, on every engine. Click a file for a VS Code diff of it before and after the turn; point at it for **Keep** or **Undo**. **Undo all** asks first and keeps your own later edits.
+
+<img src="images/features/changes-card.png" alt="Changed 3 files +42 −7 under a reply, with Review, Undo all, and Keep and Undo on a file">
+
+<img src="images/features/changes-undo-all.png" alt="Undo all asking to put back three files, naming them, with Undo all and Cancel">
+
+</td>
+<td width="50%" valign="top">
+
+#### Session changes
+<sub>Since v0.26 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
+
+Every file the agent changed in the session, the turns that touched it, and whether you kept or undid it. **Review** steps through the files left, with Keep and Undo in the diff editor's title bar.
+
+<img src="images/features/changes-sheet.png" alt="The Session changes sheet: Whole session, Last turn and To review, three files with their turns and line counts, and Review 3 files, Keep all, Undo all">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### An editable queue
+<sub>Since v0.26 · <a href="GUIDE.md#queue-and-steering">In the guide</a></sub>
+
+Messages sent during a reply wait under **Queued**. Edit one where it is, drag it to another place, remove it (with Undo) or send it later.
+
+<img src="images/features/queue.png" alt="The Queued list over the message box with three messages, one hovered with Steer now, edit, send later, remove and a drag handle">
+
+<img src="images/features/queue-edit.png" alt="A queued message being edited in place, with Save and Cancel">
+
+</td>
+<td width="50%" valign="top">
+
+#### Steer now
+<sub>Since v0.26 · <a href="GUIDE.md#queue-and-steering">In the guide</a></sub>
+
+**Steer now** (`Ctrl+Enter`) hands a message to the agent while it works: it reads it after its current step, in the same reply, on Claude Code, OpenCode 2, Direct BYOK and Copilot. Engines that cannot take it mid-reply offer **Stop and send**.
+
+<img src="images/features/steered.png" alt="A message marked Steered in after 2 steps, and another waiting with Reaches the agent after its current step">
+
+<img src="images/features/stop-and-send.png" alt="A card explaining that opencode cannot take a message during a reply, with Stop and send, Keep it queued and Don't ask again">
+
+</td>
+</tr>
+</table>
 
 <a name="agents"></a>
 

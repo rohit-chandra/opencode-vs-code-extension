@@ -69,6 +69,21 @@
     "from": 0,
     "to": 0.6
   },
+  "changes-card": {
+    "screenshot": "85-changes-card",
+    "from": 0.4,
+    "to": 1
+  },
+  "changes-sheet": {
+    "screenshot": "87-changes-sheet",
+    "from": 0,
+    "to": 0.58
+  },
+  "changes-undo-all": {
+    "screenshot": "86-changes-undo-all",
+    "from": 0.48,
+    "to": 0.77
+  },
   "claude-models": {
     "screenshot": "18-claude-models",
     "from": 0.2,
@@ -214,6 +229,16 @@
     "from": 0.48,
     "to": 1
   },
+  "queue": {
+    "screenshot": "80-queue-dark",
+    "from": 0.565,
+    "to": 1
+  },
+  "queue-edit": {
+    "screenshot": "81-queue-edit-dark",
+    "from": 0.55,
+    "to": 1
+  },
   "quote": {
     "screenshot": "80b-quote-chip",
     "from": 0.42,
@@ -289,6 +314,11 @@
     "from": 0.48,
     "to": 1
   },
+  "steered": {
+    "screenshot": "83-steered-dark",
+    "from": 0.52,
+    "to": 1
+  },
   "step-open": {
     "screenshot": "35-steps-command-open-dark",
     "from": 0,
@@ -303,6 +333,11 @@
     "screenshot": "76-steps-folded",
     "from": 0,
     "to": 0.72
+  },
+  "stop-and-send": {
+    "screenshot": "82-queue-stop-and-send-dark",
+    "from": 0.38,
+    "to": 1
   },
   "transcript": {
     "screenshot": "36-agent-transcript-dark",

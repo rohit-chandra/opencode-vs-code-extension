@@ -278,7 +278,7 @@ A new chat shows your recent sessions of this project, from every engine. One cl
   <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
 
-And there is more: `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**.
+And there is more: `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
 
 <br>
 
@@ -319,6 +319,7 @@ Details: [Security and privacy](docs/GUIDE.md#security-and-privacy).
 | Where | What's there |
 |---|---|
 | 📖 [**The full guide**](docs/GUIDE.md) | Install, every engine, every feature, settings, troubleshooting |
+| 🖼️ [**Feature gallery**](docs/FEATURES.md) | Every feature shipped so far, each with a screenshot |
 | 🏗️ [**Architecture**](docs/ARCHITECTURE.md) | How the webview, the controller and the five engines fit together |
 | 📝 [**Changelog**](CHANGELOG.md) | What changed in each release |
 | 🤝 [**Contributing**](CONTRIBUTING.md) | Build, test, and add an engine of your own |

@@ -1,0 +1,337 @@
+{
+  "accent-claude": {
+    "screenshot": "15-provider-claude",
+    "from": 0.3,
+    "to": 1
+  },
+  "accent-openai": {
+    "screenshot": "16-provider-openai",
+    "from": 0.3,
+    "to": 1
+  },
+  "agent-details": {
+    "screenshot": "31-agent-details-running-dark",
+    "from": 0,
+    "to": 0.85
+  },
+  "agent-map": {
+    "screenshot": "34-agent-map-nested-dark",
+    "from": 0,
+    "to": 0.6
+  },
+  "agents-pill": {
+    "screenshot": "29-agents-pill-dark",
+    "from": 0,
+    "to": 1
+  },
+  "all-projects": {
+    "screenshot": "49-history-all-projects",
+    "from": 0,
+    "to": 0.75
+  },
+  "api-key": {
+    "screenshot": "21-api-key-bar-dark",
+    "from": 0.62,
+    "to": 1
+  },
+  "approvals": {
+    "screenshot": "22-approvals-menu-dark",
+    "from": 0.72,
+    "to": 1
+  },
+  "attachments": {
+    "screenshot": "05-attachments-dark",
+    "from": 0.62,
+    "to": 1
+  },
+  "attention-banner": {
+    "screenshot": "70-attention-banner-dark",
+    "from": 0.5,
+    "to": 1
+  },
+  "attention-history": {
+    "screenshot": "72-attention-history-dark",
+    "from": 0,
+    "to": 0.55
+  },
+  "awake-chip": {
+    "screenshot": "84-awake-chip",
+    "from": 0,
+    "to": 0.3
+  },
+  "bookmarks": {
+    "screenshot": "49-bookmarks-panel",
+    "from": 0,
+    "to": 0.3
+  },
+  "carried": {
+    "screenshot": "71-roamer-carried",
+    "from": 0,
+    "to": 0.6
+  },
+  "claude-models": {
+    "screenshot": "18-claude-models",
+    "from": 0.2,
+    "to": 1
+  },
+  "context-ring": {
+    "screenshot": "21-context-meter-dark",
+    "from": 0.7,
+    "to": 1
+  },
+  "current-file": {
+    "screenshot": "17-current-file-chip",
+    "from": 0.74,
+    "to": 1
+  },
+  "day-lines": {
+    "screenshot": "61-day-and-model-lines",
+    "from": 0,
+    "to": 0.45
+  },
+  "diagram": {
+    "screenshot": "46-diagram",
+    "from": 0,
+    "to": 0.78
+  },
+  "editor-tab": {
+    "screenshot": "20-wide-editor-tab",
+    "from": 0,
+    "to": 1
+  },
+  "effort": {
+    "screenshot": "25-effort-slider-dark",
+    "from": 0.4,
+    "to": 1
+  },
+  "engine-menu": {
+    "screenshot": "10-engine-menu-dark",
+    "from": 0.48,
+    "to": 1
+  },
+  "engine-tags": {
+    "screenshot": "16b-history-engine-colours",
+    "from": 0,
+    "to": 0.38
+  },
+  "engine-unavailable": {
+    "screenshot": "14-engine-unavailable-dark",
+    "from": 0.25,
+    "to": 0.62
+  },
+  "feedback": {
+    "screenshot": "13-feedback",
+    "from": 0,
+    "to": 1
+  },
+  "help": {
+    "screenshot": "14-help-closable",
+    "from": 0.62,
+    "to": 1
+  },
+  "history": {
+    "screenshot": "09-sessions-panel-dark",
+    "from": 0,
+    "to": 0.34
+  },
+  "keep-awake": {
+    "screenshot": "83-keep-awake-menu",
+    "from": 0.3,
+    "to": 1
+  },
+  "light-theme": {
+    "screenshot": "15-conversation-light-narrow",
+    "from": 0,
+    "to": 1
+  },
+  "long-output": {
+    "screenshot": "73-turn-long-output",
+    "from": 0,
+    "to": 0.7
+  },
+  "mcp": {
+    "screenshot": "07-mcp-panel-dark",
+    "from": 0,
+    "to": 0.33
+  },
+  "model-card": {
+    "screenshot": "02b-model-card",
+    "from": 0.62,
+    "to": 1
+  },
+  "model-details": {
+    "screenshot": "40-model-details-copilot",
+    "from": 0,
+    "to": 0.6
+  },
+  "model-details-effort": {
+    "screenshot": "42-model-details-effort",
+    "from": 0,
+    "to": 0.62
+  },
+  "model-popup": {
+    "screenshot": "11-model-popup-dark",
+    "from": 0.45,
+    "to": 1
+  },
+  "models-failed": {
+    "screenshot": "42-models-failed",
+    "from": 0.5,
+    "to": 1
+  },
+  "moods": {
+    "screenshot": "18-moods-buddy",
+    "from": 0,
+    "to": 1
+  },
+  "moods-dots": {
+    "screenshot": "19-moods-dots",
+    "from": 0,
+    "to": 1
+  },
+  "more-models": {
+    "screenshot": "11b-model-popup-more",
+    "from": 0.18,
+    "to": 1
+  },
+  "notifications": {
+    "screenshot": "73-notification-settings-dark",
+    "from": 0,
+    "to": 0.65
+  },
+  "other-project": {
+    "screenshot": "50-session-of-another-project",
+    "from": 0,
+    "to": 0.32
+  },
+  "permission": {
+    "screenshot": "06-permission-dark",
+    "from": 0.42,
+    "to": 1
+  },
+  "question": {
+    "screenshot": "27-question-one-at-a-time-dark",
+    "from": 0.48,
+    "to": 1
+  },
+  "quote": {
+    "screenshot": "80b-quote-chip",
+    "from": 0.42,
+    "to": 1
+  },
+  "reply-details": {
+    "screenshot": "61-reply-details",
+    "from": 0.3,
+    "to": 0.75
+  },
+  "retry": {
+    "screenshot": "22-retry-dark",
+    "from": 0.7,
+    "to": 1
+  },
+  "rewind": {
+    "screenshot": "41-rewind-menu",
+    "from": 0,
+    "to": 0.45
+  },
+  "scheduled": {
+    "screenshot": "26-scheduled-list-dark",
+    "from": 0.45,
+    "to": 1
+  },
+  "search": {
+    "screenshot": "44-search",
+    "from": 0,
+    "to": 0.55
+  },
+  "search-step": {
+    "screenshot": "45-search-step",
+    "from": 0,
+    "to": 0.45
+  },
+  "selection": {
+    "screenshot": "81-selection-bar",
+    "from": 0,
+    "to": 0.45
+  },
+  "send-later": {
+    "screenshot": "25-send-later-menu-dark",
+    "from": 0.5,
+    "to": 1
+  },
+  "send-while-busy": {
+    "screenshot": "06b-send-while-busy",
+    "from": 0.65,
+    "to": 1
+  },
+  "shell": {
+    "screenshot": "80-shell-card",
+    "from": 0.2,
+    "to": 1
+  },
+  "side-question": {
+    "screenshot": "82-side-question",
+    "from": 0.22,
+    "to": 1
+  },
+  "sign-in": {
+    "screenshot": "20-sign-in-claude-dark",
+    "from": 0.2,
+    "to": 0.62
+  },
+  "slash-commands": {
+    "screenshot": "04-slash-popup-dark",
+    "from": 0.5,
+    "to": 1
+  },
+  "slash-menu": {
+    "screenshot": "60-slash-menu-dark",
+    "from": 0.48,
+    "to": 1
+  },
+  "step-open": {
+    "screenshot": "35-steps-command-open-dark",
+    "from": 0,
+    "to": 0.72
+  },
+  "steps": {
+    "screenshot": "34-steps-timeline-dark",
+    "from": 0,
+    "to": 0.62
+  },
+  "steps-folded": {
+    "screenshot": "76-steps-folded",
+    "from": 0,
+    "to": 0.72
+  },
+  "transcript": {
+    "screenshot": "36-agent-transcript-dark",
+    "from": 0,
+    "to": 0.7
+  },
+  "turn-folded": {
+    "screenshot": "71-turn-folded",
+    "from": 0,
+    "to": 0.42
+  },
+  "turn-running": {
+    "screenshot": "70-turn-running",
+    "from": 0,
+    "to": 0.55
+  },
+  "usage": {
+    "screenshot": "08-usage-panel-dark",
+    "from": 0,
+    "to": 1
+  },
+  "usage-reply": {
+    "screenshot": "23-usage-per-reply-dark",
+    "from": 0,
+    "to": 0.45
+  },
+  "welcome": {
+    "screenshot": "01-empty-dark",
+    "from": 0.18,
+    "to": 1
+  }
+}

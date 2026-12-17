@@ -392,7 +392,7 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   assert.equal(await t.page.$eval('.plus-btn', (el) => el.getAttribute('aria-expanded')), 'false');
   await t.page.click('.plus-btn');
   await t.page.waitForSelector('.plus-menu');
-  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']);
+  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
   await t.page.click('.plus-menu .menu-item');
   assert.equal((await t.posted('pickFiles')).length, 1);
   await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
@@ -415,7 +415,7 @@ await test('attachments: @ mentions, chips, removal and pasted images', async ()
   // With a file open in the editor, the menu offers it too; Esc closes the menu and returns to the message.
   await t.host({ type: 'patch', patch: { activeFile: { path: '/work/app/src/app.ts', name: 'src/app.ts' } } });
   await t.page.click('.plus-btn');
-  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Add the current file', 'Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']);
+  assert.deepEqual(await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent)), ['Attach file', 'Mention file', 'Add the current file', 'Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('Escape');
   await t.page.waitForFunction(() => !document.querySelector('.plus-menu'));
@@ -4610,7 +4610,7 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
     await t.page.click('.plus-btn');
     await t.page.waitForSelector('.plus-menu');
     const items = await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent));
-    assert.deepEqual(items.slice(-4), ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']);
+    assert.deepEqual(items.slice(-4), ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
     assert.deepEqual(await t.page.$$eval('.plus-menu .menu-desc', (els) => els.map((e) => e.textContent).slice(-4)), ['Last command in the active terminal', 'What you selected there', 'Paste a link, or pick from this repo', 'Text and pages, up to 100 pages']);
     if (theme === 'dark') {
       await t.page.hover('.plus-menu .menu-item:nth-last-child(4)');
@@ -4623,7 +4623,7 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
       for (const b of buttons) if ((await b.$eval('.menu-label', (e) => e.textContent)) === label) return b.click();
       throw new Error(`no ${label}`);
     };
-    for (const label of ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']) await clickItem(label);
+    for (const label of ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']) await clickItem(label);
     assert.deepEqual(await t.posted('addContext'), [
       { type: 'addContext', kind: 'terminalOutput' },
       { type: 'addContext', kind: 'terminalSelection' },

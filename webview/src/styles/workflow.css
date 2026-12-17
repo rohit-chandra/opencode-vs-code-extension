@@ -1,0 +1,410 @@
+/* Workflow features: monthly spend and budget, debugger and test context, goal mode. */
+
+/* ---------------------------------------------------------------- usage tabs */
+.wf-usage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.wf-month-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.wf-month-name b {
+  font-weight: 600;
+}
+.wf-month-name span {
+  color: var(--oh-muted);
+  font-size: 0.9em;
+}
+.wf-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.wf-tabs > button {
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+}
+.wf-tabs > button.on {
+  background: var(--vscode-list-activeSelectionBackground, var(--oh-hover));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.wf-tabs > button:hover:not(.on) {
+  background: var(--oh-hover);
+}
+
+/* ---------------------------------------------------------------- month view */
+.wf-month {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wf-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: var(--oh-surface);
+}
+.wf-total-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.wf-big {
+  font-size: 1.7em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wf-of,
+.wf-pace {
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.wf-total-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+}
+.wf-total.over .wf-big {
+  color: var(--oh-bad);
+}
+.wf-bar-wrap {
+  position: relative;
+}
+.wf-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--oh-hover);
+  overflow: hidden;
+}
+.wf-bar > div {
+  height: 6px;
+}
+.wf-tick {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 10px;
+  background: var(--oh-muted);
+}
+.wf-head {
+  margin: 4px 0 0;
+  font-size: 0.85em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--oh-muted);
+}
+.wf-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wf-line-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.wf-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.wf-name {
+  white-space: nowrap;
+}
+.wf-via,
+.wf-sub {
+  overflow: hidden;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-amount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wf-note,
+.wf-empty {
+  margin: 0;
+  color: var(--oh-muted);
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+.wf-note.warn {
+  color: var(--oh-warn);
+}
+.wf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wf-actions.end {
+  justify-content: flex-end;
+}
+.wf-actions.indent {
+  padding-left: 22px;
+}
+
+/* -------------------------------------------------------------- budget popup */
+.wf-budget-pop.oh-pop {
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+  right: auto;
+  z-index: 40;
+  width: min(320px, calc(100% - 20px));
+  gap: 8px;
+  padding: 12px 14px;
+}
+.wf-budget-pop h3,
+.wf-goal-pop h3 {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+.wf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wf-money {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.wf-money input,
+.wf-warn {
+  width: 92px;
+  text-align: right;
+}
+.wf-budget-pop .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --------------------------------------------------------------------- cards */
+.wf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: var(--oh-surface);
+  font-size: 0.95em;
+}
+.wf-card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.wf-card-row > .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.wf-card-row p {
+  margin: 0;
+  line-height: 1.4;
+}
+.wf-card-row b {
+  font-weight: 600;
+}
+.wf-title {
+  font-weight: 600;
+}
+.wf-meta {
+  margin-left: auto;
+  color: var(--oh-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.wf-card-row .icon-btn {
+  margin: -3px -4px -3px 0;
+}
+.wf-warn-card {
+  border-color: color-mix(in srgb, var(--oh-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--oh-warn) 9%, var(--oh-surface));
+}
+.wf-warn-card > .wf-card-row > .icon {
+  color: var(--oh-warn);
+}
+.wf-warn-card.over {
+  border-color: color-mix(in srgb, var(--oh-bad) 55%, transparent);
+  background: color-mix(in srgb, var(--oh-bad) 8%, var(--oh-surface));
+}
+.wf-warn-card.over > .wf-card-row > .icon {
+  color: var(--oh-bad);
+}
+.wf-test-card .btn.primary {
+  background: var(--oh-accent);
+  color: var(--oh-accent-ink);
+}
+.wf-empty-cards {
+  margin-top: auto;
+  padding: 0 12px;
+}
+
+/* goal */
+.wf-goal-card {
+  border-color: color-mix(in srgb, #e8c547 40%, transparent);
+  background: color-mix(in srgb, #e8c547 6%, var(--oh-surface));
+}
+.wf-goal-card .wf-goal-icon {
+  color: #e8c547;
+}
+.wf-goal-card.reached {
+  border-color: color-mix(in srgb, var(--oh-ok) 45%, transparent);
+  background: color-mix(in srgb, var(--oh-ok) 7%, var(--oh-surface));
+}
+.wf-goal-card.reached .wf-goal-icon {
+  color: var(--oh-ok);
+}
+.wf-goal-card.limit,
+.wf-goal-card.failed,
+.wf-goal-card.stopped {
+  border-color: var(--oh-border);
+  background: var(--oh-surface);
+}
+.wf-goal-until code,
+.wf-goal-chip code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+}
+.wf-rounds {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wf-rounds li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wf-round {
+  color: var(--oh-muted);
+}
+.wf-rounds li.working .wf-round,
+.wf-rounds li.checking .wf-round {
+  color: var(--vscode-foreground);
+}
+.wf-round-note {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-bad {
+  color: var(--oh-bad);
+}
+.wf-ok {
+  color: var(--oh-ok);
+}
+.wf-busy {
+  color: #e8c547;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wf-rounds li.working .wf-busy,
+  .wf-rounds li.checking .wf-busy {
+    animation: wf-spin 1.6s linear infinite;
+  }
+}
+@keyframes wf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------------ composer */
+.wf-goal-pop.oh-pop {
+  width: min(320px, calc(100% + 2px));
+  gap: 7px;
+  padding: 10px 12px;
+}
+.wf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wf-field input.mono {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.wf-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wf-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wf-num input {
+  width: 3.2em;
+  text-align: center;
+}
+.wf-goal-chips {
+  margin-bottom: 4px;
+}
+.wf-goal-chip {
+  border-color: color-mix(in srgb, #e8c547 55%, transparent);
+}
+.wf-goal-chip > .icon {
+  color: #e8c547;
+}
+.chip.context-chip.debug > .icon,
+.chip.context-chip.tests > .icon {
+  color: var(--oh-muted);
+}
+.wf-greyed,
+.wf-greyed .menu-label,
+.wf-greyed .cmd-label {
+  opacity: 0.6;
+}
+.popup-item.wf-greyed {
+  cursor: default;
+}
+.popup-desc.wf-greyed-desc {
+  white-space: normal;
+}
+.menu-item.wf-debug-item .icon {
+  color: var(--oh-accent);
+}
+.popup-item.wf-greyed {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.popup-item.wf-greyed .popup-desc {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+.wf-empty-cards {
+  padding-bottom: 6px;
+}

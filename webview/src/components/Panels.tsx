@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { MonthView, monthTitle } from './Workflow';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '../../../src/shared/protocol';
 import { FEEDBACK_KINDS } from '../../../src/shared/feedback';
@@ -530,70 +531,107 @@ export function UsagePanel({ s, onClose }: { s: ViewState; onClose: () => void }
   const usage = s.usage;
   const session = s.sessionUsage;
   const providerNames = useMemo(() => new Map(s.providers.map((p) => [`${s.engine}|${p.id}`, p.name])), [s.providers, s.engine]);
+  const [tab, setTab] = useState<'month' | 'session' | 'all'>('month');
   useEffect(() => send({ type: 'usageRefresh' }), []);
+  const month = monthTitle(s);
   return (
     <Sheet
-      title="Token usage"
+      title="Usage"
       onClose={onClose}
       actions={
-        <button type="button" class="btn small quiet" onClick={() => send({ type: 'usageReset' })}>
-          Reset
-        </button>
+        tab === 'all' ? (
+          <button type="button" class="btn small quiet" onClick={() => send({ type: 'usageReset' })}>
+            Reset
+          </button>
+        ) : undefined
       }
     >
-      <section class="usage-section">
-        <h3>This session{session?.title ? <span class="usage-session-title">: {session.title}</span> : null}</h3>
-        {session ? (
-          <>
-            <Stats u={session.usage} messages={session.messages} />
-            <FirstRequestNote s={s} />
-            <ReplyRows s={s} />
-            {session.byModel.length > 1 && <ModelRows rows={session.byModel} providerNames={providerNames} />}
-            {session.byModel.length === 1 && (
-              <p class="usage-note">
-                All on {session.byModel[0].modelId} through {ENGINE_LABELS[session.engine]}.
-              </p>
-            )}
-          </>
+      <div class="wf-usage-tabs">
+        {tab === 'month' && month ? (
+          <span class="wf-month-name">
+            <b>{month.name}</b> <span>resets {month.resets}</span>
+          </span>
         ) : (
-          <p class="empty-note">No tokens used in this session yet.</p>
+          <span class="wf-month-name">
+            <b>{tab === 'session' ? 'This session' : 'All time'}</b>
+          </span>
         )}
-      </section>
+        <span class="wf-tabs" role="tablist" aria-label="Period">
+          {(
+            [
+              ['month', 'Month'],
+              ['session', 'Session'],
+              ['all', 'All time'],
+            ] as const
+          ).map(([id, label]) => (
+            <button type="button" role="tab" key={id} aria-selected={tab === id} class={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </span>
+      </div>
 
-      <section class="usage-section">
-        <h3>All sessions{usage ? ` since ${new Date(usage.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</h3>
-        {usage && usage.messages > 0 ? <Stats u={usage.total} messages={usage.messages} /> : <p class="empty-note">Nothing recorded yet. Usage is counted from every reply, for every engine.</p>}
-      </section>
+      {tab === 'month' && <MonthView s={s} />}
 
-      {usage && usage.byModel.length > 0 && (
+      {tab === 'session' && (
         <section class="usage-section">
-          <h3>By provider and model</h3>
-          <ModelRows rows={usage.byModel} providerNames={providerNames} />
+          <h3>This session{session?.title ? <span class="usage-session-title">: {session.title}</span> : null}</h3>
+          {session ? (
+            <>
+              <Stats u={session.usage} messages={session.messages} />
+              <FirstRequestNote s={s} />
+              <ReplyRows s={s} />
+              {session.byModel.length > 1 && <ModelRows rows={session.byModel} providerNames={providerNames} />}
+              {session.byModel.length === 1 && (
+                <p class="usage-note">
+                  All on {session.byModel[0].modelId} through {ENGINE_LABELS[session.engine]}.
+                </p>
+              )}
+            </>
+          ) : (
+            <p class="empty-note">No tokens used in this session yet.</p>
+          )}
         </section>
       )}
 
-      {usage && <Days days={usage.byDay} />}
+      {tab === 'all' && (
+        <>
+          <section class="usage-section">
+            <h3>All sessions{usage ? ` since ${new Date(usage.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</h3>
+            {usage && usage.messages > 0 ? <Stats u={usage.total} messages={usage.messages} /> : <p class="empty-note">Nothing recorded yet. Usage is counted from every reply, for every engine.</p>}
+          </section>
 
-      {usage && usage.sessions.length > 0 && (
-        <section class="usage-section">
-          <h3>Recent sessions</h3>
-          <table class="usage-table sessions">
-            <tbody>
-              {usage.sessions.slice(0, 8).map((x) => (
-                <tr key={`${x.engine}|${x.sessionId}`}>
-                  <th scope="row">
-                    {x.title || 'Untitled session'}
-                    <span class="row-sub"> {ENGINE_LABELS[x.engine]}</span>
-                  </th>
-                  <td class="num">{compact(tokensAll(x.usage))}</td>
-                  <td class="num">{x.usage.cost > 0 ? money(x.usage.cost) : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+          {usage && usage.byModel.length > 0 && (
+            <section class="usage-section">
+              <h3>By provider and model</h3>
+              <ModelRows rows={usage.byModel} providerNames={providerNames} />
+            </section>
+          )}
+
+          {usage && <Days days={usage.byDay} />}
+
+          {usage && usage.sessions.length > 0 && (
+            <section class="usage-section">
+              <h3>Recent sessions</h3>
+              <table class="usage-table sessions">
+                <tbody>
+                  {usage.sessions.slice(0, 8).map((x) => (
+                    <tr key={`${x.engine}|${x.sessionId}`}>
+                      <th scope="row">
+                        {x.title || 'Untitled session'}
+                        <span class="row-sub"> {ENGINE_LABELS[x.engine]}</span>
+                      </th>
+                      <td class="num">{compact(tokensAll(x.usage))}</td>
+                      <td class="num">{x.usage.cost > 0 ? money(x.usage.cost) : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </>
       )}
-      <p class="sheet-foot">Counts come from each provider's own usage report. Token totals leave out cache reads (context read again on every model call), which are shown on their own. Copilot does not report usage, so its numbers are estimates.</p>
+      {tab !== 'month' && <p class="sheet-foot">Counts come from each provider's own usage report. Token totals leave out cache reads (context read again on every model call), which are shown on their own. Copilot does not report usage, so its numbers are estimates.</p>}
     </Sheet>
   );
 }

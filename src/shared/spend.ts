@@ -132,6 +132,7 @@ export interface SpendLine {
   /** "Direct BYOK", "Codex · API key", "opencode". */
   via: string;
   billing: BillingKind;
+  engine: EngineId;
   /** USD: billed, or the value at list prices for a subscription. */
   cost: number;
   /** Replies counted (Copilot: requests). */
@@ -167,6 +168,10 @@ export interface MonthSpend {
 }
 
 function lineOf(row: MonthRow, names?: Record<string, string>): Omit<SpendLine, 'cost' | 'requests' | 'limit'> {
+  return { ...lineName(row, names), engine: row.engine };
+}
+
+function lineName(row: MonthRow, names?: Record<string, string>): Omit<SpendLine, 'cost' | 'requests' | 'limit' | 'engine'> {
   const engine = row.engine === 'codex' ? 'Codex' : ENGINE_LABELS[row.engine];
   if (row.billing === 'requests') return { key: `requests|${row.engine}`, name: 'GitHub Copilot', via: 'VS Code models', billing: row.billing, providerId: row.providerId };
   if (row.billing === 'subscription') {

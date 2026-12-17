@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
 import type { ViewState } from '../../../src/shared/protocol';
 import { AWAKE_HOURS, AWAKE_MODES } from '../../../src/shared/keepAwake';
+import { goalUnsupportedReason } from '../../../src/shared/goal';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
 import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usageDetail } from '../format';
@@ -29,6 +30,8 @@ interface Row {
   on?: boolean;
   /** Stays open after it ran. */
   keep?: boolean;
+  /** Greyed out, with the reason as its hint. */
+  disabled?: boolean;
   run: () => void;
 }
 
@@ -120,6 +123,17 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     {
       title: 'While agents work',
       rows: [
+        {
+          id: 'goal',
+          label: 'Goal…',
+          hint: goalUnsupportedReason(s.engine) ?? 'Work toward a goal: rerun a check until it passes',
+          disabled: !!goalUnsupportedReason(s.engine),
+          run: () => {
+            if (goalUnsupportedReason(s.engine)) return;
+            onClose();
+            onCommand({ name: 'goal', description: 'Work toward a goal', source: 'builtin', argumentHint: '<what should be done>' });
+          },
+        },
         { id: 'awake', label: 'Keep computer awake', hint: s.keepAwake.holding ? 'Holding now' : undefined, value: AWAKE_MODES.find((m) => m.id === s.keepAwake.mode)?.label, more: true, keep: true, run: () => (setQuery(''), setView('awake')) },
       ],
     },
@@ -192,7 +206,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   };
 
   const row = (r: Row): ComponentChildren => (
-    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class="cmd-row" key={r.id} data-row={r.id} title={r.title} onClick={r.run}>
+    <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class={`cmd-row ${r.disabled ? 'wf-greyed' : ''}`} aria-disabled={r.disabled} key={r.id} data-row={r.id} title={r.title} onClick={r.run}>
       <span class="cmd-label">{r.label}</span>
       {r.hint && <span class="cmd-hint">{r.hint}</span>}
       {(r.value || r.more || r.alert || r.on !== undefined) && (

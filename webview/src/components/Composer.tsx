@@ -11,6 +11,8 @@ import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/typ
 import { IconAgent, IconClip, IconClock, IconClose, IconCompare, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
 import { pastedGithubLink } from '../../../src/shared/context';
 import { AgentsPill } from './AgentMap';
+import { GoalChip, GoalSetup, IconBeaker, IconBug, act, goalText } from './Workflow';
+import { goalUnsupportedReason } from '../../../src/shared/goal';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
 import type { PanelName } from './Panels';
@@ -76,6 +78,11 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   // Reset while rendering, not in an effect: an effect of the empty box can run after the next message's first key.
   if (!text) composing.current = false;
   const [popup, setPopup] = useState<Popup>();
+  /** The goal popup was closed for this text with Cancel (it opens again once the text changes). */
+  const [goalClosed, setGoalClosed] = useState<string | undefined>();
+  const [goalOpen, setGoalOpen] = useState(false);
+  /** Start of the goal popup that is open, so Enter in the message box starts it too. */
+  const goalStart = useRef<(() => void) | undefined>(undefined);
   const [menu, setMenu] = useState<Menu>();
   // The unsent text is kept by the host per engine and session, so a reload or a restart of VS Code does not lose it.
   const draftKey = `${s.engine}:${s.sessionId ?? 'new'}`;
@@ -220,6 +227,12 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   };
   const submit = (value = text, steer = false) => {
     if (!value.trim() && s.attachments.length === 0) return;
+    // `/goal …` is not sent as it is: the popup above the box takes it (Start, or Enter in it).
+    if (goalText(value) !== undefined && !goalUnsupportedReason(s.engine) && s.workflow.goal?.status !== 'running') {
+      if (goalStart.current) goalStart.current();
+      else setGoalOpen(true);
+      return;
+    }
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
     // Ctrl+Enter hands it to the agent now instead ("Steer now"); an engine that cannot take it mid-reply asks first.
     if (steer && busy && shellCommand(value) === undefined) {
@@ -270,6 +283,8 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     if (p.kind === 'slash') {
       const cmd = p.items[index];
       if (!cmd) return;
+      // Greyed out for an engine that cannot work toward a goal: the row says why.
+      if (cmd.name === 'goal' && goalUnsupportedReason(s.engine)) return;
       // Commands without arguments run right away; the others wait for their argument.
       if (!cmd.argumentHint) submit(`/${cmd.name}`);
       else {
@@ -290,7 +305,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (popup) {
+    if (popup && !(goalShown && popup.kind === 'slash')) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const n = popup.items.length;
@@ -362,21 +377,25 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     : [providerInfo?.signIn, providerInfo?.account].filter(Boolean).join(' · ') || (providerInfo?.connected ? 'Connected (the engine does not say how)' : undefined);
   const modelName = modelInfo?.name ?? s.model?.modelId ?? (modelsPending ? 'Loading models…' : 'Choose model');
   const attention = menuNeedsAttention(s);
+  // `/goal` in the box opens the goal popup (board 4b); the text after it is the goal.
+  const goalGiven = goalText(text);
+  const goalShown = !menu && goalGiven !== undefined && !goalUnsupportedReason(s.engine) && s.workflow.goal?.status !== 'running' && (goalOpen || goalClosed !== text);
+  const goalRunning = s.workflow.goal?.status === 'running';
 
   return (
     <div class="composer">
-      {popup && (
+      {popup && !(goalShown && popup.kind === 'slash') && (
         <div class="popup" role="listbox" aria-label={popup.kind === 'slash' ? 'Commands' : 'Files'}>
           {popup.kind === 'slash'
             ? popup.items.map((c, i) => (
-                <button type="button" role="option" aria-selected={i === popup.index} key={c.name} class={`popup-item ${i === popup.index ? 'active' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
+                <button type="button" role="option" aria-selected={i === popup.index} aria-disabled={c.name === 'goal' && !!goalUnsupportedReason(s.engine)} key={c.name} class={`popup-item ${i === popup.index ? 'active' : ''} ${c.name === 'goal' && goalUnsupportedReason(s.engine) ? 'wf-greyed' : ''}`} onMouseDown={(e) => (e.preventDefault(), accept(popup, i))} ref={(el) => {
                     if (i === popup.index) el?.scrollIntoView({ block: 'nearest' });
                   }}>
                   <span class="popup-name">
                     /{c.name}
                     {c.argumentHint && <span class="popup-hint"> {c.argumentHint}</span>}
                   </span>
-                  <span class="popup-desc">{c.description}</span>
+                  <span class={`popup-desc ${c.name === 'goal' && goalUnsupportedReason(s.engine) ? 'wf-greyed-desc' : ''}`}>{c.name === 'goal' ? (goalUnsupportedReason(s.engine) ?? 'Work toward a goal') : c.description}</span>
                   {c.source !== 'builtin' && <span class="tag">{c.source === 'engine' ? ENGINE_LABELS[s.engine] : c.source}</span>}
                 </button>
               ))
@@ -401,6 +420,11 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
               <IconClose size={11} />
             </button>
           </span>
+        </div>
+      )}
+      {goalRunning && (
+        <div class="chips wf-goal-chips">
+          <GoalChip s={s} />
         </div>
       )}
       {(s.attachments.length > 0 || suggestFile) && (
@@ -454,13 +478,30 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             <span>Runs in {s.folder ? (s.folder.split(/[\\/]/).filter(Boolean).pop() ?? s.folder) : 'the project folder'} · not sent to the model · Enter to run</span>
           </div>
         )}
+        {goalShown && (
+          <GoalSetup
+            s={s}
+            goal={goalGiven ?? ''}
+            startRef={goalStart}
+            onCancel={() => {
+              setGoalClosed(text);
+              setGoalOpen(false);
+              input.current?.focus();
+            }}
+            onStart={() => {
+              setText('');
+              setGoalOpen(false);
+              input.current?.focus();
+            }}
+          />
+        )}
         {menu === 'commands' && <CommandMenu s={s} model={modelInfo} onClose={closeMenu} onMention={mention} onPanel={onOpenPanel} onModels={() => openMenu('model')} onCommand={runCommand} />}
         {menu === 'model' && <ModelPopup s={s} model={modelInfo} left={modelLeft} onClose={closeMenu} onDetails={onModelDetails} />}
         <textarea
           ref={input}
           rows={1}
           value={text}
-          placeholder={s.trusted ? 'Ask OpenHub' : 'Trust this workspace to chat'}
+          placeholder={!s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : 'Ask OpenHub'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -523,6 +564,37 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
                     <span class="menu-desc">What you selected there</span>
                   </span>
                 </button>
+                <div class="menu-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-nav
+                  class={`menu-item two-line ${s.workflow.debug ? 'wf-debug-item' : 'wf-greyed'}`}
+                  aria-disabled={!s.workflow.debug}
+                  title={s.workflow.debug ? 'The call stack, local variables, the exception and the lines around the paused line, as text every engine reads' : 'Start debugging and pause first'}
+                  onClick={() => (closeMenu(true), act({ kind: 'addDebug' }))}
+                >
+                  <IconBug size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Debug session</span>
+                    <span class="menu-desc">{s.workflow.debug ? `Paused at ${s.workflow.debug.file}:${s.workflow.debug.line} · call stack, variables, exception` : 'Start debugging and pause first'}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-nav
+                  class={`menu-item two-line ${s.workflow.lastTests ? '' : 'wf-greyed'}`}
+                  aria-disabled={!s.workflow.lastTests}
+                  onClick={() => (closeMenu(true), act({ kind: 'addTests' }))}
+                >
+                  <IconBeaker size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Failed tests</span>
+                    <span class="menu-desc">{s.workflow.lastTests ? `From the last test run · ${s.workflow.lastTests.label}` : 'None yet: run your tests in the terminal'}</span>
+                  </span>
+                </button>
+                <div class="menu-sep" />
                 <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'github' }))}>
                   <IconGithub size={13} />
                   <span class="menu-text">
@@ -739,5 +811,7 @@ function ChipIcon({ a }: { a: Attachment }) {
   if (a.context === 'terminal') return <IconTerminal size={13} />;
   if (a.context === 'github') return <IconGithub size={13} />;
   if (a.context === 'pdf') return <IconDocument size={13} />;
+  if (a.context === 'debug') return <IconBug size={13} />;
+  if (a.context === 'tests') return <IconBeaker size={13} />;
   return <IconFile size={13} />;
 }

@@ -13,6 +13,7 @@ import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
 import { SuggestedNextCard } from './FollowUp';
+import { WorkflowCards } from './Workflow';
 import { CompareCards, OpenWorktreeCard } from './Compare';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
@@ -1201,6 +1202,7 @@ export function MessageList({ messages, busy, canRetry, steered = [], steering =
           {steering.length > 0 && <SteeringPending steering={steering} />}
           <CompareCards unplaced />
           <OpenWorktreeCard busy={busy} />
+          <WorkflowCards />
           </div>
         </SteeredContext.Provider>
       </div>

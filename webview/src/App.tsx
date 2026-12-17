@@ -16,6 +16,7 @@ import { Requests } from './components/Requests';
 import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
+import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
 import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
 import { IconAwake, IconBranch, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
@@ -363,6 +364,11 @@ export function App() {
           <MessageList messages={s.messages} busy={busy} canRetry={s.canRetry} steered={s.steered} steering={s.steering.filter((m) => m.sessionId === s.sessionId)} />
         )}
 
+        {empty && (s.workflow.testCard || s.workflow.budgetCard) && (
+          <div class="wf-empty-cards">
+            <WorkflowCards />
+          </div>
+        )}
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
 
         {status && (
@@ -382,6 +388,7 @@ export function App() {
         {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
         <AsideSheet s={s} />
+        <BudgetPopupHost s={s} />
 
         {toast && (
           <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>

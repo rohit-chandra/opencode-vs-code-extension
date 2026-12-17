@@ -4259,3 +4259,232 @@ button.agent-node.selected {
 .work-line.failed > .step-main > .step-head > .step-label {
   color: var(--vscode-foreground);
 }
+
+/* ------------------------------------------------- sessions that need you */
+/* Shape tells the states apart (dot, spinner, check, cross), colour only helps. */
+.att-mark {
+  flex: none;
+  display: inline-block;
+  vertical-align: -1px;
+  margin-right: 7px;
+}
+.att-mark.none {
+  width: 0;
+  margin-right: 0;
+}
+.att-mark.needs {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--oh-warn);
+  animation: att-pulse 1.6s ease-out infinite;
+}
+.att-mark.working {
+  width: 10px;
+  height: 10px;
+}
+.att-mark.done {
+  color: var(--oh-ok);
+}
+.att-mark.failed {
+  color: var(--oh-bad);
+}
+@keyframes att-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--oh-warn) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .att-mark.needs {
+    animation: none;
+  }
+}
+.recent-row .att-mark {
+  align-self: center;
+  margin-right: -6px;
+}
+.recent-row .att-mark.none {
+  display: none;
+}
+.att-text {
+  white-space: normal;
+}
+.att-row.needs .att-text,
+.row-sub.att-text.needs {
+  color: var(--oh-warn);
+}
+.row-sub.att-text.done {
+  color: var(--oh-ok);
+}
+.row-sub.att-text.failed {
+  color: var(--oh-bad);
+}
+.att-section {
+  margin-bottom: 4px;
+}
+.att-section-title {
+  margin: 10px 0 4px 6px;
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--oh-muted);
+}
+.att-section-title.needs {
+  color: var(--oh-warn);
+}
+.att-row.needs {
+  background: color-mix(in srgb, var(--oh-warn) 9%, transparent);
+}
+
+/* The History button counts the sessions to look at. */
+.history-btn {
+  position: relative;
+}
+.count-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  background: var(--oh-warn);
+  color: #2b1a00;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Other sessions that wait for you, over the message box. */
+.att-banner {
+  flex: none;
+  margin: 0 10px 6px;
+  border: 1px solid color-mix(in srgb, var(--oh-warn) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-warn) 10%, var(--oh-surface));
+  overflow: hidden;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+/* Agent Smith stands on the message box: leave him room under the banner, as under the replies. */
+.with-avatar .att-banner {
+  margin-bottom: 46px;
+}
+.att-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--oh-warn) 30%, transparent);
+}
+.att-head-title {
+  font-weight: 600;
+  font-size: 0.92em;
+}
+.att-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--vscode-textLink-foreground, var(--oh-accent));
+  font-size: 0.9em;
+}
+.att-link .icon.up {
+  transform: rotate(180deg);
+}
+.att-item {
+  padding: 8px 10px;
+}
+.att-item + .att-item {
+  border-top: 1px solid color-mix(in srgb, var(--oh-warn) 30%, transparent);
+}
+.att-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.att-line .att-mark {
+  margin-top: 5px;
+}
+.att-words {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+.att-title {
+  font-weight: 600;
+}
+.att-engine {
+  color: var(--oh-muted);
+}
+.att-words code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--oh-code-bg);
+  overflow-wrap: anywhere;
+}
+.att-close {
+  margin: -3px -4px 0 0;
+}
+.att-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 7px;
+}
+.att-more {
+  display: block;
+  padding: 0 10px 8px 26px;
+}
+
+/* Notifications sheet */
+.sheet-note {
+  margin: 0 0 8px;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.notify-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--oh-border);
+}
+.notify-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.notify-levels {
+  margin: 0;
+  flex: 0 1 auto;
+}
+.notify-levels > button {
+  flex: none;
+  font-size: 0.9em;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 2px 0;
+}
+.notify-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 14px;
+}
+.notify-foot .row-sub {
+  white-space: normal;
+}

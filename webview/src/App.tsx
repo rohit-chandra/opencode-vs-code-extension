@@ -9,6 +9,7 @@ import { MessageList } from './components/Messages';
 import { PeekView } from './components/Peek';
 import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, BookmarksPanel } from './components/Panels';
 import type { PanelName } from './components/Panels';
+import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useChime } from './components/Attention';
 import { Requests } from './components/Requests';
 import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
@@ -26,6 +27,7 @@ const RECENT_SESSIONS = 5;
 /** The welcome screen's way back in: the latest sessions of this project, whichever engine they ran on. */
 function Recent({ s }: { s: ViewState }) {
   const recent = [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_SESSIONS);
+  const marks = new Map(s.attention.map((i) => [`${i.engine}|${i.sessionId}`, i]));
   return (
     <>
       {recent.length > 0 ? (
@@ -35,6 +37,7 @@ function Recent({ s }: { s: ViewState }) {
             {recent.map((x) => (
               <li key={`${x.engine}|${x.id}`}>
                 <button type="button" class="recent-row" title={x.engine === s.engine ? x.title : `${x.title} (opens in ${ENGINE_LABELS[x.engine]})`} onClick={() => send(x.engine === s.engine ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine })}>
+                  <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
                   <span class="recent-title">{x.title}</span>
                   <span class="recent-time">{shortAge(x.updatedAt)}</span>
                 </button>
@@ -183,6 +186,8 @@ export function App() {
   const empty = s.messages.length === 0;
   const drag = useFileDrag(s.sessionId);
   const agents = useAgents(s);
+  const waiting = historyCount(s);
+  useChime();
   const toggle = (name: PanelName) => setPanel((p) => (p === name ? 'none' : name));
 
   const onDrop = (e: DragEvent) => {
@@ -217,8 +222,9 @@ export function App() {
           <IconChevron size={12} />
         </button>
         <span class="spacer" />
-        <button type="button" class={`icon-btn ${panel === 'sessions' ? 'on' : ''}`} title="History" aria-label="History" onClick={() => toggle('sessions')}>
+        <button type="button" class={`icon-btn history-btn ${panel === 'sessions' ? 'on' : ''} ${waiting ? 'has-count' : ''}`} title={waiting ? `History: ${waiting === 1 ? '1 session' : `${waiting} sessions`} to look at` : 'History'} aria-label={waiting ? `History, ${waiting} to look at` : 'History'} onClick={() => toggle('sessions')}>
           <IconHistory />
+          {waiting > 0 && <span class="count-badge">{waiting}</span>}
         </button>
         <button type="button" class="icon-btn" title="New session" aria-label="New session" onClick={() => (setPanel('none'), send({ type: 'newSession' }))}>
           <IconPlus />
@@ -291,6 +297,7 @@ export function App() {
         {panel === 'feedback' && <FeedbackPanel key={s.panel.nonce} s={s} onClose={() => setPanel('none')} />}
         {panel === 'bookmarks' && <BookmarksPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
+        {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
 
         {toast && (
           <div class={`toast ${toast.level}`} role={toast.level === 'error' ? 'alert' : 'status'}>
@@ -305,6 +312,7 @@ export function App() {
 
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} />}
       <Requests permissions={s.permissions} questions={s.questions} />
+      {panel === 'none' && !detail && <AttentionBanner s={s} />}
       <Scheduled s={s} />
       <Composer s={s} agents={agents} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>

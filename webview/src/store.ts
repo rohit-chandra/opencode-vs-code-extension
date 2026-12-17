@@ -56,6 +56,8 @@ const EMPTY: ViewState = {
   notice: undefined,
   loading: true,
   modelList: { state: 'loading' },
+  attention: [],
+  notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
 };
 
 type Listener = () => void;

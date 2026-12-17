@@ -26,6 +26,8 @@ import type { AvatarStyle, HostToWebview, ViewState, WebviewToHost } from '../sh
 import { previewPrompt } from '../shared/htmlPreview';
 import { applyMessageEvent, messageText } from '../shared/reducer';
 import { agentsAtWork } from '../shared/subagents';
+import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
+import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
 import { approvalMode } from '../shared/types';
@@ -85,6 +87,12 @@ export interface ControllerHost {
   activeFileAttachment(): Attachment | undefined;
   /** `owner/repo` on GitHub where feedback is filed, from the extension's package.json. */
   repository(): string | undefined;
+  /** Whether the chat can be seen (side bar or editor tab) and the VS Code window has the focus. */
+  presence(): { visible: boolean; focused: boolean };
+  /** Sessions that need the user: the badges, the editor tab's title and the status bar follow them. */
+  showAttention(items: AttentionItem[]): void;
+  /** Tell the user outside the chat: a VS Code notification, or a desktop one while VS Code is in the background. */
+  alert(alert: AttentionAlert): void;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -136,6 +144,13 @@ export class ChatController {
   catalogRetryScale = 1;
   /** Renderer the webview's companion is using, once it has mounted. */
   avatarRenderer: 'webgl' | '2d' | undefined;
+  /** Which sessions need the user, of every engine (see `src/shared/attention.ts`). */
+  readonly attention = new AttentionTracker();
+  private pendingAlerts: AttentionSignal[] = [];
+  /** How long a finished session must be on screen to count as seen (the tests shorten it). */
+  seenAfterMs = 1500;
+  /** Notifications that come this close together are told as one (the tests shorten it). */
+  alertGroupMs = 1200;
   /** Names a new session once, after a reply (see `SessionNamer`; the tests shorten its waits). */
   readonly namer: SessionNamer;
 
@@ -197,6 +212,8 @@ export class ChatController {
       notice: undefined,
       loading: true,
       modelList: { state: 'loading' },
+      attention: [],
+      notify: readNotify(host),
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -232,6 +249,7 @@ export class ChatController {
   /** Start the active engine and load its catalog and sessions. Safe to call repeatedly. */
   async activate(): Promise<void> {
     const run = ++this.activation;
+    if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
     const engine = this.engine;
     if (!this.host.workspaceTrusted()) {
       // Starting an engine runs executables and loads project configuration (MCP servers,
@@ -711,6 +729,153 @@ export class ChatController {
     });
   }
 
+  /* ------------------------------------------------------------ attention */
+
+  /** Follow an event of any engine and session in the attention tracker. */
+  private trackAttention(engineId: EngineId, event: EngineEvent): void {
+    const relevant = event.type === 'session.status' || event.type === 'session.updated' || event.type === 'session.deleted' || event.type.startsWith('permission.') || event.type.startsWith('question.') || event.type === 'error' || (event.type === 'message.updated' && event.message.role === 'assistant') || (event.type === 'part.updated' && event.part.type === 'tool' && !!event.part.sub);
+    if (!relevant) return;
+    const signal = this.attention.apply(engineId, event, Date.now(), (sessionId) => this.ownerOf(engineId, sessionId));
+    // A turn that ends while the user is looking at it needs no reminder.
+    if (signal && (signal.event === 'finished' || signal.event === 'failed') && this.onScreen(signal.engine, signal.sessionId)) this.attention.markSeen(signal.engine, signal.sessionId);
+    if (signal) this.attentionChanged(signal);
+    else this.debounce('attention', 60, () => this.attentionChanged());
+  }
+
+  /**
+   * A request from a session the chat has never heard of: a sub-agent's session that started
+   * without announcing itself. While the open session is running, it is taken to be one of its
+   * agents, as the chat always did.
+   */
+  private ownerOf(engineId: EngineId, sessionId: string): string | undefined {
+    if (engineId !== this.state.engine || !this.state.sessionId || sessionId === this.state.sessionId) return undefined;
+    if (this.state.sessions.some((x) => x.id === sessionId)) return undefined;
+    return this.state.activity !== 'idle' || this.waitingForAgents === this.state.sessionId ? this.state.sessionId : undefined;
+  }
+
+  /** The open session's requests as cards; everything else waits in the attention list. */
+  private syncRequests(): void {
+    const { permissions, questions } = this.attention.requests(this.state.engine, this.state.sessionId);
+    const same = (a: { id: string }[], b: { id: string }[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id);
+    if (same(permissions, this.state.permissions) && same(questions, this.state.questions)) return;
+    this.set({ permissions, questions });
+  }
+
+  private titleOf(engine: EngineId, sessionId: string): string | undefined {
+    const pools = engine === this.state.engine ? [this.state.sessions] : [this.state.otherSessions, this.state.allSessions ?? []];
+    for (const pool of pools) {
+      const hit = pool.find((x) => x.id === sessionId && x.engine === engine);
+      if (hit) return hit.title;
+    }
+    return undefined;
+  }
+
+  private lastAttention = '';
+
+  /** Recompute the attention list and everything that shows it. */
+  private attentionChanged(signal?: AttentionSignal): void {
+    this.cancel('attention');
+    const items = this.attention.items((engine, sessionId) => this.titleOf(engine, sessionId));
+    const wire = JSON.stringify(items);
+    if (wire !== this.lastAttention) {
+      this.lastAttention = wire;
+      this.set({ attention: items });
+      this.host.showAttention(counted(items, this.state.notify));
+      this.debounce('attentionSave', 1000, () => void this.host.state.update(UNSEEN_KEY, this.attention.unseen()));
+    }
+    if (signal) this.queueAlert(signal);
+    this.checkSeen();
+  }
+
+  /** The session is in front of the user: chat visible, window focused, that session open. */
+  private onScreen(engine: EngineId, sessionId: string): boolean {
+    const p = this.host.presence();
+    return p.visible && p.focused && engine === this.state.engine && sessionId === this.state.sessionId;
+  }
+
+  /** The chat was shown or hidden, or the window gained or lost the focus. */
+  presenceChanged(): void {
+    this.checkSeen();
+  }
+
+  /** A finished session that stays on screen for a moment counts as seen. */
+  private checkSeen(): void {
+    const sessionId = this.state.sessionId;
+    const engine = this.state.engine;
+    if (!sessionId || !this.attention.endedUnseen(engine, sessionId) || !this.onScreen(engine, sessionId)) return this.cancel('seen');
+    if (this.timers.has('seen')) return;
+    this.debounce('seen', this.seenAfterMs, () => {
+      if (this.onScreen(engine, sessionId) && this.attention.markSeen(engine, sessionId)) this.attentionChanged();
+    });
+  }
+
+  private queueAlert(signal: AttentionSignal): void {
+    const level = this.state.notify.levels[signal.event];
+    if (!atLeast(level, 'vscode')) return;
+    if (this.onScreen(signal.engine, signal.sessionId)) return;
+    this.pendingAlerts = [...this.pendingAlerts.filter((a) => a.engine !== signal.engine || a.sessionId !== signal.sessionId), signal];
+    if (!this.timers.has('alerts')) this.debounce('alerts', this.alertGroupMs, () => this.flushAlerts());
+  }
+
+  /** Signals that came close together are told as one notification. */
+  private flushAlerts(): void {
+    const items = this.state.attention;
+    const due = this.pendingAlerts.filter((a) => items.some((i) => i.engine === a.engine && i.sessionId === a.sessionId && i.kind !== 'working') && !this.onScreen(a.engine, a.sessionId));
+    this.pendingAlerts = [];
+    if (!due.length) return;
+    const level = due.some((a) => this.state.notify.levels[a.event] === 'desktop') ? 'desktop' : 'vscode';
+    const first = due[0];
+    const item = items.find((i) => i.engine === first.engine && i.sessionId === first.sessionId);
+    const waiting = due.filter((a) => a.event === 'approval' || a.event === 'question').length;
+    const alert: AttentionAlert =
+      due.length === 1 && item
+        ? { level, event: first.event, engine: first.engine, sessionId: first.sessionId, title: first.event === 'finished' ? `${item.title} finished` : first.event === 'failed' ? `${item.title} stopped` : `${item.title} needs you`, text: item.text }
+        : { level, event: first.event, engine: first.engine, sessionId: first.sessionId, title: waiting ? `${due.length} sessions need you` : `${due.length} sessions finished`, text: due.map((a) => items.find((i) => i.engine === a.engine && i.sessionId === a.sessionId)?.title ?? 'A session').join(', ') };
+    this.host.alert(alert);
+    if (this.state.notify.sound) this.host.post({ type: 'chime' });
+  }
+
+  /** Deny or allow once a short command of another session, from the banner. */
+  private async attentionReply(requestId: string, reply: 'once' | 'reject'): Promise<void> {
+    if (reply !== 'once' && reply !== 'reject') return;
+    const found = this.attention.permission(requestId);
+    if (!found) return this.notify('info', 'That request was already answered.');
+    // Only what the banner offered may be approved from it; anything else needs the full card.
+    if (reply === 'once' && !quickCommand(found.request)) return this.notify('warn', 'Open the session to answer this request.');
+    const engine = this.engines.get(found.engine);
+    if (!engine?.replyPermission) return;
+    this.attention.resolve(requestId);
+    this.attentionChanged();
+    this.syncRequests();
+    await this.guard('Could not answer the permission request', () => engine.replyPermission!(found.request.sessionId, requestId, reply));
+  }
+
+  /** Open the next session that needs the user (the status bar item, the command). */
+  async nextAttention(): Promise<void> {
+    const list = counted(this.state.attention, this.state.notify);
+    const next = list.find((i) => !(i.engine === this.state.engine && i.sessionId === this.state.sessionId)) ?? list[0];
+    if (!next) return this.notify('info', 'No session needs you right now.');
+    await this.host.focusView();
+    if (!(next.engine === this.state.engine && next.sessionId === this.state.sessionId)) await this.openAnySession(next.sessionId, next.engine);
+  }
+
+  private async setNotify(msg: { levels?: Partial<NotifySettings['levels']>; sound?: boolean; badgeUnseen?: boolean }): Promise<void> {
+    for (const event of ATTENTION_EVENTS) {
+      const level = msg.levels?.[event];
+      if (level !== undefined) await this.host.updateConfig(`notifications.${event}`, notifyLevel(level, DEFAULT_NOTIFY.levels[event]));
+    }
+    if (typeof msg.sound === 'boolean') await this.host.updateConfig('notifications.sound', msg.sound);
+    if (typeof msg.badgeUnseen === 'boolean') await this.host.updateConfig('notifications.badgeUnseen', msg.badgeUnseen);
+    this.onNotifyConfigChanged();
+  }
+
+  /** "Send a test notification": shows how each enabled kind of notification looks here. */
+  private testNotification(): void {
+    const sessionId = this.state.sessionId ?? '';
+    this.host.alert({ level: 'desktop', event: 'approval', engine: this.state.engine, sessionId, title: 'OpenHub test notification', text: 'This is how OpenHub tells you a session needs you.', test: true });
+    if (this.state.notify.sound) this.host.post({ type: 'chime' });
+  }
+
   /**
    * The chat came into view, or the window got the focus back (for example after signing in
    * in the browser or a terminal): check the sign-in again, at most every few seconds.
@@ -774,6 +939,10 @@ export class ChatController {
       if (engineId === this.state.engine && event.status.state === 'ready' && before?.state === 'ready' && !this.state.loading) {
         this.debounce('resync', 300, () => void this.resync());
       }
+      if (event.status.state === 'unavailable' && before?.state === 'ready') {
+        this.attention.engineStopped(engineId);
+        this.attentionChanged();
+      }
       if (engineId === this.state.engine && event.status.state === 'unavailable' && before?.state === 'ready') {
         this.set({ activity: 'idle', activityDetail: undefined });
         this.notify('error', event.status.detail ?? `${ENGINE_LABELS[engineId]} stopped.`);
@@ -793,6 +962,7 @@ export class ChatController {
       void engine?.replyPermission?.(event.request.sessionId, event.request.id, 'once').catch((e) => this.host.log.warn(`auto-approve: ${errorMessage(e)}`));
       return;
     }
+    this.trackAttention(engineId, event);
     if (engineId !== this.state.engine) return;
     // Only what the open session says counts as a sign of life: other sessions may be busy too.
     if ('sessionId' in event && event.sessionId === this.state.sessionId) {
@@ -855,16 +1025,11 @@ export class ChatController {
         return;
       }
       case 'permission.asked':
-        if (!this.state.permissions.some((p) => p.id === event.request.id)) this.set({ permissions: [...this.state.permissions, event.request] });
-        return;
       case 'permission.resolved':
-        this.set({ permissions: this.state.permissions.filter((p) => p.id !== event.requestId) });
-        return;
       case 'question.asked':
-        if (!this.state.questions.some((q) => q.id === event.request.id)) this.set({ questions: [...this.state.questions, event.request] });
-        return;
       case 'question.resolved':
-        this.set({ questions: this.state.questions.filter((q) => q.id !== event.requestId) });
+        // Only the open session's requests are shown as cards; the others wait in the banner.
+        this.syncRequests();
         return;
       case 'mcp.changed':
         this.debounce('mcp', 300, () => void this.refreshMcp());
@@ -910,12 +1075,12 @@ export class ChatController {
       messages,
       activity,
       activityDetail: undefined,
-      permissions: this.state.permissions.filter((p) => p.sessionId === sessionId),
-      questions: this.state.questions.filter((q) => q.sessionId === sessionId),
+      ...this.attention.requests(engine.id, sessionId),
       sessionUsage: this.ledger.sessionUsage(engine.id, sessionId),
     });
     this.lastEngineEvent = Date.now();
     this.watchActivity();
+    this.checkSeen();
     await this.host.state.update(`session.${engine.id}`, sessionId);
   }
 
@@ -1762,12 +1927,18 @@ export class ChatController {
   }
 
   /** Settings changed outside the chat view. */
+  /** The notification settings changed (in the chat's panel or in VS Code's settings). */
+  onNotifyConfigChanged(): void {
+    this.set({ notify: readNotify(this.host) });
+    this.attentionChanged();
+  }
+
   onConfigChanged(providersChanged = true): void {
     this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')) });
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback'): void {
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications'): void {
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -2164,7 +2335,11 @@ export class ChatController {
     await this.host.updateConfig('approvals', mode);
     if (mode === 'auto') {
       const waiting = this.state.permissions;
-      if (waiting.length) this.set({ permissions: [] });
+      for (const p of waiting) this.attention.resolve(p.id);
+      if (waiting.length) {
+        this.set({ permissions: [] });
+        this.attentionChanged();
+      }
       for (const p of waiting) await this.guard('Could not approve', async () => this.engine.replyPermission?.(p.sessionId, p.id, 'once'));
     }
     if (changed) this.notify('info', mode === 'auto' ? 'Auto mode: the agent proceeds without asking. /ask switches back.' : 'Ask mode: the agent asks before running tools and changing files.');
@@ -2400,6 +2575,8 @@ export class ChatController {
       case 'permissionReply': {
         const req = this.state.permissions.find((p) => p.id === msg.requestId);
         if (!req || !this.engine.replyPermission) return;
+        this.attention.resolve(req.id);
+        this.attentionChanged();
         this.set({ permissions: this.state.permissions.filter((p) => p.id !== msg.requestId) });
         await this.guard('Could not answer the permission request', () => this.engine.replyPermission!(req.sessionId, req.id, msg.reply));
         return;
@@ -2407,10 +2584,20 @@ export class ChatController {
       case 'questionReply': {
         const q = this.state.questions.find((x) => x.id === msg.requestId);
         if (!q || !this.engine.replyQuestion) return;
+        this.attention.resolve(q.id);
+        this.attentionChanged();
         this.set({ questions: this.state.questions.filter((x) => x.id !== msg.requestId) });
         await this.guard('Could not answer', () => this.engine.replyQuestion!(q.sessionId, q.id, msg.answers));
         return;
       }
+      case 'attentionReply':
+        return this.attentionReply(msg.requestId, msg.reply);
+      case 'nextAttention':
+        return this.nextAttention();
+      case 'setNotify':
+        return this.setNotify(msg);
+      case 'testNotification':
+        return this.testNotification();
       case 'usageRefresh':
         return this.pushUsage();
       case 'usageReset':
@@ -2578,4 +2765,13 @@ function sameFolder(a: string, b: string): boolean {
     return /^[A-Za-z]:[\\/]|^\\\\/.test(s) ? s.replace(/\\/g, '/').toLowerCase() : s;
   };
   return norm(a) === norm(b);
+}
+
+/** Where finished-but-unseen sessions are kept between reloads (this workspace, this machine). */
+const UNSEEN_KEY = 'attention.unseen';
+
+function readNotify(host: Pick<ControllerHost, 'config'>): NotifySettings {
+  const levels = { ...DEFAULT_NOTIFY.levels };
+  for (const event of ATTENTION_EVENTS) levels[event] = notifyLevel(host.config<string>(`notifications.${event}`, DEFAULT_NOTIFY.levels[event]), DEFAULT_NOTIFY.levels[event]);
+  return { levels, sound: host.config<boolean>('notifications.sound', DEFAULT_NOTIFY.sound) === true, badgeUnseen: host.config<boolean>('notifications.badgeUnseen', DEFAULT_NOTIFY.badgeUnseen) !== false };
 }

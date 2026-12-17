@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.23.2",
+  "version": "0.24.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -227,6 +227,18 @@
         "title": "Run Doctor (Check Engines and Environment)",
         "category": "OpenHub",
         "icon": "$(pulse)"
+      },
+      {
+        "command": "opencodeHub.nextAttention",
+        "title": "Go to the Next Session That Needs You",
+        "category": "OpenHub",
+        "icon": "$(bell-dot)"
+      },
+      {
+        "command": "opencodeHub.notificationSettings",
+        "title": "Notification Settings",
+        "category": "OpenHub",
+        "icon": "$(bell)"
       },
       {
         "command": "opencodeHub.abort",
@@ -693,6 +705,84 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Estimate what each reply costs when the engine reports tokens but no cost (Codex, Copilot when it sends no bill with a response, and Direct BYOK providers such as OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, xAI, Together AI and Hugging Face). The estimate uses public list prices bundled with the extension; prices under `pricing` in `opencodeHub.providers` take precedence. With a subscription you are not billed per token, so the figure is what the same tokens would cost through the API."
+        },
+        "opencodeHub.notifications.approval": {
+          "type": "string",
+          "enum": [
+            "off",
+            "openhub",
+            "vscode",
+            "desktop"
+          ],
+          "enumDescriptions": [
+            "Not shown anywhere.",
+            "Only inside OpenHub: History, the banner over the message box and the badges.",
+            "Also a VS Code notification, when the session is not on screen.",
+            "Also a desktop notification while VS Code is in the background (Windows, macOS, Linux and WSL; not over SSH or in a browser)."
+          ],
+          "default": "desktop",
+          "description": "A session asks to run a command, edit a file or use a tool. How far OpenHub tells you: each level includes the ones before it."
+        },
+        "opencodeHub.notifications.question": {
+          "type": "string",
+          "enum": [
+            "off",
+            "openhub",
+            "vscode",
+            "desktop"
+          ],
+          "enumDescriptions": [
+            "Not shown anywhere.",
+            "Only inside OpenHub: History, the banner over the message box and the badges.",
+            "Also a VS Code notification, when the session is not on screen.",
+            "Also a desktop notification while VS Code is in the background (Windows, macOS, Linux and WSL; not over SSH or in a browser)."
+          ],
+          "default": "desktop",
+          "description": "A session asks you a question or shows a plan to approve. How far OpenHub tells you: each level includes the ones before it."
+        },
+        "opencodeHub.notifications.finished": {
+          "type": "string",
+          "enum": [
+            "off",
+            "openhub",
+            "vscode",
+            "desktop"
+          ],
+          "enumDescriptions": [
+            "Not shown anywhere.",
+            "Only inside OpenHub: History, the banner over the message box and the badges.",
+            "Also a VS Code notification, when the session is not on screen.",
+            "Also a desktop notification while VS Code is in the background (Windows, macOS, Linux and WSL; not over SSH or in a browser)."
+          ],
+          "default": "vscode",
+          "description": "A session you are not looking at finished its reply. How far OpenHub tells you: each level includes the ones before it."
+        },
+        "opencodeHub.notifications.failed": {
+          "type": "string",
+          "enum": [
+            "off",
+            "openhub",
+            "vscode",
+            "desktop"
+          ],
+          "enumDescriptions": [
+            "Not shown anywhere.",
+            "Only inside OpenHub: History, the banner over the message box and the badges.",
+            "Also a VS Code notification, when the session is not on screen.",
+            "Also a desktop notification while VS Code is in the background (Windows, macOS, Linux and WSL; not over SSH or in a browser)."
+          ],
+          "default": "vscode",
+          "description": "A session you are not looking at stopped with an error (a failed request, a usage limit, a crashed engine). How far OpenHub tells you: each level includes the ones before it."
+        },
+        "opencodeHub.notifications.sound": {
+          "type": "boolean",
+          "default": false,
+          "description": "Play a short sound with each notification."
+        },
+        "opencodeHub.notifications.badgeUnseen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Count finished and stopped sessions you have not opened yet in the badges, not only the ones that need an answer."
         },
         "opencodeHub.systemPrompt": {
           "type": "string",

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.24.0
+
+Know when a session needs you, wherever you are.
+
+### Sessions that need you
+
+- **Every session is followed, not only the one on screen.** When a session of any engine asks for approval or a question, finishes or stops with an error while you are elsewhere, OpenHub shows it: an amber dot (needs you), a spinner (working), a green check (finished, not opened yet) or a red cross (stopped). The shapes differ, not only the colours.
+- **History lists them first**: *Needs you* (oldest first, with what each one waits for, such as "Wants to run npm test"), then *Working*, then the rest with their marks. The recent sessions on the start screen carry the same marks. A finished session counts as seen once it has been on screen for a moment.
+- **A banner over the message box** names the other sessions that wait for you. **View** opens one; for a short, ordinary command (one line, nothing that deletes, moves, downloads, force-pushes or redirects) you can also **Deny** or **Allow once** right there. Edits, longer or risky commands, questions and plans always open the session, so you see the whole request first. The ✕ hides the banner until another session needs you.
+- **Outside the chat:** a count on the History button and on the chat's icon in the activity bar, "OpenHub · 2 need you" on the chat's editor tab, and a status bar item while something waits (click it, or run **OpenHub: Go to the Next Session That Needs You**, to open the next one).
+- **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen, and a desktop notification while you are in another app (Windows, macOS, Linux and WSL; over SSH or in a browser you get VS Code's instead). Notifications only have **Show**: nothing is approved from a pop-up. Several at once become one ("2 sessions need you"). A session you are looking at never sends one.
+- **You choose how far each event goes**, under `/` → **Notifications** or in the settings `opencodeHub.notifications.*`: Off, In OpenHub, + VS Code or + Desktop. By default approvals and questions go up to the desktop, finished and failed sessions up to VS Code. A short sound (off by default) and **Send a test notification** are there too.
+
+### Fixed
+
+- **A request from another session no longer shows in the open chat**, and one from a session you switched away from is no longer lost: each session's approvals and questions stay with it until they are answered, and a sub-agent's request still shows in the session that started it.
+
 ## v0.23.2
 
 - Changed: the model button is shorter and reads model first: "Sonnet 5.5 · Copilot  Med" instead of "opencode · GitHub Copilot / Claude Sonnet 5.5  Med". Claude models drop the word "Claude", GitHub Copilot reads "Copilot", and Claude Code and Codex show the model alone. The engine is named only where the provider alone would be ambiguous ("Copilot (opencode)" against the Copilot engine). The hover card still has the engine, the provider, how you are signed in and the full model name.

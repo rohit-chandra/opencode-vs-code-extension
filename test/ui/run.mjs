@@ -1042,6 +1042,85 @@ await test('sessions panel: search, switch, rename, delete, new', async () => {
   await t.page.close();
 });
 
+await test('sessions that need you: banner, History count and sections, notification settings', async () => {
+  const t = await open();
+  const at = Date.now();
+  const attention = [
+    { engine: 'opencode', sessionId: 'ses_2', title: 'Why is the CI job flaky?', kind: 'needs', event: 'approval', text: 'Wants to run npm test', since: at - 240_000, quick: { requestId: 'perm_1', command: 'npm test' } },
+    { engine: 'codex', sessionId: 'cx_1', title: 'Upgrade to Vite 7', kind: 'needs', event: 'question', text: 'Asked: Keep the old vite.config.js?', since: at - 60_000 },
+    { engine: 'opencode', sessionId: 'ses_3', title: 'Write tests for the usage ledger', kind: 'working', text: 'Working', since: at - 130_000 },
+    { engine: 'opencode', sessionId: 'ses_9', title: 'Add retry to webhooks', kind: 'done', event: 'finished', text: 'Finished, not opened yet', since: at - 30_000 },
+  ];
+  await t.host({ type: 'state', state: { ...conversation, attention } });
+  await t.page.waitForSelector('.att-banner');
+  // The History button counts what to look at: two waiting, one finished unseen (working ones do not count).
+  assert.equal(await t.text('.history-btn .count-badge'), '3');
+  // The banner: the oldest waiting session first, with Deny / Allow once for its short command.
+  assert.match(await t.text('.att-banner .att-item'), /Why is the CI job flaky\?.*Wants to run npm test/);
+  assert.match(await t.text('.att-banner .att-more'), /1 more session needs you/);
+  await t.shot('70-attention-banner-dark');
+  await t.clearPosted();
+  await t.page.click('.att-banner .att-actions .btn:not(.primary):not(.quiet)');
+  assert.deepEqual(await t.posted('attentionReply'), [{ type: 'attentionReply', requestId: 'perm_1', reply: 'once' }]);
+  // Expanded: a question has no approve buttons, only View and answer, which opens it in its engine.
+  await t.page.click('.att-banner .att-more');
+  await t.page.waitForFunction(() => document.querySelectorAll('.att-banner .att-item').length === 2);
+  const second = '.att-banner .att-item:nth-of-type(3)';
+  assert.deepEqual(await t.page.$$eval('.att-banner .att-item:last-child .att-actions button', (els) => els.map((b) => b.textContent)), ['View and answer']);
+  await t.shot('71-attention-banner-expanded-dark');
+  await t.clearPosted();
+  await t.page.click('.att-banner .att-item:last-child .btn.primary');
+  assert.deepEqual(await t.posted('switchSession'), [{ type: 'switchSession', sessionId: 'cx_1', engine: 'codex' }]);
+  void second;
+  // Hidden until another session needs you.
+  await t.page.click('.att-banner .att-head .icon-btn');
+  await t.page.waitForFunction(() => !document.querySelector('.att-banner'));
+  await t.host({ type: 'patch', patch: { attention: [...attention, { engine: 'opencode', sessionId: 'ses_8', title: 'New one', kind: 'needs', event: 'approval', text: 'Wants to: edit src/a.ts', since: at }] } });
+  await t.page.waitForSelector('.att-banner');
+
+  // History: Needs you and Working first, then the rest with their marks.
+  await t.page.click('.history-btn');
+  await t.page.waitForSelector('.att-section');
+  const heads = await t.page.$$eval('.att-section-title', (els) => els.map((e) => e.textContent));
+  assert.deepEqual(heads, ['Needs you · 3', 'Working · 1', 'Recent']);
+  assert.equal(await t.page.$$eval('.sheet .att-mark.needs', (els) => els.length), 3);
+  assert.equal(await t.page.$$eval('.sheet .att-mark.working', (els) => els.length), 1);
+  await t.shot('72-attention-history-dark');
+  await t.page.keyboard.press('Escape');
+
+  // Notification settings from the "/" menu.
+  await menuRow(t, 'notifications');
+  await t.page.waitForSelector('.notify-row');
+  assert.equal(await t.page.$$eval('.notify-row', (els) => els.length), 4);
+  assert.deepEqual(await t.page.$$eval('.notify-row:first-child .notify-levels button', (els) => els.map((b) => [b.textContent, b.getAttribute('aria-checked')])), [
+    ['Off', 'false'],
+    ['In OpenHub', 'false'],
+    ['+ VS Code', 'false'],
+    ['+ Desktop', 'true'],
+  ]);
+  await t.clearPosted();
+  await t.page.click('.notify-row:nth-child(3) .notify-levels button:nth-child(4)');
+  assert.deepEqual(await t.posted('setNotify'), [{ type: 'setNotify', levels: { finished: 'desktop' } }]);
+  await t.page.click('.notify-foot .btn');
+  assert.equal((await t.posted('testNotification')).length, 1);
+  await t.shot('73-notification-settings-dark');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('sessions that need you: banner in light theme and a narrow view', async () => {
+  const t = await open('light', 300, 700);
+  const at = Date.now();
+  await t.host({ type: 'state', state: { ...conversation, attention: [{ engine: 'claude-code', sessionId: 'cc_1', title: 'Fix the login redirect on Safari', kind: 'needs', event: 'approval', text: 'Wants to run npm run test:e2e -- --grep login', since: at, quick: { requestId: 'p', command: 'npm run test:e2e -- --grep login' } }] } });
+  await t.page.waitForSelector('.att-banner');
+  // Nothing spills sideways at 300 px.
+  const fits = await t.page.$eval('.att-banner', (el) => el.scrollWidth <= el.clientWidth + 1);
+  assert.ok(fits);
+  await t.shot('74-attention-banner-light-narrow');
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
 await test('sessions panel: every engine\'s saved sessions in one list', async () => {
   const t = await open();
   const now = Date.now();
@@ -1217,7 +1296,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'history bookmarks export new'],
     ['Model', 'engine model agent'],
-    ['Customize', 'mcp providers commands'],
+    ['Customize', 'mcp providers notifications commands'],
     ['View', 'usage'],
     ['Support', 'doctor feedback'],
   ]);

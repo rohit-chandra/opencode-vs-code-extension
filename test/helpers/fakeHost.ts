@@ -4,6 +4,7 @@ import type { Attachment, EngineId } from '../../src/shared/types';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
 import { applyMessageEvent } from '../../src/shared/reducer';
+import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
 import type { TestContext } from './context';
 
@@ -130,6 +131,20 @@ export class FakeHost implements ControllerHost {
   repo: string | undefined = 'example/opencode-hub';
   repository() {
     return this.repo;
+  }
+  /** Whether the chat is on screen and the window focused (the tests change it). */
+  shown = { visible: true, focused: true };
+  presence() {
+    return this.shown;
+  }
+  /** What the badges and the status bar last showed. */
+  attentionShown: AttentionItem[] = [];
+  showAttention(items: AttentionItem[]) {
+    this.attentionShown = items;
+  }
+  alerts: AttentionAlert[] = [];
+  alert(a: AttentionAlert) {
+    this.alerts.push(a);
   }
 
   /** Wait until the mirrored view satisfies a predicate. */

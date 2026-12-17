@@ -111,6 +111,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       rows: [
         { id: 'mcp', label: 'MCP servers', hint: mcpBad ? 'Some need attention' : 'Connected tools', value: s.mcp.length ? `${mcpOn} of ${s.mcp.length}` : undefined, alert: mcpBad, more: true, run: done(() => (send({ type: 'mcpRefresh' }), onPanel('mcp'))) },
         { id: 'providers', label: 'Providers', hint: 'Sign in, API keys', more: true, run: done(() => send({ type: 'manageProviders' })) },
+        { id: 'notifications', label: 'Notifications', hint: 'When a session needs you', more: true, run: done(() => onPanel('notifications')) },
         { id: 'commands', label: 'Slash commands', hint: 'Everything you can type', more: true, keep: true, run: () => (setQuery(''), setView('commands')) },
       ],
     },

@@ -370,6 +370,44 @@ With Claude Code and Codex the name is OpenHub's; the list in the terminal keeps
 - **Carry context into a new chat, when you want it.** A new session starts clean. To build on an older one, click the link icon next to it in the sessions list, or type `/context`. A condensed copy (what you asked, what was answered and which tools ran; no tool output) is attached to your next message as a chip you can remove. It works across engines, calls no model and costs nothing until you send it.
 - **Old sessions are cleaned up.** Sessions not used for 30 days are deleted when VS Code starts, like Claude Code's default. Change it with `opencodeHub.sessions.keepDays` (`0` keeps everything). opencode's sessions follow opencode's own rules.
 
+### When a session needs you
+
+Several sessions can run at once, in any engine. OpenHub follows all of them, so you can work in one while others wait for you.
+
+| Mark | Means |
+|---|---|
+| Amber dot | Needs you: it asks for approval, asks a question or shows a plan |
+| Spinner | Working |
+| Green check | Finished while you were elsewhere, not opened yet |
+| Red cross | Stopped with an error (a failed request, a usage limit, a crashed engine), not opened yet |
+
+- **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks. The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
+- **The banner over the message box** names the other sessions that need you. **View** opens one. For a short, ordinary command it also offers **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. **Always allow** is never offered outside the session. The ✕ hides the banner until another session needs you.
+- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you"; a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
+- **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen; a desktop notification while you are in another app. Notifications only have **Show**: approving needs the chat. Several within about a second become one notification. A session you are looking at never sends one.
+
+#### Notification settings
+
+`/` → **Notifications** (or **OpenHub: Notification Settings**) sets, for each event, how far it is told. Each level includes the ones before it:
+
+| Level | What you get |
+|---|---|
+| Off | Nothing: no badge, no banner, no notification (History still shows the mark) |
+| In OpenHub | History, the banner and the badges |
+| + VS Code | Also a VS Code notification when the session is not on screen |
+| + Desktop | Also a desktop notification while VS Code is in the background |
+
+| Event | Default |
+|---|---|
+| Needs your approval | + Desktop |
+| Asks a question or shows a plan | + Desktop |
+| Finished | + VS Code |
+| Failed or stopped | + VS Code |
+
+**Play a short sound** (off by default) and **Count finished sessions I have not opened in the badges** (on) are there too, with **Send a test notification**.
+
+Desktop notifications use what your system has: a Windows toast through Windows PowerShell, `osascript` on macOS, `notify-send` on Linux (install `libnotify` if it is missing). In WSL they go through Windows. Over SSH, in a container or in VS Code for the Web the extension runs on another machine than your screen, so you get VS Code notifications instead. Nothing is sent anywhere: the notification is shown by your own computer.
+
 ### Fork and rewind
 
 Point at one of your messages and click **Message actions** in its top right corner:
@@ -740,6 +778,10 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |
 | `opencodeHub.chat.sendLater.sendMissed` | `true` | Send a scheduled message whose time passed while VS Code was closed as soon as the chat runs again |
 | `opencodeHub.chat.askQuestions` | `true` | Direct BYOK and Copilot: let the model ask you clarifying questions through the chat |
+| `opencodeHub.notifications.approval`, `.question` | `desktop` | How far a request for approval, or a question, is told: `off`, `openhub`, `vscode` or `desktop` (see [Notification settings](#notification-settings)) |
+| `opencodeHub.notifications.finished`, `.failed` | `vscode` | The same for a session that finished, or stopped with an error, while you were elsewhere |
+| `opencodeHub.notifications.sound` | `false` | A short sound with each notification |
+| `opencodeHub.notifications.badgeUnseen` | `true` | Count finished sessions you have not opened in the badges, not only those that need an answer |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
@@ -774,6 +816,7 @@ A custom provider looks like this:
 - Codex cannot ask for approval mid-run, and it has no question card: it asks in plain text and you answer in the chat. Choose its sandbox in settings.
 - The Direct BYOK and Copilot engines are chat with MCP tools (and the tool for asking you questions). They do not edit files on their own; use opencode, Claude Code or Codex for agentic coding.
 - Effort levels and model lists are the engine's: Codex lists what your installed CLI knows, so an old CLI can leave out the newest models and levels. Update the CLI when one is missing. Copilot's effort level and context size are set in VS Code's own model picker and cannot be read or changed from here.
+- Desktop notifications need VS Code on the same machine as your screen (or WSL); clicking one does not bring VS Code forward, so switch to VS Code yourself, where the badges point to the session. Sound plays only once you have clicked in the chat since it loaded.
 - Send later needs VS Code open with the chat loaded at that time. The model cannot schedule a follow-up by itself; you schedule messages.
 - Codex reports token totals for a whole turn only, so the context ring is not shown for it, and a reply's "in" adds up every model call of the turn.
 - Direct BYOK keeps a long conversation going by leaving the oldest turns out of the request once the provider reports that the context window is full (the chat tells you when that starts). It does not summarize them. Local servers that cut long prompts silently need `opencodeHub.direct.maxContextTokens`.

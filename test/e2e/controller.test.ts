@@ -1482,6 +1482,65 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
     expect(host.view!.bookmarks).toEqual([]);
     expect(host.state.get<Record<string, string[]>>('bookmarks')).toEqual({});
   });
+
+  it('a session waiting in the background: notified, listed for attention, answered from the banner, then finished unseen until opened', async () => {
+    controller.alertGroupMs = 50;
+    controller.seenAfterMs = 50;
+    host.alerts = [];
+    await controller.handleMessage({ type: 'newSession' });
+    // The user is in another app when the request comes: a desktop notification goes out.
+    host.shown = { visible: true, focused: false };
+    try {
+      await controller.handleMessage({ type: 'send', text: 'bg [[tool:bash {"command":"echo from-background","description":"echo"}]]' });
+      const asked = await host.until((s) => s.permissions.length === 1, 60_000, 'permission request');
+      const a = asked.sessionId!;
+      await host.until(() => host.alerts.length > 0, 10_000, 'notification');
+      expect(host.alerts[0]).toMatchObject({ level: 'desktop', event: 'approval', sessionId: a, text: 'Wants to run echo from-background' });
+
+      // Back in VS Code, the user starts another session: the request leaves the chat, not the list.
+      host.shown = { visible: true, focused: true };
+      await controller.handleMessage({ type: 'newSession' });
+      const v = await host.until((s) => s.permissions.length === 0 && s.attention.some((i) => i.sessionId === a && i.kind === 'needs'), 10_000, 'attention item');
+      const item = v.attention.find((i) => i.sessionId === a)!;
+      expect(item.quick).toMatchObject({ command: 'echo from-background' });
+      expect(host.attentionShown.map((i) => i.sessionId)).toContain(a);
+
+      // Allow once from the banner; the turn ends while the user is elsewhere.
+      host.alerts = [];
+      await controller.handleMessage({ type: 'attentionReply', requestId: item.quick!.requestId, reply: 'once' });
+      await host.until((s) => s.attention.some((i) => i.sessionId === a && i.kind === 'done'), 60_000, 'finished unseen').catch((e) => {
+        throw new Error(`${(e as Error).message} attention=${JSON.stringify(host.view!.attention)}`);
+      });
+      await host.until(() => host.alerts.some((x) => x.event === 'finished' && x.sessionId === a), 10_000, 'finished notification');
+      expect(host.alerts.find((x) => x.event === 'finished')).toMatchObject({ level: 'vscode' });
+
+      // Opening it counts as seen after a moment on screen.
+      await controller.handleMessage({ type: 'switchSession', sessionId: a });
+      await host.until((s) => !s.attention.some((i) => i.sessionId === a), 10_000, 'seen');
+      expect(host.view!.messages.flatMap((m) => m.parts).some((p) => p.type === 'tool' && p.status === 'completed')).toBe(true);
+    } finally {
+      host.shown = { visible: true, focused: true };
+    }
+  });
+
+  it('the banner never approves a command that needs the full card', async () => {
+    host.shown = { visible: true, focused: true };
+    await controller.handleMessage({ type: 'newSession' });
+    await controller.handleMessage({ type: 'send', text: 'risky [[tool:bash {"command":"rm -rf build-output-that-does-not-exist","description":"clean"}]]' });
+    const asked = await host.until((s) => s.permissions.length === 1, 60_000, 'permission request');
+    const a = asked.sessionId!;
+    await controller.handleMessage({ type: 'newSession' });
+    const v = await host.until((s) => s.attention.some((i) => i.sessionId === a && i.kind === 'needs'), 10_000, 'attention item');
+    expect(v.attention.find((i) => i.sessionId === a)!.quick).toBeUndefined();
+    await controller.handleMessage({ type: 'attentionReply', requestId: asked.permissions[0].id, reply: 'once' });
+    expect(host.view!.attention.find((i) => i.sessionId === a)?.kind).toBe('needs');
+    // Deny is always allowed from the banner.
+    await controller.handleMessage({ type: 'attentionReply', requestId: asked.permissions[0].id, reply: 'reject' });
+    await host.until((s) => !s.attention.some((i) => i.sessionId === a && i.kind === 'needs'), 60_000, 'denied');
+    await controller.handleMessage({ type: 'switchSession', sessionId: a });
+    await host.until((s) => s.activity === 'idle', 60_000, 'idle');
+  });
+
 });
 
 describe('ChatController in an untrusted workspace', () => {

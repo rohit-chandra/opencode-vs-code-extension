@@ -1,3 +1,4 @@
+import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { FeedbackKind } from './feedback';
 import type { ModelListState } from './modelList';
 import type {
@@ -81,7 +82,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -92,6 +93,10 @@ export interface ViewState {
   loading: boolean;
   /** Whether the model list of the active engine is there, still being fetched, or could not be fetched. */
   modelList: ModelListState;
+  /** Sessions of every engine that need the user, are working, or finished unseen; most urgent first. */
+  attention: AttentionItem[];
+  /** Which events are told, and how far (see `src/shared/attention.ts`). */
+  notify: NotifySettings;
 }
 
 export type HostToWebview =
@@ -106,7 +111,9 @@ export type HostToWebview =
   | { type: 'insertText'; text: string }
   | { type: 'focusInput' }
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
-  | { type: 'visible'; visible: boolean };
+  | { type: 'visible'; visible: boolean }
+  /** A short sound with a notification, when the user turned it on. */
+  | { type: 'chime' };
 
 export type WebviewToHost =
   | { type: 'ready' }
@@ -160,6 +167,12 @@ export type WebviewToHost =
   | { type: 'mcpRefresh' }
   | { type: 'permissionReply'; requestId: string; reply: PermissionReply }
   | { type: 'questionReply'; requestId: string; answers: string[][] | null }
+  /** From the banner: Deny, or Allow once a short command of another session. */
+  | { type: 'attentionReply'; requestId: string; reply: 'once' | 'reject' }
+  /** Open the next session that needs the user. */
+  | { type: 'nextAttention' }
+  | { type: 'setNotify'; levels?: Partial<Record<AttentionEvent, NotifyLevel>>; sound?: boolean; badgeUnseen?: boolean }
+  | { type: 'testNotification' }
   | { type: 'usageRefresh' }
   | { type: 'usageReset' }
   | { type: 'openFile'; path: string }

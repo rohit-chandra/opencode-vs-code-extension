@@ -73,6 +73,8 @@ export const base = {
   notice: undefined,
   loading: false,
   modelList: { state: 'ready' },
+  attention: [],
+  notify: { levels: { approval: 'desktop', question: 'desktop', finished: 'vscode', failed: 'vscode' }, sound: false, badgeUnseen: true },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

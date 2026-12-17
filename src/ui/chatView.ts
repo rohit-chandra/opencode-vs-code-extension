@@ -16,6 +16,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   private panel: vscode.WebviewPanel | undefined;
   private surfaces = new Set<vscode.Webview>();
   private queue: HostToWebview[] = [];
+  /** Sessions that need the user, for the badge and the editor tab's title (see `setAttention`). */
+  private attention = { count: 0, needs: 0, tooltip: undefined as string | undefined };
   controller: ChatController | undefined;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly log: vscode.LogOutputChannel) {}
@@ -24,9 +26,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     this.view = view;
     const webview = view.webview;
     this.attach(webview);
+    this.applyAttention();
     view.onDidChangeVisibility(() => {
       if (this.view === view) void webview.postMessage({ type: 'visible', visible: view.visible } satisfies HostToWebview);
       if (this.view === view && view.visible) this.controller?.onShown();
+      if (this.view === view) this.controller?.presenceChanged();
     });
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
@@ -51,11 +55,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     this.panel = panel;
     // Keep our own reference: `panel.webview` throws once the panel is disposed.
     const webview = panel.webview;
-    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.png');
     this.attach(webview);
+    this.applyAttention();
     panel.onDidChangeViewState(() => {
       if (this.panel === panel) void webview.postMessage({ type: 'visible', visible: panel.visible } satisfies HostToWebview);
       if (this.panel === panel && panel.visible) this.controller?.onShown();
+      if (this.panel === panel) this.controller?.presenceChanged();
     });
     panel.onDidDispose(() => {
       if (this.panel === panel) this.panel = undefined;
@@ -89,6 +94,24 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     }
     const wire = message.type === 'patch' ? { ...message, patch: clearedAsNull(message.patch) } : message;
     for (const webview of this.surfaces) void webview.postMessage(wire);
+  }
+
+  /**
+   * `count` sessions to look at, `needs` of them waiting for an answer: a number on the chat's
+   * icon, and the editor tab says so in its title and icon.
+   */
+  setAttention(count: number, needs: number, tooltip: string | undefined): void {
+    this.attention = { count, needs, tooltip };
+    this.applyAttention();
+  }
+
+  private applyAttention(): void {
+    const { count, needs, tooltip } = this.attention;
+    if (this.view) this.view.badge = count ? { value: count, tooltip: tooltip ?? `${count} sessions to look at` } : undefined;
+    if (this.panel) {
+      this.panel.title = needs ? `OpenHub · ${needs === 1 ? '1 needs you' : `${needs} need you`}` : 'OpenHub';
+      this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', needs ? 'icon-attention.png' : 'icon.png');
+    }
   }
 
   get visible(): boolean {

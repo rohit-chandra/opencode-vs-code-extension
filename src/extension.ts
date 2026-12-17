@@ -16,6 +16,7 @@ import { repoSlug } from './shared/feedback';
 import { ENGINE_LABELS, usedTokens } from './shared/types';
 import type { EngineId } from './shared/types';
 import { ChatViewProvider } from './ui/chatView';
+import { AttentionSurfaces } from './ui/attentionSurfaces';
 import { ChatController } from './ui/controller';
 import type { ControllerHost, PickItem } from './ui/controller';
 
@@ -234,7 +235,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const pkg = context.extension.packageJSON as { repository?: string | { url?: string } };
       return repoSlug(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url);
     },
+    presence: () => ({ visible: view.visible, focused: vscode.window.state.focused }),
+    showAttention: (items) => surfaces.show(items),
+    alert: (a) => surfaces.alert(a),
   };
+  const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
+    await host.focusView();
+    await controller.openAnySession(sessionId, engine);
+  });
+  context.subscriptions.push(surfaces);
 
   const controller = new ChatController(engines, ledger, host);
   view.controller = controller;
@@ -362,6 +371,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     await host.focusView();
     await controller.send('/doctor');
   });
+  reg('opencodeHub.nextAttention', () => controller.nextAttention());
+  reg('opencodeHub.notificationSettings', async () => {
+    await host.focusView();
+    controller.showPanel('notifications');
+  });
   reg('opencodeHub.abort', () => controller.abort());
   reg('opencodeHub.moveToRight', () => host.moveView('right'));
   reg('opencodeHub.moveToLeft', () => host.moveView('left'));
@@ -429,6 +443,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (!e.affectsConfiguration(SECTION)) return;
       renderStatus();
       if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
+      if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
@@ -438,6 +453,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     // Back from the browser or a terminal: a sign-in may have happened there.
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused && view.visible) controller.onShown();
+      controller.presenceChanged();
     }),
     {
       dispose: () => {

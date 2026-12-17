@@ -10,5 +10,6 @@
 !dist/mermaid.js
 !dist/THIRD_PARTY_NOTICES.txt
 !media/icon.png
+!media/icon-attention.png
 !media/activity.svg
 !media/walkthrough/*.md

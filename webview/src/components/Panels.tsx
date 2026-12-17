@@ -11,8 +11,9 @@ import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, Icon
 import { folderName, otherProjects } from '../../../src/shared/projects';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
+import { AttentionMark, AttentionRow, attentionKey } from './Attention';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks';
+export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +62,13 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
   const usage = useMemo(() => new Map((s.usage?.sessions ?? []).map((u) => [`${u.engine}|${u.sessionId}`, u])), [s.usage]);
   const q = query.trim().toLowerCase();
   const all = scope === 'all' ? [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt) : s.sessions;
-  const matching = all.filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
+  // Sessions that need you, and those working, come first (unless you are searching).
+  const marks = new Map(s.attention.map((i) => [attentionKey(i), i]));
+  const lifted = q ? [] : s.attention.filter((i) => (i.kind === 'needs' || i.kind === 'working') && (scope === 'all' || i.engine === s.engine));
+  const liftedKeys = new Set(lifted.map(attentionKey));
+  const needs = lifted.filter((i) => i.kind === 'needs');
+  const working = lifted.filter((i) => i.kind === 'working');
+  const matching = all.filter((x) => !liftedKeys.has(`${x.engine}|${x.id}`)).filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
   // Under "All projects" this project is one group among several: its newest few, the rest on request.
   const folded = where === 'all' && !more && !q && matching.length > HERE_ROWS;
   const sessions = folded ? matching.slice(0, HERE_ROWS) : matching;
@@ -112,7 +119,28 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           <span class="project-path">{matching.length === 1 ? '1 session' : `${matching.length} sessions`}</span>
         </div>
       )}
-      {sessions.length === 0 && <p class="empty-note">{all.length ? 'No session matches.' : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet.'}</p>}
+      {needs.length > 0 && (
+        <section class="att-section" aria-label="Sessions that need you">
+          <h3 class="att-section-title needs">Needs you · {needs.length}</h3>
+          <ul class="list">
+            {needs.map((i) => (
+              <AttentionRow key={attentionKey(i)} item={i} onDone={onClose} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {working.length > 0 && (
+        <section class="att-section" aria-label="Sessions at work">
+          <h3 class="att-section-title">Working · {working.length}</h3>
+          <ul class="list">
+            {working.map((i) => (
+              <AttentionRow key={attentionKey(i)} item={i} onDone={onClose} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {lifted.length > 0 && sessions.length > 0 && <h3 class="att-section-title">Recent</h3>}
+      {sessions.length === 0 && !lifted.length && <p class="empty-note">{all.length ? 'No session matches.' : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet.'}</p>}
       <ul class="list">
         {sessions.map((x) => {
           const u = usage.get(`${x.engine}|${x.id}`);
@@ -141,6 +169,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
               ) : (
                 <button type="button" class="row-main" title={here ? undefined : `Opens in ${ENGINE_LABELS[x.engine]}`} onClick={() => (send(here ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine }), onClose())}>
                   <span class="row-title">
+                    <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
                     {x.title}
                     {s.scheduled.some((m) => m.engine === x.engine && m.sessionId === x.id) && (
                       <span class="row-clock" title="A message is scheduled in this session" aria-label="A message is scheduled in this session">
@@ -157,6 +186,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                     {relativeTime(x.updatedAt)}
                     {u ? `, ${compact(tokensAll(u.usage))} tokens${u.usage.cost ? `, ${money(u.usage.cost)}` : ''}` : ''}
                   </span>
+                  {marks.get(`${x.engine}|${x.id}`) && <span class={`row-sub att-text ${marks.get(`${x.engine}|${x.id}`)!.kind}`}>{marks.get(`${x.engine}|${x.id}`)!.text}</span>}
                 </button>
               )}
               <span class="row-actions">

@@ -123,6 +123,14 @@ export interface ControllerHost {
 const SCHEDULE_KEY = 'sendLater';
 /** Engines for which "Stop and send" goes ahead without asking (the user ticked "Don't ask again"). */
 const STEER_NO_ASK_KEY = 'steer.stopWithoutAsking';
+/** Unsent drafts of the message box, by `engine:session`, so a reload or restart does not lose them. */
+const DRAFTS_KEY = 'drafts';
+const MAX_DRAFTS = 30;
+const MAX_DRAFT_CHARS = 20_000;
+interface Draft {
+  text: string;
+  at: number;
+}
 /** Ids of the user's messages that were steering messages, per conversation, so the label stays. */
 const STEERED_KEY = 'steer.steered';
 /** How many steering messages are remembered per conversation. */
@@ -391,6 +399,18 @@ export class ChatController {
     this.host.awakeStatus(undefined);
     this.stopSignInWait();
     this.cancelProviderSignIn();
+  }
+
+  /** Keeps (or, with empty text, forgets) a draft; the newest 30 are kept, each up to 20,000 characters. */
+  private saveDraft(key: string, text: string): void {
+    const kept = { ...(this.host.state.get<Record<string, Draft>>(DRAFTS_KEY) ?? {}) };
+    if (text.trim()) kept[key] = { text: text.slice(0, MAX_DRAFT_CHARS), at: Date.now() };
+    else if (kept[key]) delete kept[key];
+    else return;
+    const newest = Object.entries(kept)
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, MAX_DRAFTS);
+    void Promise.resolve(this.host.state.update(DRAFTS_KEY, Object.fromEntries(newest))).catch(() => undefined);
   }
 
   private debounce(key: string, ms: number, fn: () => void): void {
@@ -3000,6 +3020,14 @@ export class ChatController {
         if (this.state.activity === 'idle' && this.host.workspaceTrusted())
           void this.engine.prepare?.(this.state.sessionId, { model: this.state.model, effort: resolveEffort(this.state.effort, this.currentModel()) })?.catch(() => undefined);
         break;
+      case 'draftSave':
+        this.saveDraft(msg.key, msg.text);
+        return;
+      case 'draftLoad': {
+        const kept = this.host.state.get<Record<string, Draft>>(DRAFTS_KEY) ?? {};
+        this.host.post({ type: 'draft', key: msg.key, text: kept[msg.key]?.text ?? '' });
+        return;
+      }
       case 'send':
         return this.send(msg.text);
       case 'schedule':

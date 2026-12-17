@@ -708,7 +708,7 @@ await test('permission and question prompts', async () => {
   await t.shot('06-permission-dark');
   await t.page.click('.request .btn.primary');
   assert.deepEqual(await t.posted('permissionReply'), [{ type: 'permissionReply', requestId: 'per_1', reply: 'once' }]);
-  const buttons = await t.page.$$eval('.request:first-child .btn', (els) => els.map((e) => e.textContent.trim()));
+  const buttons = await t.page.$$eval('.request:first-child .btn', (els) => els.map((e) => e.firstChild.textContent.trim()));
   assert.deepEqual(buttons, ['Allow once', 'Always allow', 'Deny', 'Switch to Auto']);
   // The question needs an option before it can be sent.
   assert.equal(await t.page.$eval('.request:last-child .btn.primary', (el) => el.disabled), true);
@@ -4423,6 +4423,56 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
   await t.clearPosted();
   await t.page.click('.sheet .change-actions .btn:nth-child(2)');
   assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 'u2', paths: ['src/invoices/vat.ts'] }]);
+  assert.deepEqual(t.consoleErrors, []);
+  await t.page.close();
+});
+
+await test('robustness: a restored draft, and prompts that stray keys cannot answer', async () => {
+  const t = await open();
+  await t.host({ type: 'state', state: { ...conversation, activity: 'busy' } });
+  // After a reload the view asks for the draft it had; the host answers with the kept text.
+  const [ask] = await t.posted('draftLoad');
+  assert.ok(ask, 'the view asks for its draft once it has loaded');
+  await t.host({ type: 'draft', key: ask.key, text: 'Also check the down migration works, and keep the seed data' });
+  await t.page.waitForSelector('.draft-restored');
+  assert.match(await t.text('.draft-restored'), /Draft restored from before the reload/);
+  assert.equal(await t.page.$eval('textarea[aria-label="Message"]', (el) => el.value), 'Also check the down migration works, and keep the seed data');
+  // A draft for another session is not put in this box.
+  await t.host({ type: 'draft', key: 'other:ses_9', text: 'not this one' });
+  assert.equal(await t.page.$eval('textarea[aria-label="Message"]', (el) => el.value), 'Also check the down migration works, and keep the seed data');
+
+  // A permission prompt arrives while the user is typing: the keyboard stays in the message box.
+  await t.page.focus('textarea[aria-label="Message"]');
+  await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_9', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm run db:migrate -- --env test' }] } });
+  await t.page.waitForSelector('.request');
+  assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
+  assert.match(await t.text('.request .btn.primary'), /Alt\+1/);
+  await sleep(500);
+  await t.shot('105-draft-restored-prompt');
+
+  // Enter on a prompt button right after it appeared (a key meant for something else) does nothing.
+  await t.clearPosted();
+  await t.host({ type: 'patch', patch: { permissions: [{ id: 'per_10', sessionId: 'ses_1', kind: 'bash', title: 'Run a command?', detail: 'npm test' }] } });
+  await t.page.focus('.request .btn.primary');
+  await t.page.keyboard.press('Enter');
+  await sleep(100);
+  assert.deepEqual(await t.page.evaluate(() => window.__posted.filter((m) => m.type === 'permissionReply')), []);
+  // Alt+2 answers it on purpose, and the keyboard goes back to the message box.
+  await t.page.keyboard.down('Alt');
+  await t.page.keyboard.press('Digit2');
+  await t.page.keyboard.up('Alt');
+  assert.deepEqual(await t.posted('permissionReply'), [{ type: 'permissionReply', requestId: 'per_10', reply: 'always' }]);
+  assert.equal(await t.page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
+
+  // Typing saves the draft (after a short pause), and Clear empties the box and hides the note.
+  await t.clearPosted();
+  await t.page.type('textarea[aria-label="Message"]', '!');
+  await sleep(600);
+  const saved = await t.posted('draftSave');
+  assert.equal(saved.at(-1).text, 'Also check the down migration works, and keep the seed data!');
+  await t.page.click('.draft-restored .link-btn');
+  assert.equal(await t.page.$('.draft-restored'), null);
+  assert.equal(await t.page.$eval('textarea[aria-label="Message"]', (el) => el.value), '');
   assert.deepEqual(t.consoleErrors, []);
   await t.page.close();
 });

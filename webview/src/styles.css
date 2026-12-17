@@ -5256,3 +5256,42 @@ button.agent-node.selected {
   gap: 6px;
   margin: 10px 0 4px;
 }
+
+/* A draft brought back after a reload or restart, above the message box. */
+.draft-restored {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  /* Room on the right for Agent Smith, who sits on top of the message box. */
+  padding: 5px 72px 5px 9px;
+  border: 1px solid var(--oh-border);
+  border-radius: 7px;
+  background: var(--oh-surface, transparent);
+  color: var(--oh-muted);
+  font-size: 0.85em;
+}
+.draft-restored > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft-restored .link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--oh-accent);
+  cursor: pointer;
+}
+.draft-restored .link-btn:hover {
+  text-decoration: underline;
+}
+.request-key {
+  margin-left: 6px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.85em;
+  opacity: 0.7;
+}

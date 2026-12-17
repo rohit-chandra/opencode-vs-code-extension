@@ -2,34 +2,82 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
 import { send } from '../store';
 
-/** Permission and question prompts raised by the agent; pinned above the composer until answered. */
+/** The message box: answering a prompt hands the keyboard back to it. */
+const messageBox = (): HTMLTextAreaElement | null => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+/** A key press (not a click) this soon after a prompt appears is a stray key meant for something else. */
+const ARM_MS = 900;
+const REPLIES = [
+  { reply: 'once', label: 'Allow once', key: '1' },
+  { reply: 'always', label: 'Always allow', key: '2' },
+  { reply: 'reject', label: 'Deny', key: '3' },
+] as const;
+
+/**
+ * Permission and question prompts raised by the agent; pinned above the composer until answered.
+ * A prompt never takes the focus: what you are typing stays in the message box, and Enter or a
+ * number typed there does not answer it. Alt+1, Alt+2 and Alt+3 answer the first one.
+ */
 export function Requests({ permissions, questions }: { permissions: PermissionRequest[]; questions: QuestionRequest[] }) {
+  const first = permissions[0];
+  useEffect(() => {
+    if (!first) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const r = REPLIES.find((x) => e.code === `Digit${x.key}` || e.code === `Numpad${x.key}`);
+      if (!r) return;
+      e.preventDefault();
+      answer(first.id, r.reply);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [first?.id]);
   if (permissions.length === 0 && questions.length === 0) return null;
   return (
     <div class="requests">
-      {permissions.map((p) => (
-        <div class="request" key={p.id} role="alertdialog" aria-label={p.title}>
-          <div class="request-title">{p.title}</div>
-          {p.detail && <pre class="request-detail">{p.detail}</pre>}
-          <div class="request-actions">
-            <button type="button" class="btn primary" onClick={() => send({ type: 'permissionReply', requestId: p.id, reply: 'once' })}>
-              Allow once
-            </button>
-            <button type="button" class="btn" onClick={() => send({ type: 'permissionReply', requestId: p.id, reply: 'always' })}>
-              Always allow
-            </button>
-            <button type="button" class="btn quiet" onClick={() => send({ type: 'permissionReply', requestId: p.id, reply: 'reject' })}>
-              Deny
-            </button>
-            <button type="button" class="btn quiet auto-switch" title="Approve this and everything after it without asking (/ask switches back)" onClick={() => send({ type: 'setApprovals', mode: 'auto' })}>
-              Switch to Auto
-            </button>
-          </div>
-        </div>
+      {permissions.map((p, i) => (
+        <Permission key={p.id} request={p} first={i === 0} />
       ))}
       {questions.map((q) => (
         <Question key={q.id} request={q} />
       ))}
+    </div>
+  );
+}
+
+function answer(requestId: string, reply: 'once' | 'always' | 'reject'): void {
+  send({ type: 'permissionReply', requestId, reply });
+  messageBox()?.focus();
+}
+
+function Permission({ request: p, first }: { request: PermissionRequest; first: boolean }) {
+  const shownAt = useRef(Date.now());
+  // `detail` is 0 for a button pressed with Enter or Space: one that comes right after the prompt appeared was meant for something else.
+  const onPress = (e: MouseEvent, reply: 'once' | 'always' | 'reject') => {
+    if (e.detail === 0 && Date.now() - shownAt.current < ARM_MS) return;
+    answer(p.id, reply);
+  };
+  return (
+    <div class="request" role="alertdialog" aria-label={p.title}>
+      <div class="request-title">{p.title}</div>
+      {p.detail && <pre class="request-detail">{p.detail}</pre>}
+      <div class="request-actions">
+        {REPLIES.map((r) => (
+          <button
+            type="button"
+            key={r.reply}
+            class={`btn ${r.reply === 'once' ? 'primary' : r.reply === 'reject' ? 'quiet' : ''}`}
+            title={first ? `${r.label} (Alt+${r.key})` : undefined}
+            aria-keyshortcuts={first ? `Alt+${r.key}` : undefined}
+            onClick={(e) => onPress(e, r.reply)}
+          >
+            {r.label}
+            {first && <kbd class="request-key">Alt+{r.key}</kbd>}
+          </button>
+        ))}
+        <button type="button" class="btn quiet auto-switch" title="Approve this and everything after it without asking (/ask switches back)" onClick={() => send({ type: 'setApprovals', mode: 'auto' })}>
+          Switch to Auto
+        </button>
+      </div>
     </div>
   );
 }
@@ -51,7 +99,10 @@ function Question({ request }: { request: QuestionRequest }) {
   // A new question: bring it into view, and put the cursor in the answer box when there is nothing to pick.
   useEffect(() => {
     card.current?.scrollIntoView({ block: 'nearest' });
-    if (q && q.options.length === 0) input.current?.focus();
+    // Never take the keyboard from a message being written: the answer box gets it only when the message box is empty.
+    const box = messageBox();
+    const writing = !!box && document.activeElement === box && box.value.trim() !== '';
+    if (q && q.options.length === 0 && !writing) input.current?.focus();
   }, [step]);
 
   if (!q) return null;
@@ -78,7 +129,10 @@ function Question({ request }: { request: QuestionRequest }) {
   };
   const next = () => {
     if (!answered) return;
-    if (last) send({ type: 'questionReply', requestId: request.id, answers: request.questions.map((_, i) => answerOf(i)) });
+    if (last) {
+      send({ type: 'questionReply', requestId: request.id, answers: request.questions.map((_, i) => answerOf(i)) });
+      messageBox()?.focus();
+    }
     else setStep(step + 1);
   };
   return (
@@ -135,7 +189,7 @@ function Question({ request }: { request: QuestionRequest }) {
         <button type="button" class="btn primary" disabled={!answered} onClick={next}>
           {last ? (total > 1 ? 'Send answers' : 'Send answer') : 'Next'}
         </button>
-        <button type="button" class="btn quiet" title="Continue without answering; the agent uses its own judgement" onClick={() => send({ type: 'questionReply', requestId: request.id, answers: null })}>
+        <button type="button" class="btn quiet" title="Continue without answering; the agent uses its own judgement" onClick={() => (send({ type: 'questionReply', requestId: request.id, answers: null }), messageBox()?.focus())}>
           {total > 1 ? 'Skip all' : 'Skip'}
         </button>
       </div>

@@ -7,7 +7,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconQuote, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
+import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconQuote, IconRewind, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
 import { AgentsPill } from './AgentMap';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
@@ -75,6 +75,29 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   if (!text) composing.current = false;
   const [popup, setPopup] = useState<Popup>();
   const [menu, setMenu] = useState<Menu>();
+  // The unsent text is kept by the host per engine and session, so a reload or a restart of VS Code does not lose it.
+  const draftKey = `${s.engine}:${s.sessionId ?? 'new'}`;
+  const draftKeyRef = useRef(draftKey);
+  draftKeyRef.current = draftKey;
+  const [restored, setRestored] = useState(false);
+  const draftAsked = useRef(false);
+  const draftSaved = useRef('');
+  useEffect(() => {
+    if (s.loading || draftAsked.current) return;
+    draftAsked.current = true;
+    send({ type: 'draftLoad', key: draftKey });
+  }, [s.loading, draftKey]);
+  useEffect(() => {
+    if (!draftAsked.current || text === draftSaved.current) return;
+    const t = setTimeout(() => {
+      draftSaved.current = text;
+      send({ type: 'draftSave', key: draftKeyRef.current, text });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [text]);
+  useEffect(() => {
+    if (!text) setRestored(false);
+  }, [text]);
   const [modelLeft, setModelLeft] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -95,6 +118,14 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     () =>
       store.onHostMessage((m) => {
         if (m.type === 'focusInput') input.current?.focus();
+        if (m.type === 'draft' && m.text && m.key === draftKeyRef.current) {
+          draftSaved.current = m.text;
+          setText((t) => {
+            if (t) return t;
+            setRestored(true);
+            return m.text;
+          });
+        }
         if (m.type === 'insertText') {
           setText((t) => (t ? `${t}\n${m.text}` : m.text));
           input.current?.focus();
@@ -390,6 +421,23 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
         </div>
       )}
 
+      {restored && (
+        <div class="draft-restored" role="status">
+          <IconRewind size={12} />
+          <span>Draft restored from before the reload</span>
+          <button
+            type="button"
+            class="link-btn"
+            onClick={() => {
+              setText('');
+              setRestored(false);
+              input.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
       <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''}`} ref={box}>
         {shellMode && (
           <div class="shell-hint">

@@ -125,6 +125,8 @@ export type HostToWebview =
   /** The answer to a side question (`aside`); `error` when it could not be answered. */
   | { type: 'asideAnswer'; requestId: number; text?: string; error?: string; model?: string; cost?: number; tokens?: number; branched: boolean }
   | { type: 'focusInput' }
+  /** The unsent text kept for `key` (engine and session), in answer to `draftLoad`; empty when there is none. */
+  | { type: 'draft'; key: string; text: string }
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
   | { type: 'visible'; visible: boolean }
   /** A short sound with a notification, when the user turned it on. */
@@ -159,6 +161,10 @@ export type WebviewToHost =
   | { type: 'steerNoAsk'; engine: EngineId; on: boolean }
   /** The user has started writing a message (sent once per message, not per key). */
   | { type: 'composing' }
+  /** The message box's unsent text for `key` (`engine:session`), kept so it survives a reload; empty forgets it. */
+  | { type: 'draftSave'; key: string; text: string }
+  /** Ask for the unsent text kept for `key`, after the view (re)loads. */
+  | { type: 'draftLoad'; key: string }
   | { type: 'abort' }
   /** A `!` command's card: stop it, hand its output to the agent with the next message, or open its full log. */
   | { type: 'shellStop'; id: string }

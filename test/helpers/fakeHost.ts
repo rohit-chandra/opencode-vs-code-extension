@@ -35,6 +35,11 @@ export class FakeHost implements ControllerHost {
 
   constructor(private readonly ctx: TestContext) {}
 
+  /** The context's `Safety` when the test made one (`makeContext({ safety: true })`), shared with its engines. */
+  get safety() {
+    return this.ctx.safety;
+  }
+
   get storageDir() {
     return this.ctx.storageDir;
   }

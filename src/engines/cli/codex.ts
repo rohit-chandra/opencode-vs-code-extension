@@ -1,4 +1,5 @@
 import { signInVars } from '../../core/cleanEnv';
+import { configVars } from '../../core/configVars';
 import { codexAllSessions, codexSessions, readCodexSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
@@ -84,7 +85,7 @@ export class CodexEngine extends LocalEngine {
     const mode = this.account.mode();
     const env = codexEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
     // Without secrets Codex does not sign in with (see `src/core/cleanEnv.ts`).
-    return this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: signInVars('codex', env, mode) }) : env;
+    return this.ctx.safety ? this.ctx.safety.env('codex', env, { signIn: { ...(await configVars('codex', env, this.ctx.cwd())), ...signInVars('codex', env, mode) } }) : env;
   }
 
   readonly account: EngineAccount = {

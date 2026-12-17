@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cleanEnv, secretKind, signInVars } from '../../src/core/cleanEnv';
 import { checkCommand, commandOf } from '../../src/shared/commandGuard';
 import type { GuardOptions } from '../../src/shared/commandGuard';
+import { blockedFile, blockedVerb, envHintFor } from '../../src/shared/guard';
+import type { ToolPart } from '../../src/shared/types';
 import { DEFAULT_PROTECTED, claudeDenyRules, opencodeV1Permission, opencodeV2Rules, protectedArg, protectedBy, shortFile } from '../../src/shared/protectedFiles';
 
 const ctx = { cwd: '/work/app', home: '/home/me' };
@@ -120,6 +122,7 @@ describe('command guard', () => {
     expect(danger('rmdir /s /q ..\\other', { ...o, cwd: 'C:\\proj' })).toBe('delete outside the project');
     expect(danger('del /s /q D:\\data', { ...o, cwd: 'C:\\proj' })).toBe('delete outside the project');
     expect(danger('bash -c "rm -rf /"')).toBe('delete outside the project');
+    expect(danger("/bin/bash -lc 'git push --force origin main'")).toBe('force push');
     expect(danger('rm -rf .')).toBe('delete outside the project');
   });
 
@@ -164,5 +167,30 @@ describe('command guard', () => {
     expect(commandOf('edit', 'diff')).toBeUndefined();
     expect(commandOf('tool', undefined, { cmd: ['git', 'status'] })).toBeUndefined();
     expect(commandOf('tool', undefined, { command: ['git', 'status'] })).toBe('git status');
+  });
+});
+
+describe('guard cards', () => {
+  const tool = (over: Partial<ToolPart>): ToolPart => ({ id: 'p', type: 'tool', tool: 'bash', callId: 'c', status: 'error', ...over });
+
+  it('hints at a variable OpenHub took out when a command fails for want of it', () => {
+    expect(envHintFor(tool({ input: { command: 'gh pr list' }, error: 'To get started with GitHub CLI, please run:  gh auth login\nnot logged in' }), ['GITHUB_TOKEN', 'NPM_TOKEN'])).toEqual({ cli: 'gh', name: 'GITHUB_TOKEN' });
+    expect(envHintFor(tool({ input: { command: 'npm publish' }, error: 'npm error code ENEEDAUTH' }), ['NPM_TOKEN'])).toEqual({ cli: 'npm', name: 'NPM_TOKEN' });
+    expect(envHintFor(tool({ status: 'completed', input: { command: './deploy.sh' }, output: 'error: STRIPE_API_KEY is not set' }), ['STRIPE_API_KEY'])).toEqual({ cli: 'deploy.sh', name: 'STRIPE_API_KEY' });
+    // Not when it worked, not when the variable was not taken out, not for other failures.
+    expect(envHintFor(tool({ status: 'completed', input: { command: 'gh pr list' }, output: '#12 fix' }), ['GITHUB_TOKEN'])).toBeUndefined();
+    expect(envHintFor(tool({ input: { command: 'gh pr list' }, error: 'not logged in' }), ['NPM_TOKEN'])).toBeUndefined();
+    expect(envHintFor(tool({ input: { command: 'gh pr list' }, error: 'no such repo' }), ['GITHUB_TOKEN'])).toBeUndefined();
+  });
+
+  it('recognises a file step that was refused a protected file', () => {
+    const c = { cwd: '/work/app', home: '/home/me' };
+    expect(blockedFile(tool({ tool: 'Read', input: { file_path: '/work/app/.env' }, error: 'File is in a directory that is denied by your permission settings.' }), DEFAULT_PROTECTED, c)).toEqual({ path: '/work/app/.env', short: '.env' });
+    expect(blockedFile(tool({ tool: 'read', input: { filePath: '.env' }, error: 'The user rejected permission to use this specific tool call.' }), DEFAULT_PROTECTED, c)?.short).toBe('.env');
+    expect(blockedFile(tool({ tool: 'Read', input: { file_path: 'a.ts' }, error: 'denied' }), DEFAULT_PROTECTED, c)).toBeUndefined();
+    expect(blockedFile(tool({ tool: 'Read', input: { file_path: '.env' }, error: 'ENOENT: no such file' }), DEFAULT_PROTECTED, c)).toBeUndefined();
+    expect(blockedFile(tool({ tool: 'Read', status: 'completed', input: { file_path: '.env' } }), DEFAULT_PROTECTED, c)).toBeUndefined();
+    expect(blockedVerb('Edit')).toBe('edit');
+    expect(blockedVerb('read')).toBe('read');
   });
 });

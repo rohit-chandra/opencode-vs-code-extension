@@ -114,7 +114,7 @@ export class GuardKeeper {
    * A dangerous command gets `request.danger`.
    */
   permission(engine: EngineId, request: PermissionRequest): PermissionReply | undefined {
-    if (request.callId) this.asked.add(`${engine}|${request.callId}`);
+    if (request.callId) this.asked.add(`${engine}|${request.sessionId}|${request.callId}`);
     const safety = this.host.safety;
     const patterns = safety.activePatterns();
     if (patterns.length && /^(read|edit|write|list|glob|grep)$/i.test(request.kind) && request.paths?.length) {
@@ -164,14 +164,14 @@ export class GuardKeeper {
   private watch(engine: EngineId, sessionId: string, part: ToolPart): void {
     if (engine !== 'codex' && engine !== 'claude-code') return;
     if (part.status !== 'running' && part.status !== 'pending') {
-      const t = this.waits.get(part.callId);
+      const t = this.waits.get(`${sessionId}|${part.callId}`);
       if (t) {
         clearTimeout(t);
-        this.waits.delete(part.callId);
+        this.waits.delete(`${sessionId}|${part.callId}`);
       }
       return;
     }
-    const key = `${engine}|${part.callId}`;
+    const key = `${engine}|${sessionId}|${part.callId}`;
     if (this.judged.has(key)) return;
     const command = toolCommand(part);
     if (!command) return;
@@ -185,9 +185,9 @@ export class GuardKeeper {
     // Otherwise it streams the call before it asks about it (in Auto mode too: OpenHub asks about
     // a dangerous command). If no request comes, its own settings let the command run unasked.
     this.waits.set(
-      part.callId,
+      `${sessionId}|${part.callId}`,
       setTimeout(() => {
-        this.waits.delete(part.callId);
+        this.waits.delete(`${sessionId}|${part.callId}`);
         if (!this.asked.has(key)) void this.stop(engine, sessionId, command, danger);
       }, ASK_GRACE_MS),
     );

@@ -288,7 +288,7 @@ export function checkCommand(command: string, options: GuardOptions = {}, depth 
     // `bash -c "…"`, `pwsh -Command "…"`: the command inside counts.
     const shell = base(w[0]);
     if (depth < 2 && ['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd'].includes(shell)) {
-      const at = w.findIndex((x) => /^(-c|-command|\/c|\/k)$/i.test(x));
+      const at = w.findIndex((x) => /^(-[a-z]*c|-command|\/c|\/k)$/i.test(x));
       if (at > 0 && w[at + 1]) {
         const inner = checkCommand(w.slice(at + 1).join(' '), options, depth + 1);
         if (inner) return inner;

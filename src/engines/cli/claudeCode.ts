@@ -15,6 +15,7 @@ import { FreshList } from './freshList';
 import { claudeInitInfo, claudeModelInfo, claudeVersions } from './modelDiscovery';
 import type { ClaudeVersion } from './modelDiscovery';
 import { signInVars } from '../../core/cleanEnv';
+import { configVars } from '../../core/configVars';
 import { claudeDenyRules } from '../../shared/protectedFiles';
 import { createHash } from 'node:crypto';
 import { apiKeySecret, authMode, claudeEnv, parseClaudeAuthStatus, shellExe } from './auth';
@@ -160,7 +161,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const mode = this.account.mode();
     const env = claudeEnv(this.env(), mode, mode === 'apiKey' ? await this.ctx.secrets.get(this.account.secretKey) : undefined);
     // Without secrets Claude Code does not sign in with (see `src/core/cleanEnv.ts`).
-    return this.ctx.safety ? this.ctx.safety.env('claude-code', env, { signIn: signInVars('claude-code', env, mode) }) : env;
+    return this.ctx.safety ? this.ctx.safety.env('claude-code', env, { signIn: { ...(await configVars('claude-code', env, this.ctx.cwd())), ...signInVars('claude-code', env, mode) } }) : env;
   }
 
   /**

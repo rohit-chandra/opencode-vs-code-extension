@@ -109,6 +109,7 @@ async function modelPopup(t, more = false) {
   if (!(await t.page.$('.model-pop'))) await t.page.click('.model-chip');
   await t.page.waitForSelector('.model-pop');
   if (more && !(await t.page.$('.model-pop.more'))) {
+    await t.page.waitForSelector('.more-models');
     await t.page.click('.more-models');
     await t.page.waitForSelector('.model-pop.more');
   }

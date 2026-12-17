@@ -9,7 +9,7 @@
 import { runTests } from '@vscode/test-electron';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
@@ -109,6 +109,18 @@ try {
 } catch (err) {
   console.error(String(err?.message ?? err));
   code = 1;
+  // Show what OpenHub and the mock model saw, so a failure on a CI runner can be understood.
+  try {
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    for (const f of walk(path.join(tmp, 'user-data', 'logs')).filter((f) => /OpenHub/i.test(path.basename(f)))) {
+      console.error(`--- ${path.basename(f)} (last 150 lines)`);
+      console.error(readFileSync(f, 'utf8').split('\n').slice(-150).join('\n'));
+    }
+    console.error(`--- mock model: last requests`);
+    for (const r of (mock.log ?? []).slice(-8)) console.error(JSON.stringify(r).slice(0, 600));
+  } catch (e) {
+    console.error(`(could not read the logs: ${e?.message ?? e})`);
+  }
 } finally {
   await mock.close();
   try {

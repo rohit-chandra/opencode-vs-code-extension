@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -48,6 +48,8 @@ describe.skipIf(!hasGit)('Worktree sessions and Compare models (ChatController +
     if (!existsSync(cwd)) {
       mkdirSync(path.join(cwd, 'src'), { recursive: true });
       git('init', '-q', '-b', 'main');
+      // Files come back exactly as written, on Windows too (no CRLF on checkout).
+      git('config', 'core.autocrlf', 'false');
       git('config', 'user.email', 'test@example.com');
       git('config', 'user.name', 'Test');
       writeFileSync(path.join(cwd, 'src', 'vat.ts'), 'export const rate = 0.2;\nexport const vat = (x) => x * rate;\n');
@@ -100,7 +102,8 @@ describe.skipIf(!hasGit)('Worktree sessions and Compare models (ChatController +
     expect(v.worktrees.next).toBeFalsy();
     expect(wt.branch).toBe('openhub/fix-the-refund-rounding-slow');
     expect(wt.base).toBe('main');
-    expect(wt.path).toBe(path.join(`${cwd}.worktrees`, 'fix-the-refund-rounding-slow'));
+    // One folder, however the platform spells it (macOS /private/var, Windows short names).
+    expect(realpathSync.native(wt.path)).toBe(realpathSync.native(path.join(`${cwd}.worktrees`, 'fix-the-refund-rounding-slow')));
     expect(wt.sessionId).toBe(v.sessionId);
     expect(wt.changes).toEqual({ files: 2, added: 2, removed: 1 });
     // The engine was told to work in the worktree.

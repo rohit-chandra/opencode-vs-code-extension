@@ -40,6 +40,13 @@ function cleanEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, ...extra };
 }
 
+
+/** Where plan mode told the model to write its plan. Read out of JSON text, a Windows path's backslashes come doubled: give back the path itself. */
+function planFileIn(log: { body: unknown }[]): string | undefined {
+  const found = JSON.stringify(log.map((l) => l.body)).match(/create your plan at (\S+?\.md)/)?.[1];
+  return found ? (JSON.parse(`"${found}"`) as string) : undefined;
+}
+
 describe('MCP forms on Direct BYOK (the extension runs MCP itself)', () => {
   let mock: Mock;
   let ctx: TestContext;
@@ -185,7 +192,7 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       const before = mock.log.length;
       await engine.sendPrompt(session.id, { text: 'plan the refund change', attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
-      const planFile = JSON.stringify(mock.log.slice(before).map((l) => l.body)).match(/create your plan at (\S+?\.md)/)?.[1];
+      const planFile = planFileIn(mock.log.slice(before));
       expect(planFile, 'plan mode names the plan file').toBeTruthy();
       const write = { file_path: planFile, content: '# Plan\n\n1. Add toCents()\n2. Migrate the table\n' };
       await engine.sendPrompt(session.id, { text: `write it [[tool!:Write ${JSON.stringify(write)}]]`, attachments: [], model });
@@ -237,7 +244,7 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       const before = mock.log.length;
       await controller.handleMessage({ type: 'send', text: 'plan the rounding fix' });
       await host.until((v) => v.activity === 'idle' && v.messages.length === 2, 100_000, 'first reply');
-      const planFile = JSON.stringify(mock.log.slice(before).map((l) => l.body)).match(/create your plan at (\S+?\.md)/)?.[1];
+      const planFile = planFileIn(mock.log.slice(before));
       await controller.handleMessage({ type: 'send', text: `write [[tool!:Write ${JSON.stringify({ file_path: planFile, content: '# Plan: cents\n\n1. Add toCents()\n2. Change vatFor()\n3. Migrate the table\n' })}]]` });
       await host.until((v) => v.activity === 'idle' && v.messages.length === 4, 100_000, 'plan written');
 
@@ -294,7 +301,7 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       const before = mock.log.length;
       await engine.sendPrompt(session.id, { text: 'plan something', attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
-      const planFile = JSON.stringify(mock.log.slice(before).map((l) => l.body)).match(/create your plan at (\S+?\.md)/)?.[1];
+      const planFile = planFileIn(mock.log.slice(before));
       await engine.sendPrompt(session.id, { text: `w [[tool!:Write ${JSON.stringify({ file_path: planFile, content: '1. a\n2. b\n' })}]]`, attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
       const asked = rec.waitFor('question.asked', (e) => !!e.request.plan, 100_000);

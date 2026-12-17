@@ -35,6 +35,13 @@ async function makeWorktree(ctx: TestContext, cwd: string, title: string): Promi
   return new Worktrees({ log: ctx.log }).add({ cwd, title, fallback: 'x', engine: 'opencode', sessionId: '' });
 }
 
+/** A folder as `pwd` printed it, in the platform's own spelling: Git Bash on Windows says /c/Users/… for C:\\Users\\…. */
+const nativeDir = (printed: string): string => {
+  const msys = process.platform === 'win32' && /^\/([a-z])(\/.*)?$/i.exec(printed.trim());
+  const p = msys ? `${msys[1].toUpperCase()}:${(msys[2] ?? '/').replace(/\//g, '\\')}` : printed.trim();
+  return realpathSync.native(p);
+};
+
 /** Run `pwd` as the agent, approve it, and return what it printed. */
 async function pwdIn(engine: Engine, sessionId: string, model: ModelRef, tool: string): Promise<string> {
   const rec = record(engine);
@@ -70,6 +77,7 @@ describe.skipIf(!claudeBin)('worktree sessions: Claude Code', () => {
     mkdirSync(project, { recursive: true });
     mkdirSync(home, { recursive: true });
     execFileSync('git', ['init', '-q'], { cwd: project });
+    execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: project });
     writeFileSync(path.join(project, 'a.txt'), 'a\n');
     commitAll(project);
     const env: NodeJS.ProcessEnv = { ...process.env };
@@ -82,7 +90,7 @@ describe.skipIf(!claudeBin)('worktree sessions: Claude Code', () => {
     const wt = await makeWorktree(ctx, project, 'claude here');
     const session = await engine.createSession(undefined, { directory: wt.path });
     const out = await pwdIn(engine, session.id, { providerId: 'claude-code', modelId: 'sonnet' }, 'Bash');
-    expect(out.trim()).toBe(realpathSync.native(wt.path));
+    expect(nativeDir(out)).toBe(realpathSync.native(wt.path));
   }, 180_000);
 });
 
@@ -114,7 +122,7 @@ for (const [name, bin] of [
       const session = await engine.createSession(undefined, { directory: wt.path });
       expect((await engine.listSessions()).map((s) => s.id)).toContain(session.id);
       const out = await pwdIn(engine, session.id, { providerId: 'mock', modelId: 'mock-small' }, name === 'OpenCode 2' ? 'shell' : 'bash');
-      expect(out.trim().split('\n').at(-1)).toBe(realpathSync.native(wt.path));
+      expect(nativeDir(out.trim().split('\n').at(-1)!)).toBe(realpathSync.native(wt.path));
     }, 180_000);
   });
 }

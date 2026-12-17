@@ -1299,7 +1299,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
-    ['Customize', 'mcp providers notifications commands'],
+    ['Customize', 'mcp providers notifications secrets commands'],
     ['While agents work', 'awake'],
     ['View', 'usage'],
     ['Support', 'doctor feedback'],

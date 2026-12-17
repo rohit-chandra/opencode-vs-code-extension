@@ -13,6 +13,7 @@ import { FeedbackPanel, McpPanel, ModelDetailsSheet, SessionsPanel, UsagePanel, 
 import type { PanelName } from './components/Panels';
 import { AttentionBanner, AttentionMark, NotificationsPanel, historyCount, useChime } from './components/Attention';
 import { Requests } from './components/Requests';
+import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { Roamer } from './components/Roamer';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
@@ -381,6 +382,7 @@ export function App() {
         {panel === 'agents' && <AgentMapPanel s={s} turn={agents} onClose={() => setPanel('none')} />}
         {panel === 'notifications' && <NotificationsPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'secrets' && <SavedSecretsPanel s={s} onClose={() => setPanel('none')} />}
         <AsideSheet s={s} />
 
         {toast && (
@@ -396,6 +398,7 @@ export function App() {
 
       {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
+      <VaultAsks s={s} />
       {panel === 'none' && !detail && <AttentionBanner s={s} />}
       <Scheduled s={s} />
       <Queue s={s} />

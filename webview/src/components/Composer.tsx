@@ -17,6 +17,9 @@ import type { PanelName } from './Panels';
 import { AgentRows, moveFocus } from './Pickers';
 import { WhenMenu } from './Scheduled';
 import { askStopAndSend } from './Queue';
+import { SecretCard, SecretMirror, findSecrets } from './Secrets';
+import type { OutboundMatch } from '../../../src/shared/secretScan';
+import type { SecretDecision } from '../../../src/shared/vault';
 import { compact, contextAfter } from '../format';
 import { send, store } from '../store';
 
@@ -82,6 +85,10 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   const draftKeyRef = useRef(draftKey);
   draftKeyRef.current = draftKey;
   const [restored, setRestored] = useState(false);
+  /** The restored draft had a secret taken out when it was kept. */
+  const [draftMasked, setDraftMasked] = useState(false);
+  /** Send found secrets: the card asks what to do with each before anything leaves (boards 2, A4). */
+  const [secretCheck, setSecretCheck] = useState<{ matches: OutboundMatch[]; go: (d: SecretDecision[]) => void }>();
   const draftAsked = useRef(false);
   const draftSaved = useRef('');
   useEffect(() => {
@@ -125,6 +132,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           setText((t) => {
             if (t) return t;
             setRestored(true);
+            setDraftMasked(m.masked === true);
             return m.text;
           });
         }
@@ -218,15 +226,26 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
     store.setQuote(undefined);
     return `${quote.split('\n').map((l) => `> ${l}`).join('\n')}\n\n${value}`;
   };
+  /** Run `go` now, or once the user has decided on the card what happens to each secret in the message. */
+  const checked = (value: string, go: (secrets?: SecretDecision[]) => void) => {
+    const found = findSecrets(s, value, store.quote);
+    if (!found.length) return go();
+    setMenu(undefined);
+    setPopup(undefined);
+    setSecretCheck({ matches: found, go: (d) => (setSecretCheck(undefined), go(d)) });
+  };
   const submit = (value = text, steer = false) => {
     if (!value.trim() && s.attachments.length === 0) return;
+    checked(value, (secrets) => submitChecked(value, steer, secrets));
+  };
+  const submitChecked = (value: string, steer: boolean, secrets?: SecretDecision[]) => {
     // While a reply is being written the message waits its turn (the host queues it); it is never dropped.
     // Ctrl+Enter hands it to the agent now instead ("Steer now"); an engine that cannot take it mid-reply asks first.
     if (steer && busy && shellCommand(value) === undefined) {
       const text = withQuote(value);
-      if (s.capabilities.steer || s.steerNoAsk.includes(s.engine)) send({ type: 'steer', text, stop: !s.capabilities.steer });
-      else askStopAndSend({ text });
-    } else send({ type: 'send', text: withQuote(value) });
+      if (s.capabilities.steer || s.steerNoAsk.includes(s.engine)) send({ type: 'steer', text, stop: !s.capabilities.steer, secrets });
+      else askStopAndSend({ text, secrets });
+    } else send({ type: 'send', text: withQuote(value), secrets });
     history.current = -1;
     setText('');
     // A file search still on its way must not open its list over the emptied box and swallow the next Enter.
@@ -238,10 +257,12 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
   const later = (at: number) => {
     setMenu(undefined);
     if (!text.trim() && s.attachments.length === 0) return;
-    send({ type: 'schedule', text: withQuote(text), at });
-    setText('');
-    setPopup(undefined);
-    input.current?.focus();
+    checked(text, (secrets) => {
+      send({ type: 'schedule', text: withQuote(text), at, secrets });
+      setText('');
+      setPopup(undefined);
+      input.current?.focus();
+    });
   };
   const nothingToSend = !text.trim() && s.attachments.length === 0;
   const shellMode = shellCommand(text) !== undefined || /^\s*!$/.test(text);
@@ -434,6 +455,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
         <div class="draft-restored" role="status">
           <IconRewind size={12} />
           <span>Draft restored from before the reload</span>
+          {draftMasked && <span class="draft-masked">A token was removed from this draft</span>}
           <button
             type="button"
             class="link-btn"
@@ -447,7 +469,26 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           </button>
         </div>
       )}
-      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''}`} ref={box}>
+      {secretCheck && (
+        <SecretCard
+          key={secretCheck.matches.map((m) => m.value).join('|')}
+          s={s}
+          matches={secretCheck.matches}
+          onSend={secretCheck.go}
+          onEdit={() => {
+            setSecretCheck(undefined);
+            const el = input.current;
+            const first = secretCheck.matches.find((m) => m.where === 'text' && text.includes(m.value));
+            el?.focus();
+            if (el && first) {
+              const at = text.indexOf(first.value);
+              el.setSelectionRange(at, at + first.value.length);
+            }
+          }}
+        />
+      )}
+      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck ? 'has-mirror' : ''}`} ref={box}>
+        {secretCheck && <SecretMirror input={input} text={text} s={s} />}
         {shellMode && (
           <div class="shell-hint">
             <span class="shell-tag">Shell</span>

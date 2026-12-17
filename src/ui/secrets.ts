@@ -259,6 +259,7 @@ export class VaultBroker {
         summary: read ? `Agent wants to read ${entry.site} using ${entry.name}.` : changeSummary(call, before),
         hasBody: !read && !!call.body,
         engine: caller.engine,
+        ...(this.readsAllowed.has(readKey) ? { readAllowed: true } : {}),
       };
       const answer = await this.host.ask(ask, { before, body: call.body }, signal);
       if (answer !== 'once') return { text: `The user did not allow this ${read ? 'read' : 'change'} (${call.method} ${entry.site}). Do not try again unless they ask you to.`, isError: true };

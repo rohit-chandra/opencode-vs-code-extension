@@ -45,6 +45,8 @@ export interface VaultAsk {
   /** Whether See change has something to open. */
   hasBody: boolean;
   engine: string;
+  /** Reads of this site were allowed earlier in this conversation. */
+  readAllowed?: boolean;
 }
 
 /** Everything the secret card, the Saved secrets panel and the approval cards need. */

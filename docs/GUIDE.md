@@ -1,6 +1,6 @@
 # OpenHub: the full guide
 
-Everything about [OpenHub](../README.md): installing it, connecting each engine, every feature and setting, and how it works inside. The [README](../README.md) is the short tour.
+Everything about [OpenHub](../README.md): installing it, connecting each engine, every feature and setting, and how it works inside. The [README](../README.md) is the short tour, and the [feature gallery](FEATURES.md) shows every feature in a picture.
 
 ## Contents
 

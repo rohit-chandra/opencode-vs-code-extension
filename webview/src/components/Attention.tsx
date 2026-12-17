@@ -3,6 +3,7 @@ import type { ViewState } from '../../../src/shared/protocol';
 import { ATTENTION_EVENTS, NOTIFY_LEVELS, counted } from '../../../src/shared/attention';
 import type { AttentionEvent, AttentionItem, NotifyLevel } from '../../../src/shared/attention';
 import { ENGINE_LABELS } from '../../../src/shared/types';
+import { notHeld } from '../../../src/shared/sessionStates';
 import { relativeTime } from '../format';
 import { IconChevron, IconClose } from '../icons';
 import { send, store } from '../store';
@@ -14,12 +15,12 @@ const isOpen = (s: ViewState, i: AttentionItem) => i.engine === s.engine && i.se
 
 /** Sessions that wait for the user and count under the settings, the open one left out. */
 export function waitingElsewhere(s: ViewState): AttentionItem[] {
-  return counted(s.attention, s.notify).filter((i) => i.kind === 'needs' && !isOpen(s, i));
+  return counted(notHeld(s.attention, s.sessionMarks ?? {}), s.notify).filter((i) => i.kind === 'needs' && !isOpen(s, i));
 }
 
 /** How many sessions the History button should show: waiting ones, and finished unseen ones if the badge counts them. */
 export function historyCount(s: ViewState): number {
-  return counted(s.attention, s.notify).filter((i) => !isOpen(s, i)).length;
+  return counted(notHeld(s.attention, s.sessionMarks ?? {}), s.notify).filter((i) => !isOpen(s, i)).length;
 }
 
 const open = (i: AttentionItem) => send({ type: 'switchSession', sessionId: i.sessionId, engine: i.engine });

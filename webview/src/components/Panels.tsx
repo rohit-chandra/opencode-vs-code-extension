@@ -11,7 +11,12 @@ import { IconChevron, IconClock, IconClose, IconFolder, IconLink, IconOpen, Icon
 import { folderName, otherProjects } from '../../../src/shared/projects';
 import { send } from '../store';
 import { ModelDetails } from './ModelDetails';
-import { AttentionMark, AttentionRow, attentionKey } from './Attention';
+import { AttentionMark, attentionKey } from './Attention';
+import { HISTORY_TABS, markKey, rowFlag, tabCounts, tabRows } from '../../../src/shared/sessionStates';
+import type { HistoryTab, MarkAction, RowFlag, SessionMark } from '../../../src/shared/sessionStates';
+import type { EngineId, SessionInfo } from '../../../src/shared/types';
+import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
+import '../styles/sessions.css';
 
 export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes';
 
@@ -62,13 +67,18 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
   const usage = useMemo(() => new Map((s.usage?.sessions ?? []).map((u) => [`${u.engine}|${u.sessionId}`, u])), [s.usage]);
   const q = query.trim().toLowerCase();
   const all = scope === 'all' ? [...s.sessions, ...(s.otherSessions ?? [])].sort((a, b) => b.updatedAt - a.updatedAt) : s.sessions;
-  // Sessions that need you, and those working, come first (unless you are searching).
+  // OpenHub's states: tabs (All, Needs you, Working, On hold, Done), stars on top of each.
+  const [tab, setTab] = useState<HistoryTab>('all');
   const marks = new Map(s.attention.map((i) => [attentionKey(i), i]));
-  const lifted = q ? [] : s.attention.filter((i) => (i.kind === 'needs' || i.kind === 'working') && (scope === 'all' || i.engine === s.engine));
-  const liftedKeys = new Set(lifted.map(attentionKey));
-  const needs = lifted.filter((i) => i.kind === 'needs');
-  const working = lifted.filter((i) => i.kind === 'working');
-  const matching = all.filter((x) => !liftedKeys.has(`${x.engine}|${x.id}`)).filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
+  const states = s.sessionMarks ?? {};
+  // A session that needs you or works but is not listed (yet) still gets its row.
+  const known = new Set(all.map((x) => `${x.engine}|${x.id}`));
+  const unlisted: SessionInfo[] = s.attention
+    .filter((i) => (i.kind === 'needs' || i.kind === 'working') && (scope === 'all' || i.engine === s.engine) && !known.has(attentionKey(i)))
+    .map((i) => ({ id: i.sessionId, engine: i.engine, title: i.title, createdAt: i.since, updatedAt: i.since }));
+  const pool = [...all, ...unlisted];
+  const counts = tabCounts(pool, states, marks);
+  const matching = tabRows(pool, tab, states, marks).filter((x) => !q || x.title.toLowerCase().includes(q) || (scope === 'all' && ENGINE_LABELS[x.engine].toLowerCase().includes(q)));
   // Under "All projects" this project is one group among several: its newest few, the rest on request.
   const folded = where === 'all' && !more && !q && matching.length > HERE_ROWS;
   const sessions = folded ? matching.slice(0, HERE_ROWS) : matching;
@@ -111,6 +121,14 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           <option value="engine">{ENGINE_LABELS[s.engine]}</option>
         </select>
       </div>
+      <div class="history-tabs" role="tablist" aria-label="Which sessions">
+        {HISTORY_TABS.map((t) => (
+          <button type="button" role="tab" key={t.id} data-tab={t.id} aria-selected={tab === t.id} class={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            {t.label}
+            {counts[t.id] > 0 && <span class="history-tab-count"> {counts[t.id]}</span>}
+          </button>
+        ))}
+      </div>
       {where === 'all' && (
         <div class="project-head here">
           <IconFolder size={13} />
@@ -119,34 +137,17 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
           <span class="project-path">{matching.length === 1 ? '1 session' : `${matching.length} sessions`}</span>
         </div>
       )}
-      {needs.length > 0 && (
-        <section class="att-section" aria-label="Sessions that need you">
-          <h3 class="att-section-title needs">Needs you · {needs.length}</h3>
-          <ul class="list">
-            {needs.map((i) => (
-              <AttentionRow key={attentionKey(i)} item={i} onDone={onClose} />
-            ))}
-          </ul>
-        </section>
-      )}
-      {working.length > 0 && (
-        <section class="att-section" aria-label="Sessions at work">
-          <h3 class="att-section-title">Working · {working.length}</h3>
-          <ul class="list">
-            {working.map((i) => (
-              <AttentionRow key={attentionKey(i)} item={i} onDone={onClose} />
-            ))}
-          </ul>
-        </section>
-      )}
-      {lifted.length > 0 && sessions.length > 0 && <h3 class="att-section-title">Recent</h3>}
-      {sessions.length === 0 && !lifted.length && <p class="empty-note">{all.length ? 'No session matches.' : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet.'}</p>}
+      {sessions.length === 0 && <p class="empty-note">{all.length || unlisted.length ? (q || tab === 'all' ? 'No session matches.' : EMPTY_TAB[tab]) : scope === 'engine' && otherCount ? `No ${ENGINE_LABELS[s.engine]} sessions yet. ${otherCount} from other engines under All engines.` : 'No sessions yet.'}</p>}
       <ul class="list">
         {sessions.map((x) => {
           const u = usage.get(`${x.engine}|${x.id}`);
           const here = x.engine === s.engine;
+          const state = states[markKey(x.engine, x.id)];
+          const flag = rowFlag(state, marks.get(`${x.engine}|${x.id}`));
+          const listed = known.has(`${x.engine}|${x.id}`);
           return (
-            <li key={`${x.engine}|${x.id}`} class={`row session ${x.id === s.sessionId ? 'active' : ''}`}>
+            <li key={`${x.engine}|${x.id}`} class={`row session ${x.id === s.sessionId ? 'active' : ''} ${state?.star ? 'starred' : ''}`} style={{ '--oh-row': engineBrand(x.engine).color }}>
+              <span class="row-bar" aria-hidden="true" />
               {editing === x.id ? (
                 <input
                   class="rename"
@@ -170,6 +171,11 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                 <button type="button" class="row-main" title={here ? undefined : `Opens in ${ENGINE_LABELS[x.engine]}`} onClick={() => (send(here ? { type: 'switchSession', sessionId: x.id } : { type: 'switchSession', sessionId: x.id, engine: x.engine }), onClose())}>
                   <span class="row-title">
                     <AttentionMark item={marks.get(`${x.engine}|${x.id}`)} />
+                    {state?.star && (
+                      <span class="row-star" role="img" aria-label="High priority" title="High priority">
+                        <IconStar size={12} filled />
+                      </span>
+                    )}
                     {x.title}
                     {s.scheduled.some((m) => m.engine === x.engine && m.sessionId === x.id) && (
                       <span class="row-clock" title="A message is scheduled in this session" aria-label="A message is scheduled in this session">
@@ -178,6 +184,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                     )}
                   </span>
                   <span class="row-sub">
+                    {flag && <FlagLine flag={flag} />}
                     {scope === 'all' && (
                       <span class={`engine-tag ${here ? 'here' : ''} ${s.providerColors ? 'tinted' : ''}`} style={s.providerColors ? { '--oh-tag': engineBrand(x.engine).color } : undefined}>
                         {ENGINE_LABELS[x.engine]}
@@ -195,16 +202,16 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                     {relativeTime(x.updatedAt)}
                     {u ? `, ${compact(tokensAll(u.usage))} tokens${u.usage.cost ? `, ${money(u.usage.cost)}` : ''}` : ''}
                   </span>
-                  {marks.get(`${x.engine}|${x.id}`) && <span class={`row-sub att-text ${marks.get(`${x.engine}|${x.id}`)!.kind}`}>{marks.get(`${x.engine}|${x.id}`)!.text}</span>}
                 </button>
               )}
               <span class="row-actions">
-                {!(here && x.id === s.sessionId) && (
+                <StateActions engine={x.engine} sessionId={x.id} title={x.title} mark={state} />
+                {!(here && x.id === s.sessionId) && listed && (
                   <button type="button" class="icon-btn" title="Use as context: attach a condensed copy to your next message" aria-label={`Use ${x.title} as context`} onClick={() => (send({ type: 'attachSession', sessionId: x.id, engine: x.engine }), onClose())}>
                     <IconLink size={13} />
                   </button>
                 )}
-                {here && (
+                {here && listed && (
                   <button type="button" class="icon-btn" title="Rename" aria-label={`Rename ${x.title}`} onClick={() => {
                       committed.current = false;
                       setDraft(x.title);
@@ -213,9 +220,9 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
                     <IconPencil size={13} />
                   </button>
                 )}
-                <button type="button" class="icon-btn" title="Delete" aria-label={`Delete ${x.title}`} onClick={() => send(here ? { type: 'deleteSession', sessionId: x.id } : { type: 'deleteSession', sessionId: x.id, engine: x.engine })}>
+                {listed && <button type="button" class="icon-btn" title="Delete" aria-label={`Delete ${x.title}`} onClick={() => send(here ? { type: 'deleteSession', sessionId: x.id } : { type: 'deleteSession', sessionId: x.id, engine: x.engine })}>
                   <IconTrash size={13} />
-                </button>
+                </button>}
               </span>
             </li>
           );
@@ -227,6 +234,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
         </button>
       )}
       {where === 'all' &&
+        tab === 'all' &&
         elsewhere.map((g) => (
           <section key={g.directory} class="project-group" aria-label={`Sessions of ${g.name}`}>
             <div class="project-head">
@@ -267,6 +275,9 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
         </p>
       )}
       {where === 'all' && s.allSessions !== undefined && elsewhere.length === 0 && <p class="empty-note">{q || scope === 'engine' ? 'No session of another project matches.' : 'No sessions in other projects.'}</p>}
+      <p class="history-foot">
+        States are kept by OpenHub on this computer. The CLI's own history doesn't show them.{where === 'all' ? ' Sessions of other projects show their states in their own folder.' : ''}
+      </p>
       {where === 'project' && elsewhereCount > 0 && (
         <button type="button" class="elsewhere-hint" onClick={() => setWhere('all')}>
           <IconFolder size={13} />
@@ -277,6 +288,43 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
         </button>
       )}
     </Sheet>
+  );
+}
+
+const EMPTY_TAB: Record<HistoryTab, string> = {
+  all: 'No sessions yet.',
+  needs: 'Nothing waits for you: no approvals, questions or replies cut off by a reload.',
+  working: 'No session is working right now.',
+  hold: 'No session is on hold. Hover a session and choose On hold to keep it out of Needs you.',
+  done: 'No session is marked done.',
+};
+
+/** "Waiting for approval" (amber), "Asked you a question" (blue): what a session waits with, in colour. */
+function FlagLine({ flag }: { flag: RowFlag }) {
+  const icon = flag.kind === 'approval' ? <IconTriangle size={11} /> : flag.kind === 'stopped' ? <IconResume size={11} /> : flag.kind === 'asked' || flag.kind === 'question' ? <IconAsked size={11} /> : null;
+  return (
+    <span class={`row-flag ${flag.kind}`}>
+      {icon}
+      {flag.text}
+    </span>
+  );
+}
+
+/** A row's star, hold and done, shown when it is hovered or focused. */
+function StateActions({ engine, sessionId, title, mark }: { engine: EngineId; sessionId: string; title: string; mark: SessionMark | undefined }) {
+  const act = (action: MarkAction) => send({ type: 'sessionMark', engine, sessionId, action });
+  return (
+    <span class="state-actions">
+      <button type="button" class={`icon-btn state-star ${mark?.star ? 'on' : ''}`} title={mark?.star ? 'Take off high priority' : 'High priority: stays at the top of every tab'} aria-label={mark?.star ? `Take ${title} off high priority` : `Mark ${title} high priority`} aria-pressed={!!mark?.star} onClick={() => act(mark?.star ? 'unstar' : 'star')}>
+        <IconStar size={13} filled={mark?.star} />
+      </button>
+      <button type="button" class={`icon-btn state-hold ${mark?.hold ? 'on' : ''}`} title={mark?.hold ? 'Take back from hold' : 'On hold: out of Needs you until you take it back'} aria-label={mark?.hold ? `Take ${title} back from hold` : `Put ${title} on hold`} aria-pressed={!!mark?.hold} onClick={() => act(mark?.hold ? 'unhold' : 'hold')}>
+        <IconHold size={13} />
+      </button>
+      <button type="button" class={`icon-btn state-done ${mark?.done ? 'on' : ''}`} title={mark?.done ? 'Not done: take it out of Done' : 'Done: moves it to Done; a new message brings it back'} aria-label={mark?.done ? `Mark ${title} not done` : `Mark ${title} done`} aria-pressed={!!mark?.done} onClick={() => act(mark?.done ? 'undone' : 'done')}>
+        <IconDone size={13} />
+      </button>
+    </span>
   );
 }
 

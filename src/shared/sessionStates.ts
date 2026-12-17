@@ -369,3 +369,24 @@ export function fileTarget(link: string): { path: string; line?: number; column?
   if (colon && colon.index > 0 && !/^[a-z]$/i.test(link.slice(0, colon.index))) return { path: link.slice(0, colon.index), line: Number(colon[1]), ...(colon[2] ? { column: Number(colon[2]) } : {}) };
   return { path: link.replace(/#.*$/, '') };
 }
+
+/* ------------------------------------------------ paste a link over words */
+
+/**
+ * What a paste should put in place of the selection when it links the selected words:
+ * `[words](https://…)`. Undefined (an ordinary paste) without a selection, when the clipboard
+ * is not one web address, or when the selection is itself an address or spans lines.
+ */
+export function linkPaste(text: string, start: number | null, end: number | null, pasted: string): string | undefined {
+  if (start === null || end === null || end <= start) return undefined;
+  const url = pasted.trim();
+  if (!/^https?:\/\/[^\s<>()]+$/i.test(url)) return undefined;
+  const words = text.slice(start, end);
+  if (!words.trim() || /\n/.test(words) || /^\s*https?:\/\//i.test(words)) return undefined;
+  // Already the text of a link: leave it to the user.
+  if (/\]\(\s*$/.test(text.slice(0, start)) || /^\]\(/.test(text.slice(end))) return undefined;
+  const lead = words.match(/^\s*/)![0];
+  const trail = words.match(/\s*$/)![0];
+  const inner = words.trim().replace(/([[\]])/g, '\\$1');
+  return `${lead}[${inner}](${url})${trail}`;
+}

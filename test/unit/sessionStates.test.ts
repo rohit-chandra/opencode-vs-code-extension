@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '../../src/shared/attention';
-import { CONTINUE_TEXT, applyMark, endsWithQuestion, finalAnswer, inTab, markKey, markSent, notHeld, pruneMarks, setAsked, setStopped, stoppedLine, tabCounts, tabRows, withMarks } from '../../src/shared/sessionStates';
+import { CONTINUE_TEXT, applyMark, endsWithQuestion, fileTarget, finalAnswer, inTab, linkPaste, markKey, markSent, notHeld, pruneMarks, setAsked, setStopped, stoppedLine, tabCounts, tabRows, withMarks } from '../../src/shared/sessionStates';
 import type { SessionMark } from '../../src/shared/sessionStates';
 import type { ChatMessage } from '../../src/shared/types';
 
@@ -127,5 +127,35 @@ describe('the card after a reload', () => {
     expect(stoppedLine('vscode-lm', 1)).toBe("The reply was cut off and can't be continued: Copilot / VS Code models don't keep a half-finished reply.");
     expect(stoppedLine('direct', 1)).toContain("Direct BYOK doesn't keep");
     expect(CONTINUE_TEXT).toMatch(/^Continue where you left off\./);
+  });
+});
+
+describe('pasting a link over selected words', () => {
+  const text = 'Follow the rounding rules from the tax office.';
+  it('links the selection', () => {
+    expect(linkPaste(text, 7, 25, 'https://tax.example.gov/vat')).toBe('[the rounding rules](https://tax.example.gov/vat)');
+    expect(linkPaste(text, 6, 26, ' https://x.example/a ')).toBe(' [the rounding rules](https://x.example/a) ');
+    expect(linkPaste('see [a] b', 4, 7, 'https://x.example')).toBe('[\\[a\\]](https://x.example)');
+  });
+  it('is an ordinary paste otherwise', () => {
+    expect(linkPaste(text, 7, 7, 'https://x.example')).toBeUndefined();
+    expect(linkPaste(text, 7, 25, 'not a link')).toBeUndefined();
+    expect(linkPaste(text, 7, 25, 'https://x.example and more')).toBeUndefined();
+    expect(linkPaste('https://a.example', 0, 17, 'https://b.example')).toBeUndefined();
+    expect(linkPaste('one\ntwo', 0, 7, 'https://b.example')).toBeUndefined();
+    expect(linkPaste('[words](', 1, 6, 'https://b.example')).toBeUndefined();
+    expect(linkPaste(text, null, null, 'https://b.example')).toBeUndefined();
+  });
+});
+
+describe('file link targets', () => {
+  it('reads the line from :57, :57:3 and #L57', () => {
+    expect(fileTarget('src/vat.ts:57')).toEqual({ path: 'src/vat.ts', line: 57 });
+    expect(fileTarget('src/vat.ts:57:3')).toEqual({ path: 'src/vat.ts', line: 57, column: 3 });
+    expect(fileTarget('src/vat.ts#L57')).toEqual({ path: 'src/vat.ts', line: 57 });
+    expect(fileTarget('src/vat.ts#L57-L60')).toEqual({ path: 'src/vat.ts', line: 57 });
+    expect(fileTarget('src/vat.ts')).toEqual({ path: 'src/vat.ts' });
+    expect(fileTarget('C:\\work\\vat.ts:12')).toEqual({ path: 'C:\\work\\vat.ts', line: 12 });
+    expect(fileTarget('src/vat.ts#section')).toEqual({ path: 'src/vat.ts' });
   });
 });

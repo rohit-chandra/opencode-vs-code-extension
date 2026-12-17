@@ -1,0 +1,59 @@
+/* LaTeX math in replies (sessions builder). KaTeX's own stylesheet comes with its bundle (dist/katex.css). */
+
+.math.display {
+  display: block;
+  margin: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.math .katex {
+  font-size: 1.12em;
+}
+.math-block {
+  position: relative;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--oh-border);
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.08));
+}
+.math-block > .math {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  /* The source shows until KaTeX has drawn it: keep it in one quiet line. */
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.92em;
+  padding-right: 64px;
+  padding-left: 64px;
+}
+.math-block > .math[data-drawn] {
+  font-family: inherit;
+  font-size: 1em;
+}
+.math-block .katex-display {
+  margin: 0;
+}
+.math-copy {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--oh-muted);
+  font-size: 0.82em;
+  opacity: 0.85;
+}
+.math-copy:hover,
+.math-copy:focus-visible {
+  background: var(--oh-hover);
+  color: var(--vscode-foreground);
+  opacity: 1;
+}
+.math.math-error code {
+  color: var(--oh-bad);
+}

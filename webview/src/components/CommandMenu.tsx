@@ -1,7 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
-import type { ViewState } from '../../../src/shared/protocol';
+import type { FileLinkMode, ViewState } from '../../../src/shared/protocol';
+import { FILE_LINK_MODES } from '../../../src/shared/protocol';
+import '../styles/sessions.css';
 import { AWAKE_HOURS, AWAKE_MODES } from '../../../src/shared/keepAwake';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { ModelInfo, SlashCommand } from '../../../src/shared/types';
@@ -48,6 +50,32 @@ export function sessionCost(s: ViewState): { text: string; title: string } | und
   return { text: u.cost > 0 ? (model ? costText(cost, model, true) : shown) : `${compact(total)} tokens`, title };
 }
 
+const FILE_LINK_LABELS: Record<FileLinkMode, { label: string; title: string }> = {
+  here: { label: 'Here', title: 'In the editor in front, in a tab of its own' },
+  side: { label: 'To the side', title: 'To the side of the editor in front' },
+  preview: { label: 'Preview', title: 'In the editor in front, in the preview tab the next file replaces' },
+};
+
+/** "Open file links  Here · To the side · Preview" (`opencodeHub.fileLinks.open`). */
+function FileLinksRow({ mode }: { mode: FileLinkMode }) {
+  const pick = (next: FileLinkMode) => send({ type: 'setFileLinks', mode: next });
+  return (
+    <div class="cmd-filelinks" data-row="fileLinks" role="group" aria-label="Open file links">
+      <div class="cmd-filelinks-line">
+        <span class="cmd-label">Open file links</span>
+        <span class="filelinks-seg" role="radiogroup" aria-label="Where file links open">
+          {FILE_LINK_MODES.map((m) => (
+            <button type="button" role="radio" tabIndex={-1} key={m} data-mode={m} aria-checked={mode === m} class={mode === m ? 'on' : ''} title={FILE_LINK_LABELS[m].title} onClick={() => pick(m)}>
+              {FILE_LINK_LABELS[m].label}
+            </button>
+          ))}
+        </span>
+      </div>
+      <p class="cmd-filelinks-note">Ctrl/Cmd-click always opens to the side.</p>
+    </div>
+  );
+}
+
 /** Whether something behind the `/` button needs the user now (an MCP server that failed or wants a sign-in). */
 export function menuNeedsAttention(s: ViewState): boolean {
   return s.mcp.some((m) => m.status === 'failed' || m.status === 'needs_auth');
@@ -73,7 +101,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
   const mcpOn = s.mcp.filter((m) => m.status === 'connected').length;
   const mcpBad = menuNeedsAttention(s);
   const cost = sessionCost(s);
-  const sections: { title: string; rows: (Row | 'effort')[] }[] = [
+  const sections: { title: string; rows: (Row | 'effort' | 'fileLinks')[] }[] = [
     {
       // First in the menu: the switch people look for most is one click from the message box.
       title: 'Companion',
@@ -127,6 +155,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       title: 'View',
       rows: [
         { id: 'usage', label: 'Usage and cost', hint: cost ? 'This session' : 'Tokens and cost', value: cost?.text, title: cost?.title, more: true, run: slash('/usage') },
+        'fileLinks',
       ],
     },
     {
@@ -137,7 +166,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       ],
     },
   ];
-  const matches = (title: string, r: Row | 'effort') => !q || (r === 'effort' ? 'effort' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
+  const matches = (title: string, r: Row | 'effort' | 'fileLinks') => !q || (r === 'effort' ? 'effort' : r === 'fileLinks' ? 'open file links here side preview' : `${r.label} ${r.hint ?? ''} ${r.value ?? ''}`).toLowerCase().includes(q) || title.toLowerCase().includes(q);
   const shown = view === 'root' ? sections.map((sec) => ({ ...sec, rows: sec.rows.filter((r) => matches(sec.title, r)) })).filter((sec) => sec.rows.length) : [];
   // Typing also looks through the slash commands; "Slash commands" lists them all.
   const commands = view === 'commands' ? filterCommands(s.commands, q, 200) : view === 'root' && q ? filterCommands(s.commands, q, 12) : [];
@@ -176,6 +205,12 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       return;
     }
     const onEffort = all[at]?.dataset.row === 'effort';
+    if (all[at]?.dataset.row === 'fileLinks' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const i = FILE_LINK_MODES.indexOf(s.fileLinks);
+      send({ type: 'setFileLinks', mode: FILE_LINK_MODES[(i + (e.key === 'ArrowRight' ? 1 : FILE_LINK_MODES.length - 1)) % FILE_LINK_MODES.length] });
+      return;
+    }
     if (onEffort && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       stepEffort(s, model, e.key === 'ArrowRight' ? 1 : -1);
@@ -187,7 +222,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     }
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      if (!onEffort) all[at]?.click();
+      if (!onEffort && all[at]?.dataset.row !== 'fileLinks') all[at]?.click();
     }
   };
 
@@ -291,6 +326,8 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
                 <div class="cmd-effort" key="effort" data-row="effort">
                   <EffortSlider s={s} model={model} />
                 </div>
+              ) : r === 'fileLinks' ? (
+                <FileLinksRow key="fileLinks" mode={s.fileLinks} />
               ) : (
                 row(r)
               ),

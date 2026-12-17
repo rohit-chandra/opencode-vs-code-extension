@@ -8,6 +8,9 @@
 !dist/webview.css
 !dist/avatar.js
 !dist/mermaid.js
+!dist/katex.js
+!dist/katex.css
+!dist/katex-fonts/**
 !dist/THIRD_PARTY_NOTICES.txt
 !media/icon.png
 !media/icon-attention.png

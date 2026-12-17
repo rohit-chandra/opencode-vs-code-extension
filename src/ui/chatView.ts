@@ -189,7 +189,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <title>${surface === 'plan' ? 'Plan' : 'OpenHub'}</title>
 </head>
 <body>
-<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}"></div>
+<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}" data-katex-src="${asset('dist', 'katex.js')}"></div>
 <script nonce="${nonce}" src="${asset('dist', 'webview.js')}"></script>
 </body>
 </html>`;

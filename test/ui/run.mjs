@@ -96,6 +96,11 @@ async function menuRow(t, id) {
   await slashMenu(t);
   await t.page.click(`.cmd-menu [data-row="${id}"]`);
 }
+/** A tab of the usage panel (Month, Session, All time). */
+async function usageTab(t, label) {
+  await t.page.waitForSelector('.wf-tabs button');
+  await t.page.$$eval('.wf-tabs button', (els, l) => els.find((e) => e.textContent === l).click(), label);
+}
 /** What the host does after `/usage`, `/bookmarks` and the like: it opens a panel. */
 let panelNonce = 100;
 const showPanel = (t, name) => t.host({ type: 'patch', patch: { panel: { name, nonce: ++panelNonce } } });
@@ -986,11 +991,15 @@ await test('usage panel: this session, totals, per provider and model, per day',
   await menuRow(t, 'usage');
   assert.deepEqual(await t.posted('send'), [{ type: 'send', text: '/usage' }]);
   await showPanel(t, 'usage');
+  // The panel opens on Month; this session and the totals are the other two tabs.
+  await usageTab(t, 'Session');
   await t.page.waitForSelector('.sheet .stats');
   assert.equal((await t.posted('usageRefresh')).length, 1);
   const stats = await t.page.$$eval('.usage-section:first-of-type .stat', (els) => els.map((e) => `${e.querySelector('.stat-label').textContent}=${e.querySelector('.stat-value').textContent}`));
   assert.deepEqual(stats, ['input=8.2k', 'output=612', 'thinking=240', 'cache reads=15k', 'cost=$0.04', 'reply=1']);
-  const totals = await t.page.$$eval('.usage-section:nth-of-type(2) .stat-value', (els) => els.map((e) => e.textContent));
+  await usageTab(t, 'All time');
+  await t.page.waitForSelector('.usage-group');
+  const totals = await t.page.$$eval('.usage-section:first-of-type .stat-value', (els) => els.map((e) => e.textContent));
   // Input is new input plus what was stored in the cache; cache reads have a figure of their own.
   assert.deepEqual(totals, ['1.5M', '96k', '41k', '3.4M', '$18.4', '412']);
   const groups = await t.page.$$eval('.usage-group', (els) => els.map((e) => `${e.querySelector('.usage-provider').textContent}|${e.querySelector('.tag').textContent}|${e.querySelectorAll('tbody tr').length}`));
@@ -1300,7 +1309,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
-    ['While agents work', 'awake'],
+    ['While agents work', 'goal awake'],
     ['View', 'usage'],
     ['Support', 'doctor feedback'],
   ]);
@@ -2244,6 +2253,7 @@ await test('Ask / Auto approvals, and tokens for the open session', async () => 
   // The usage panel lists every reply of the session.
   await t.host({ type: 'patch', patch: { sessionUsage: { ...conversation.sessionUsage, messages: 2 } } });
   await showPanel(t, 'usage');
+  await usageTab(t, 'Session');
   await t.page.waitForSelector('.reply-rows');
   assert.match(await t.text('.usage-section h3'), /This session: Refactor the auth middleware/);
   const rows = await t.page.$$eval('.usage-table.replies tbody tr', (els) => els.map((e) => [...e.children].map((c) => c.textContent.trim()).join('|')));
@@ -2686,6 +2696,7 @@ await test('light theme and a narrow sidebar', async () => {
   assert.deepEqual(clipped, []);
   await t.shot('15-conversation-light-narrow');
   await showPanel(t, 'usage');
+  await usageTab(t, 'Session');
   await t.page.waitForSelector('.sheet .stats');
   await t.shot('16-usage-light-narrow');
   const t2 = await open('light');
@@ -3175,6 +3186,7 @@ await test('tokens: model calls, context after a reply, and why a first request 
   assert.equal(await t.page.$$eval('.msg-foot', (els) => els.length), 1);
   assert.equal(await t.text('[data-message-id="b2"] .meta'), '361k in362k cached1.3k out2 calls$1.91');
   await showPanel(t, 'usage');
+  await usageTab(t, 'Session');
   await t.page.waitForSelector('.sheet .first-request');
   assert.match(await t.text('.sheet .first-request'), /The first request of this session already carried 362k tokens\. That is what opencode sends before your message: its instructions, your project's instruction files \(such as AGENTS\.md or CLAUDE\.md\), the definition of every tool, the tools of 1 connected MCP server included, and anything you attached\..*Turning off MCP servers you do not need here/);
   await t.shot('28-usage-first-request-dark');
@@ -4610,8 +4622,8 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
     await t.page.click('.plus-btn');
     await t.page.waitForSelector('.plus-menu');
     const items = await t.page.$$eval('.plus-menu .menu-label', (els) => els.map((e) => e.textContent));
-    assert.deepEqual(items.slice(-4), ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
-    assert.deepEqual(await t.page.$$eval('.plus-menu .menu-desc', (els) => els.map((e) => e.textContent).slice(-4)), ['Last command in the active terminal', 'What you selected there', 'Paste a link, or pick from this repo', 'Text and pages, up to 100 pages']);
+    assert.deepEqual(items.slice(-6), ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']);
+    assert.deepEqual(await t.page.$$eval('.plus-menu .menu-desc', (els) => els.map((e) => e.textContent).slice(-6)), ['Last command in the active terminal', 'What you selected there', 'Start debugging and pause first', 'None yet: run your tests in the terminal', 'Paste a link, or pick from this repo', 'Text and pages, up to 100 pages']);
     if (theme === 'dark') {
       await t.page.hover('.plus-menu .menu-item:nth-last-child(4)');
       await t.shot('100-context-menu');
@@ -4623,7 +4635,7 @@ await test('more context: terminal, GitHub and PDF in the + menu, their chips, a
       for (const b of buttons) if ((await b.$eval('.menu-label', (e) => e.textContent)) === label) return b.click();
       throw new Error(`no ${label}`);
     };
-    for (const label of ['Terminal output', 'Terminal selection', 'Debug session', 'Failed tests', 'GitHub issue or PR', 'PDF']) await clickItem(label);
+    for (const label of ['Terminal output', 'Terminal selection', 'GitHub issue or PR', 'PDF']) await clickItem(label);
     assert.deepEqual(await t.posted('addContext'), [
       { type: 'addContext', kind: 'terminalOutput' },
       { type: 'addContext', kind: 'terminalSelection' },

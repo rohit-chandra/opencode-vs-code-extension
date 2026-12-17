@@ -1,6 +1,8 @@
 import { addUsage, emptyUsage } from '../shared/types';
 import { costOf } from '../shared/pricing';
 import type { Pricing } from '../shared/pricing';
+import { BILLING_KINDS, billingKind, monthKey } from '../shared/spend';
+import type { BillingKind, MonthRow } from '../shared/spend';
 import type { EngineId, ModelRef, SessionUsage, TokenUsage, UsageRow, UsageSummary } from '../shared/types';
 
 /** Subset of `vscode.Memento` the ledger needs. */
@@ -16,8 +18,8 @@ interface SessionEntry {
   t: string;
   /** last update */
   at: number;
-  /** messageId -> [modelKey, ...usage] */
-  m: Record<string, [string, ...Tuple]>;
+  /** messageId -> [modelKey, ...usage, month, billing index]; the last two are missing in records made before months were kept. */
+  m: Record<string, [string, ...Tuple] | [string, ...Tuple, string, number]>;
 }
 
 interface LedgerState {
@@ -31,12 +33,19 @@ interface LedgerState {
   sessions: Record<string, SessionEntry>;
   /** Keys of sessions dropped from `sessions`, so re-syncing their history does not double count. */
   pruned: string[];
+  /** yyyy-mm -> `${billing}|${modelKey}` -> usage + message count. Missing in ledgers saved before it existed (see `migrateMonths`). */
+  months?: Record<string, Record<string, MonthCell>>;
 }
+
+/** Usage and message count of one model in one month, billed one way. */
+type MonthCell = [...Tuple, number];
 
 const STORAGE_KEY = 'opencodeHub.usage.v1';
 const MAX_SESSIONS = 400;
 const MAX_PRUNED = 5000;
 const MAX_DAYS = 120;
+/** Months kept: this one and the twelve before it. */
+const MAX_MONTHS = 13;
 
 const toTuple = (u: TokenUsage): Tuple => [u.input, u.output, u.reasoning, u.cacheRead, u.cacheWrite, u.cost];
 const fromTuple = (t: readonly number[]): TokenUsage => ({ input: t[0] ?? 0, output: t[1] ?? 0, reasoning: t[2] ?? 0, cacheRead: t[3] ?? 0, cacheWrite: t[4] ?? 0, cost: t[5] ?? 0 });
@@ -65,6 +74,31 @@ export interface UsageRecord {
   /** Message time; defaults to now. */
   at?: number;
   sessionTitle?: string;
+  /** How it is paid for; asked of `billingOf` when left out. */
+  billing?: BillingKind;
+}
+
+/**
+ * Months for a ledger saved before months were kept. Replies carried no date then, so each
+ * session's replies count toward the month the session was last used in, billed as its engine
+ * and provider are now. Sessions already dropped from the ledger cannot be placed and are left out.
+ */
+export function migrateMonths(state: Pick<LedgerState, 'sessions'>, billingOf: (engine: EngineId, providerId: string) => BillingKind): Record<string, Record<string, MonthCell>> {
+  const months: Record<string, Record<string, MonthCell>> = {};
+  for (const entry of Object.values(state.sessions)) {
+    const month = monthKey(entry.at);
+    for (const [id, rec] of Object.entries(entry.m)) {
+      const mKey = rec[0];
+      const { engine, providerId } = parseModelKey(mKey);
+      const billing = billingOf(engine, providerId);
+      const key = `${billing}|${mKey}`;
+      const cells = (months[month] ??= {});
+      const old = cells[key] ?? [0, 0, 0, 0, 0, 0, 0];
+      cells[key] = [...toTuple(addUsage(fromTuple(old), fromTuple(rec.slice(1, 7) as number[]))), (old[6] ?? 0) + 1];
+      entry.m[id] = [mKey, ...(rec.slice(1, 7) as Tuple), month, BILLING_KINDS.indexOf(billing)];
+    }
+  }
+  return months;
 }
 
 /**
@@ -83,10 +117,20 @@ export class UsageLedger {
     const saved = store.get<LedgerState>(STORAGE_KEY);
     this.state = saved && saved.version === 1 ? saved : this.fresh();
     this.state.pruned ??= [];
+    if (!this.state.months) {
+      this.state.months = migrateMonths(this.state, this.billingOf);
+      if (saved) this.schedule();
+    }
   }
 
+  /**
+   * How a reply of an engine and provider is paid for. The controller replaces it with one that
+   * knows the sign-ins; by default everything except Copilot / VS Code models counts as billed.
+   */
+  billingOf: (engine: EngineId, providerId: string) => BillingKind = (engine, providerId) => billingKind(engine, providerId);
+
   private fresh(): LedgerState {
-    return { version: 1, since: this.now(), models: {}, days: {}, sessions: {}, pruned: [] };
+    return { version: 1, since: this.now(), models: {}, days: {}, sessions: {}, pruned: [], months: {} };
   }
 
   onDidChange(listener: () => void): { dispose(): void } {
@@ -127,7 +171,12 @@ export class UsageLedger {
     }
     const day = dayKey(at);
     this.state.days[day] = toTuple(addUsage(fromTuple(this.state.days[day] ?? []), delta));
-    session.m[rec.messageId] = [mKey, ...toTuple(rec.usage)];
+    // The month and billing of the reply: what it had before comes off where it was counted.
+    const month = prev && prev.length > 7 ? String(prev[7]) : monthKey(at);
+    const billing = rec.billing ?? this.billingOf(rec.engine, rec.model.providerId);
+    if (prev && prev.length > 7) this.bumpMonth(String(prev[7]), BILLING_KINDS[Number(prev[8])] ?? 'billed', prev[0], prevUsage, -1, -1);
+    this.bumpMonth(month, billing, mKey, prev && prev.length > 7 ? rec.usage : delta, 1, prev && prev.length > 7 ? 1 : prev ? 0 : 1);
+    session.m[rec.messageId] = [mKey, ...toTuple(rec.usage), month, BILLING_KINDS.indexOf(billing)];
     this.prune();
     this.schedule();
     return true;
@@ -137,6 +186,41 @@ export class UsageLedger {
     const entry = (this.state.models[mKey] ??= { u: toTuple(emptyUsage()), n: 0 });
     entry.u = toTuple(addUsage(fromTuple(entry.u), usage, sign));
     entry.n = Math.max(0, entry.n + messages);
+  }
+
+  private bumpMonth(month: string, billing: BillingKind, mKey: string, usage: TokenUsage, sign: number, messages: number): void {
+    const months = (this.state.months ??= {});
+    const cells = (months[month] ??= {});
+    const key = `${billing}|${mKey}`;
+    const old = cells[key] ?? [0, 0, 0, 0, 0, 0, 0];
+    const next = toTuple(addUsage(fromTuple(old), usage, sign));
+    const n = Math.max(0, (old[6] ?? 0) + messages);
+    if (isZero(fromTuple(next)) && n === 0) delete cells[key];
+    else cells[key] = [...next, n];
+  }
+
+  /** Usage of one month (`yyyy-mm`; this month by default), by model and billing. */
+  month(month = monthKey(this.now())): MonthRow[] {
+    return Object.entries(this.state.months?.[month] ?? {}).map(([key, cell]) => {
+      const sep = key.indexOf('|');
+      const billing = key.slice(0, sep) as BillingKind;
+      const { engine, providerId, modelId } = parseModelKey(key.slice(sep + 1));
+      return { engine, providerId, modelId, billing, usage: fromTuple(cell), messages: cell[6] ?? 0 };
+    });
+  }
+
+  /** Every month kept, newest first. */
+  months(): { month: string; rows: MonthRow[] }[] {
+    return Object.keys(this.state.months ?? {})
+      .sort()
+      .reverse()
+      .map((month) => ({ month, rows: this.month(month) }));
+  }
+
+  /** Cost recorded for a session so far (USD), and whether any reply of it reported tokens. */
+  sessionCost(engine: EngineId, sessionId: string): { cost: number; tokens: number } {
+    const s = this.sessionUsage(engine, sessionId);
+    return { cost: s?.usage.cost ?? 0, tokens: s ? s.usage.input + s.usage.output + s.usage.reasoning + s.usage.cacheWrite : 0 };
   }
 
   setSessionTitle(engine: EngineId, sessionId: string, title: string): void {
@@ -162,6 +246,11 @@ export class UsageLedger {
       days.sort();
       for (const d of days.slice(0, days.length - MAX_DAYS)) delete this.state.days[d];
     }
+    const months = Object.keys(this.state.months ?? {});
+    if (months.length > MAX_MONTHS) {
+      months.sort();
+      for (const m of months.slice(0, months.length - MAX_MONTHS)) delete this.state.months![m];
+    }
   }
 
   sessionUsage(engine: EngineId, sessionId: string): SessionUsage | undefined {
@@ -177,7 +266,7 @@ export class UsageLedger {
     let total = emptyUsage();
     let messages = 0;
     for (const [mKey, ...t] of Object.values(entry.m)) {
-      const usage = fromTuple(t);
+      const usage = fromTuple(t as number[]);
       total = addUsage(total, usage);
       messages++;
       const row = rows.get(mKey) ?? { ...parseModelKey(mKey), usage: emptyUsage(), messages: 0 };

@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import type { Engine, EngineContext } from './core/engine';
 import { newId } from './core/ids';
 import { TerminalRuns } from './core/terminalRuns';
+import { collectDebugSnapshot } from './core/debugContext';
+import type { TestItemInfo } from './shared/testRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
@@ -126,6 +128,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   awakeItem.command = 'opencodeHub.focus';
   context.subscriptions.push(awakeItem);
 
+  // Set once the controller exists; terminal and debugger events before that have nowhere to go.
+  const ref: { controller?: ChatController } = {};
   // The last few commands of each terminal, from VS Code's shell integration, for "Terminal output" in the + menu.
   const terminalRuns = new TerminalRuns<vscode.Terminal>();
   const reading = new Map<vscode.TerminalShellExecution, Promise<void>>();
@@ -151,8 +155,44 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       // The last output may arrive just after the end is reported.
       if (r) await Promise.race([r, new Promise((done) => setTimeout(done, 1000))]);
       terminalRuns.end(e.execution, { exitCode: e.exitCode, command: e.execution.commandLine.value });
+      // A failing test run: the chat offers to fix it (see `Workflow.terminalRunEnded`).
+      const run = terminalRuns.of(e.terminal).at(-1);
+      if (run) ref.controller?.workflow.terminalRunEnded(run);
     }),
     vscode.window.onDidCloseTerminal((t) => terminalRuns.closed(t)),
+  );
+
+  // The debugger: why each thread stopped (the adapter's "stopped" event), and where it is paused, for "Debug session" in the + menu.
+  const pausedReasons = new Map<string, string>();
+  const showPaused = async () => {
+    const item = vscode.debug.activeStackItem;
+    if (!item) return ref.controller?.workflow.setDebug(undefined);
+    try {
+      const res = (await item.session.customRequest('stackTrace', { threadId: item.threadId, startFrame: 0, levels: 20 })) as { stackFrames?: { id: number; line: number; source?: { path?: string; name?: string } }[] };
+      const frames = res.stackFrames ?? [];
+      const frame = (item instanceof vscode.DebugStackFrame ? frames.find((f) => f.id === item.frameId) : undefined) ?? frames[0];
+      const file = frame?.source?.path ?? frame?.source?.name;
+      ref.controller?.workflow.setDebug(frame && file ? { file: path.basename(file), line: frame.line } : undefined);
+    } catch {
+      // A thread that runs again cannot be asked for its stack.
+      ref.controller?.workflow.setDebug(undefined);
+    }
+  };
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterTrackerFactory('*', {
+      createDebugAdapterTracker: (session) => ({
+        onDidSendMessage: (m: { type?: string; event?: string; body?: { threadId?: number; reason?: string; allThreadsContinued?: boolean } }) => {
+          if (m.type !== 'event') return;
+          if (m.event === 'stopped' && m.body?.reason) pausedReasons.set(`${session.id}|${m.body.threadId ?? 0}`, m.body.reason);
+          if (m.event === 'continued' && vscode.debug.activeDebugSession?.id === session.id) void showPaused();
+        },
+      }),
+    }),
+    vscode.debug.onDidChangeActiveStackItem(() => void showPaused()),
+    vscode.debug.onDidTerminateDebugSession((session) => {
+      for (const k of [...pausedReasons.keys()]) if (k.startsWith(`${session.id}|`)) pausedReasons.delete(k);
+      if (!vscode.debug.activeDebugSession) ref.controller?.workflow.setDebug(undefined);
+    }),
   );
 
   // Review changes: diffs in the editor, Keep / Undo in its title bar, a status bar item.
@@ -225,7 +265,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       await editor.edit((b) => b.replace(editor.selection, text));
     },
     saveText: async (name, content) => {
-      const filters: Record<string, string[]> = name.toLowerCase().endsWith('.html') ? { HTML: ['html'] } : { Markdown: ['md'] };
+      const lower = name.toLowerCase();
+      const filters: Record<string, string[]> = lower.endsWith('.html') ? { HTML: ['html'] } : lower.endsWith('.csv') ? { CSV: ['csv'] } : { Markdown: ['md'] };
       const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(cwd() ?? '', name)), filters });
       if (!uri) return;
       await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
@@ -326,6 +367,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     openChanges: (title, files) => review.openChanges(title, files),
     showCompare: (run, reveal) => compareTab.show(run, reveal),
     openPlan: async (title) => view.openPlan(title),
+    debugSnapshot: async () => {
+      const session = vscode.debug.activeDebugSession;
+      const item = vscode.debug.activeStackItem;
+      if (!session) return { problem: 'No debug session is running. Start debugging (F5) and pause at a breakpoint first.' };
+      if (!item || item.session.id !== session.id) return { problem: `"${session.name}" is running, not paused. Pause it or stop at a breakpoint, then add it.` };
+      const frameId = item instanceof vscode.DebugStackFrame ? item.frameId : undefined;
+      const threads = ((await Promise.resolve(session.customRequest('threads')).catch(() => undefined)) as { threads?: { id: number; name: string }[] } | undefined)?.threads ?? [];
+      const reason = pausedReasons.get(`${session.id}|${item.threadId}`);
+      const snapshot = await collectDebugSnapshot(
+        (command, args) => Promise.resolve(session.customRequest(command, args)),
+        { session: session.name, type: session.type, threadId: item.threadId, frameId, reason, thread: threads.find((t) => t.id === item.threadId)?.name },
+        async (file) => {
+          try {
+            return Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(file))).toString('utf8');
+          } catch {
+            return undefined;
+          }
+        },
+      );
+      return { snapshot };
+    },
+    budgetAlert: (text) => {
+      void vscode.window.showWarningMessage(`OpenHub: ${text}`, 'Open usage').then(async (picked) => {
+        if (picked !== 'Open usage') return;
+        await host.focusView();
+        ref.controller?.showPanel('usage');
+      });
+    },
   };
   // The side-by-side tab of a comparison; its buttons go to the controller like the chat's.
   const compareTab = new CompareTab(context.extensionUri, (msg) => void controller.handleMessage(msg).catch((err) => log.error(`Failed to handle ${msg?.type}: ${String(err)}`)));
@@ -337,6 +406,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   context.subscriptions.push(surfaces);
 
   const controller = new ChatController(engines, ledger, host);
+  ref.controller = controller;
   view.controller = controller;
 
   // The open file, offered in the chat as a one-click chip (like Copilot's "current file").
@@ -497,6 +567,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     view.post({ type: 'focusInput' });
   });
   reg('opencodeHub.explainSelection', () => askAboutCode(selectionAttachment(), 'Explain the attached code: what it does, how it does it, and anything in it that looks risky or surprising.'));
+  // "Fix with OpenHub" in the Testing view's right-click menu.
+  reg('opencodeHub.fixTest', async (item?: vscode.TestItem, items?: vscode.TestItem[]) => {
+    const picked = (Array.isArray(items) && items.length ? items : item ? [item] : []).filter((t): t is vscode.TestItem => !!t && typeof t.label === 'string');
+    if (!picked.length) return void vscode.window.showInformationMessage('Right-click a test in the Testing view and choose Fix with OpenHub.');
+    const info: TestItemInfo[] = picked.map((t) => {
+      const parents: string[] = [];
+      for (let p = t.parent; p; p = p.parent) parents.unshift(p.label);
+      return { label: t.label, file: t.uri ? vscode.workspace.asRelativePath(t.uri, false) : undefined, line: t.range ? t.range.start.line + 1 : undefined, parents };
+    });
+    await host.focusView();
+    controller.workflow.fixTests(info);
+  });
   reg('opencodeHub.fixSelection', async (uri?: vscode.Uri, range?: vscode.Range, problem?: string) => {
     // From the lightbulb: a document, the range of the problem and its message. From the menu: the selection.
     if (uri instanceof vscode.Uri && range instanceof vscode.Range) {
@@ -546,6 +628,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
+      if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
     }),

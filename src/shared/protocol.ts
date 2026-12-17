@@ -7,6 +7,7 @@ import type { NextTask } from './followUp';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
 import type { PlanDoc } from './plan';
+import type { WorkflowAction, WorkflowState } from './workflow';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -122,6 +123,8 @@ export interface ViewState {
   compare: CompareState;
   /** The open session's plan that waits for the user (or is being revised), shown as a document. */
   plan: PlanDoc | undefined;
+  /** Monthly spend and budget, the paused debugger, failing tests and the goal (see `src/shared/workflow.ts`). */
+  workflow: WorkflowState;
 }
 
 export type HostToWebview =
@@ -148,6 +151,8 @@ export type HostToWebview =
 
 export type WebviewToHost =
   | { type: 'ready' }
+  /** Spend and budget, debugger and test context, goal mode. */
+  | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */
   | { type: 'worktreeNext'; on: boolean }
   | { type: 'worktreeAction'; engine: EngineId; sessionId: string; action: WorktreeAction }

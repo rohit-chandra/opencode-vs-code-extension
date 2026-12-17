@@ -7,7 +7,7 @@
 import { cleanOutput, roughTokens, shellSummary } from './shell';
 
 /** Where an attachment of this kind came from; the chip's icon follows it. */
-export type ContextKind = 'terminal' | 'github' | 'pdf';
+export type ContextKind = 'terminal' | 'github' | 'pdf' | 'debug' | 'tests';
 
 /** Cut a label at a word, with an ellipsis, so a chip stays one short line. */
 export function clipLabel(text: string, max = 40): string {

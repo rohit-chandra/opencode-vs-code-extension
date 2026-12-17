@@ -312,6 +312,11 @@
         "command": "opencodeHub.zoomReset",
         "title": "Reset Chat Text Size",
         "category": "OpenHub"
+      },
+      {
+        "command": "opencodeHub.fixTest",
+        "title": "OpenHub: Fix with OpenHub",
+        "icon": "$(beaker)"
       }
     ],
     "menus": {
@@ -447,6 +452,10 @@
         {
           "command": "opencodeHub.review.open",
           "when": "openhub.reviewing"
+        },
+        {
+          "command": "opencodeHub.fixTest",
+          "when": "false"
         }
       ],
       "editor/title": [
@@ -469,6 +478,13 @@
           "command": "opencodeHub.review.next",
           "when": "openhub.reviewing && isInDiffEditor && resourcePath in openhub.reviewPaths",
           "group": "navigation@4"
+        }
+      ],
+      "testing/item/context": [
+        {
+          "command": "opencodeHub.fixTest",
+          "group": "openhub@1",
+          "when": "isWorkspaceTrusted"
         }
       ]
     },
@@ -952,6 +968,54 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Use the colour of the model's maker as the chat's accent, so you can see at a glance who you are talking to: Claude orange, OpenAI green, opencode yellow, Gemini blue, Copilot purple, local models grey. The strip along the top, the message box, the send button, links, step icons and the companion take it. Failed steps stay red."
+        },
+        "opencodeHub.budget.monthly": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Monthly budget in US dollars for what is billed to your API keys (Direct BYOK, Claude Code or Codex with an API key, opencode providers with keys or Zen credits). `0` means no budget: the Usage panel still shows the totals, but nothing warns or asks. Amounts are estimates from token counts and list prices; your provider's bill is the final word."
+        },
+        "opencodeHub.budget.warnAt": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "default": [
+            70,
+            85
+          ],
+          "description": "Percentages of the monthly budget at which a warning card appears under the next reply (once each per month). A warning at 100% always follows."
+        },
+        "opencodeHub.budget.countSubscriptions": {
+          "type": "boolean",
+          "default": false,
+          "description": "Count the list-price value of subscriptions (Claude account, ChatGPT account, GitHub Copilot through opencode) toward the budget too. Off by default: that money is already paid, and counting it would warn people who pay nothing extra."
+        },
+        "opencodeHub.budget.askAtLimit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Once the monthly budget (or a provider's limit) is used up, ask before each message is sent."
+        },
+        "opencodeHub.budget.perProvider": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
+          "markdownDescription": "Optional monthly limits per provider, in US dollars, by provider id, for example `{ \"anthropic\": 30, \"openai\": 20 }`. Passing one shows a warning card, and asks before sending when `#opencodeHub.budget.askAtLimit#` is on."
+        },
+        "opencodeHub.tests.offerFix": {
+          "type": "boolean",
+          "default": true,
+          "description": "After a test run fails in VS Code's terminal (vitest, jest, mocha, pytest, go test, cargo test, dotnet test, npm/pnpm/yarn test, gradle test, mvn test), show a card in the chat that adds the failure to the next message. Needs the terminal's shell integration."
+        },
+        "opencodeHub.goal.check": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The check command `/goal` offers (it can be changed each time). Empty: `npm test` when package.json has a test script, otherwise nothing."
         }
       }
     },

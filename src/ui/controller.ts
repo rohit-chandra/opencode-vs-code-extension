@@ -14,6 +14,8 @@ import { sessionDigest } from '../core/sessionDigest';
 import { SessionNamer } from '../core/sessionNamer';
 import { NextTasks } from './nextTask';
 import { MoreContext } from './moreContext';
+import { Workflow } from './workflow';
+import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
@@ -148,6 +150,10 @@ export interface ControllerHost {
   gitPaths?(): { git?: string; gh?: string | null };
   /** Open (or bring forward) the editor tab that shows the open session's plan ("plan.md · <session>"). */
   openPlan(title: string): Promise<void>;
+  /** What the paused debugger shows (stack, variables, exception, source), or why there is nothing to read. */
+  debugSnapshot(): Promise<{ snapshot?: DebugSnapshot; problem?: string }>;
+  /** A budget warning while the chat is out of sight: a VS Code notification with "Open usage". */
+  budgetAlert(text: string): void;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -226,6 +232,8 @@ export class ChatController {
   readonly nextTasks: NextTasks;
   /** The + menu's terminal, GitHub and PDF items (see `moreContext.ts`). */
   readonly moreContext: MoreContext;
+  /** Monthly spend and budget, debugger and test context, goal mode (see `workflow.ts`). */
+  readonly workflow: Workflow;
 
   constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
@@ -254,6 +262,20 @@ export class ChatController {
       title: (id, sessionId) => (id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined),
       // One entry per session in the ledger, whatever the request used: it is asked for once.
       recordUsage: (id, sessionId, model, usage) => this.ledger.record({ engine: id, sessionId, messageId: `title_${sessionId}`, model, usage, sessionTitle: id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined }),
+    });
+    this.workflow = new Workflow({
+      host,
+      ledger,
+      state: () => this.state,
+      set: (patch) => this.set({ workflow: { ...this.state.workflow, ...patch } }),
+      addAttachment: (a) => this.addAttachment(a),
+      notify: (level, text) => this.notify(level, text),
+      insertText: (text) => this.host.post({ type: 'insertText', text }),
+      focusInput: () => this.host.post({ type: 'focusInput' }),
+      send: (text) => this.trySend(text),
+      abort: () => this.abort(),
+      openUsage: () => this.showPanel('usage'),
+      folderOf: (engine, sessionId) => (sessionId ? this.worktrees.dirOf(engine, sessionId) : undefined) ?? host.cwd(),
     });
     const configured = host.config<EngineId>('defaultEngine', 'opencode');
     const saved = host.state.get<EngineId>('engine');
@@ -312,10 +334,12 @@ export class ChatController {
       worktrees: NO_WORKTREES,
       compare: NO_COMPARE,
       plan: undefined,
+      workflow: this.workflow.initial(),
     };
     this.makeWorktreesAndCompare(host);
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
+    this.subscriptions.push(this.ledger.onDidChange(() => this.workflow.usageChanged()));
     this.state.scheduled = this.loadScheduled();
     this.armScheduler();
     this.changeTracker = new ChangeTracker({
@@ -513,6 +537,7 @@ export class ChatController {
     for (const run of this.shells.values()) run.handle.stop();
     for (const a of this.asides.values()) a.abort();
     this.comparer.dispose();
+    this.workflow.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
@@ -572,6 +597,7 @@ export class ChatController {
       patch = { ...patch, compare };
     }
     if (otherSession && this.changeTracker) this.refreshChanges();
+    if (otherSession && this.workflow) this.workflow.viewChanged();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
       this.busySince = patch.activity === 'idle' ? undefined : Date.now();
       this.debounce('awake', 50, () => void this.awakeTick());
@@ -1387,6 +1413,7 @@ export class ChatController {
         // Unless the reply was stopped to send one of them ("Stop and send"): then the queue goes on.
         if (ended && this.stopRequested && !this.state.scheduled.some((m) => m.afterStop)) this.holdDue('You stopped the reply it was waiting for.');
         if (ended) this.nextTasks.turnEnded(engineId, event.sessionId, this.stopRequested);
+        if (ended) this.workflow.turnEnded(engineId, event.sessionId, { stopped: this.stopRequested, error: last?.role === 'assistant' ? last.error : undefined });
         if (ended) this.stopRequested = false;
         this.set({ activity: event.activity, activityDetail: event.detail, canRetry });
         if (event.activity !== 'idle' && !this.timers.has('activity')) this.watchActivity();
@@ -1797,6 +1824,8 @@ export class ChatController {
     }
     if (!this.host.workspaceTrusted()) return { level: 'warn', text: 'Chat is disabled in untrusted workspaces because agents can run tools here. Trust the workspace to continue.' };
     if (this.handing) return { level: 'warn', text: 'The previous message is still being sent. Try again in a moment.' };
+    // Over the month's budget: the user says whether this one goes anyway.
+    if (!(await this.workflow.budgetGate())) return { level: 'warn', text: 'Not sent: this month\'s budget is used up. Change the budget in Usage, or send anyway when asked.' };
     this.handing = true;
     try {
       return await this.handOver(text, slash);
@@ -1855,6 +1884,7 @@ export class ChatController {
       const engineCommand = slash && this.state.commands.find((c) => c.name === slash.name && c.source !== 'builtin');
       if (slash && engineCommand) await engine.runCommand(sessionId, slash.name, slash.args, sent);
       else await engine.sendPrompt(sessionId, sent);
+      this.workflow.noteSend(engine.id, sessionId);
       return undefined;
     } catch (err) {
       this.turnTimer.cancel();
@@ -2561,6 +2591,8 @@ export class ChatController {
       case 'usage':
         this.pushUsage();
         return this.openPanel('usage');
+      case 'goal':
+        return this.workflow.goalCommand(args);
       case 'bookmarks':
         return this.openPanel('bookmarks');
       case 'help':
@@ -3318,6 +3350,8 @@ export class ChatController {
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
     switch (msg.type) {
+      case 'workflow':
+        return this.workflow.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':

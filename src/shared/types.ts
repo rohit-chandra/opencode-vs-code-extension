@@ -302,7 +302,7 @@ export interface Attachment {
   range?: { startLine: number; endLine: number };
   size?: number;
   /** Terminal output, a GitHub issue or pull request, a PDF: the chip's icon (see `context.ts`). */
-  context?: 'terminal' | 'github' | 'pdf';
+  context?: 'terminal' | 'github' | 'pdf' | 'debug' | 'tests';
   /** What the chip says, when it is not `name` ("npm run build · exit 2 · 38 lines"). */
   label?: string;
 }

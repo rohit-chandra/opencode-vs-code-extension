@@ -2,7 +2,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Emitter } from '../core/emitter';
+import { formRequest } from '../shared/elicitation';
+import type { FormReply, FormRequest } from '../shared/elicitation';
 import type { Logger } from '../core/engine';
 import { errorMessage } from '../core/engine';
 import type { McpServerInfo } from '../shared/types';
@@ -34,6 +37,16 @@ interface Connection {
   tools: McpTool[];
   connecting?: Promise<void>;
   lastAttempt: number;
+  /** Tool calls running on this server that can ask the user, latest last (see `call`). */
+  asking: Asker[];
+}
+
+/** Shows an MCP server's request for input to the user and resolves to what they did. */
+export type Elicit = (form: FormRequest) => Promise<FormReply>;
+
+interface Asker {
+  elicit: Elicit;
+  callId?: string;
 }
 
 export interface McpHost {
@@ -47,6 +60,7 @@ export interface McpHost {
 
 const CONNECT_TIMEOUT_MS = 20_000;
 const RETRY_FAILED_MS = 30_000;
+const CALL_TIMEOUT_MS = 120_000;
 
 /**
  * MCP client used by the engines that have no MCP support of their own (direct BYOK and
@@ -74,7 +88,7 @@ export class McpManager {
     for (const [name, cfg] of Object.entries(config)) {
       let conn = this.connections.get(name);
       if (!conn) {
-        conn = { config: cfg, fingerprint: fingerprint(cfg), status: 'disabled', tools: [], lastAttempt: 0 };
+        conn = { config: cfg, fingerprint: fingerprint(cfg), status: 'disabled', tools: [], lastAttempt: 0, asking: [] };
         this.connections.set(name, conn);
       }
       if (cfg.enabled === false) {
@@ -100,7 +114,9 @@ export class McpManager {
       conn.status = 'connecting';
       conn.error = undefined;
       try {
-        const client = new Client({ name: 'openhub', version: '0.1.0' }, { capabilities: {} });
+        // Elicitation: a server may ask the user for input while a tool call runs (a form in the chat).
+        const client = new Client({ name: 'openhub', version: '0.1.0' }, { capabilities: { elicitation: {} } });
+        client.setRequestHandler(ElicitRequestSchema, (request) => this.elicit(name, conn, request.params as Record<string, unknown>));
         await withTimeout(this.open(client, conn.config), CONNECT_TIMEOUT_MS, `MCP server "${name}" did not respond within ${CONNECT_TIMEOUT_MS / 1000}s`);
         const listed = await client.listTools();
         conn.client = client;
@@ -218,10 +234,66 @@ export class McpManager {
     return [...this.connections.values()].flatMap((c) => (c.status === 'connected' ? c.tools : []));
   }
 
-  async call(tool: McpTool, args: unknown, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+  /**
+   * A server asks for input (`elicitation/create`). The stdio transport does not say which call
+   * it belongs to, so it goes to the latest call on that server that can ask (`call` with
+   * `elicit`); with none running, or a request that cannot be drawn as a form, it is declined.
+   */
+  private async elicit(server: string, conn: Connection, params: Record<string, unknown>): Promise<{ action: FormReply['action']; content?: FormReply['content'] }> {
+    const asker = conn.asking.at(-1);
+    if (params.mode !== undefined && params.mode !== 'form') {
+      this.host.log.info(`MCP server "${server}" asked for input of a kind the chat cannot show (${String(params.mode)}); declined.`);
+      return { action: 'decline' };
+    }
+    const form = formRequest(server, params, asker?.callId);
+    if (!asker || !form) {
+      this.host.log.info(`MCP server "${server}" asked for input ${asker ? 'in a form the chat cannot draw' : 'while none of its tool calls was running'}; declined.`);
+      return { action: 'decline' };
+    }
+    const reply = await asker.elicit(form);
+    this.host.log.info(`MCP server "${server}" asked for input: ${reply.action}.`);
+    return reply.action === 'accept' ? { action: 'accept', content: reply.content ?? {} } : { action: reply.action };
+  }
+
+  /**
+   * Run a tool. With `elicit`, a request for input from the server while the call runs is
+   * shown to the user through it; without, it is declined. While the user fills in a form the
+   * call's own timeout does not run out (it is reset by the server's progress, and a form waits
+   * until the turn stops).
+   */
+  async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string): Promise<{ text: string; isError: boolean }> {
     const conn = this.connections.get(tool.server);
     if (!conn?.client) return { text: `MCP server "${tool.server}" is not connected.`, isError: true };
-    const result = await conn.client.callTool({ name: tool.tool, arguments: (args ?? {}) as Record<string, unknown> }, undefined, { signal, timeout: 120_000 });
+    // The call's own time limit (2 minutes) does not run while the user fills in a form.
+    const limit = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => (timer = setTimeout(() => limit.abort(new Error(`MCP server "${tool.server}" did not answer within ${CALL_TIMEOUT_MS / 1000}s.`)), CALL_TIMEOUT_MS));
+    const asker: Asker | undefined = elicit
+      ? {
+          callId,
+          elicit: async (form) => {
+            clearTimeout(timer);
+            try {
+              return await elicit(form);
+            } finally {
+              arm();
+            }
+          },
+        }
+      : undefined;
+    if (asker) conn.asking.push(asker);
+    let result: Awaited<ReturnType<Client['callTool']>>;
+    arm();
+    try {
+      const both = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal;
+      result = await conn.client.callTool({ name: tool.tool, arguments: (args ?? {}) as Record<string, unknown> }, undefined, { signal: both, timeout: 24 * 3600_000 });
+      if (limit.signal.aborted) throw limit.signal.reason;
+    } catch (err) {
+      throw limit.signal.aborted && !signal?.aborted ? limit.signal.reason : err;
+    } finally {
+      clearTimeout(timer);
+      if (asker) conn.asking.splice(conn.asking.indexOf(asker), 1);
+    }
     const content = (result.content ?? []) as { type: string; text?: string; resource?: { text?: string; uri?: string } }[];
     const text = content
       .map((c) => (c.type === 'text' ? (c.text ?? '') : c.type === 'resource' ? (c.resource?.text ?? c.resource?.uri ?? '') : `[${c.type}]`))

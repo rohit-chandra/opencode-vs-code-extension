@@ -923,6 +923,11 @@
           "default": true,
           "markdownDescription": "Direct BYOK and Copilot: offer the model a small `ask_user` tool, so it can ask you clarifying questions in the chat (one at a time, with options and room for your own answer) instead of guessing. opencode and Claude Code have a question tool of their own and are not affected. A model that does not take tools goes without it automatically."
         },
+        "opencodeHub.plan.openAsDocument": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When the agent proposes a plan (Claude Code plan mode, opencode's `plan` agent), open it as a document in an editor tab, where you comment on its lines, edit it, approve it or send it back. Off: the plan waits in a card in the chat, and **Open plan** there opens the document."
+        },
         "opencodeHub.chat.htmlPreview": {
           "type": "boolean",
           "default": true,

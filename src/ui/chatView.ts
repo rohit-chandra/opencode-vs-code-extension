@@ -12,9 +12,13 @@ import type { ChatController } from './controller';
 export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.WebviewPanelSerializer {
   static readonly viewId = 'opencodeHub.chat';
   static readonly panelType = 'opencodeHub.chatPanel';
+  static readonly planType = 'opencodeHub.planPanel';
   private view: vscode.WebviewView | undefined;
   private panel: vscode.WebviewPanel | undefined;
   private surfaces = new Set<vscode.Webview>();
+  /** The plan document's tab: a surface of its own that shows only the plan (see `openPlan`). */
+  private planPanel: vscode.WebviewPanel | undefined;
+  private planView: vscode.Webview | undefined;
   private queue: HostToWebview[] = [];
   /** Sessions that need the user, for the badge and the editor tab's title (see `setAttention`). */
   private attention = { count: 0, needs: 0, tooltip: undefined as string | undefined };
@@ -68,23 +72,47 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
     });
   }
 
+  /**
+   * Open (or bring forward) the plan document: the same webview bundle in an editor tab of its
+   * own, drawn as the plan only (`data-surface="plan"`). It mirrors the same controller state.
+   */
+  openPlan(title: string): void {
+    if (this.planPanel) {
+      this.planPanel.title = title;
+      return this.planPanel.reveal();
+    }
+    const column = this.panel?.visible ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
+    const panel = vscode.window.createWebviewPanel(ChatViewProvider.planType, title, { viewColumn: column, preserveFocus: false }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: this.roots() });
+    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'icon.png');
+    this.planPanel = panel;
+    const webview = panel.webview;
+    this.planView = webview;
+    this.attach(webview, 'plan');
+    panel.onDidDispose(() => {
+      if (this.planPanel === panel) this.planPanel = undefined;
+      if (this.planView === webview) this.planView = undefined;
+      this.surfaces.delete(webview);
+    });
+  }
+
   private roots(): vscode.Uri[] {
     return [vscode.Uri.joinPath(this.extensionUri, 'dist'), vscode.Uri.joinPath(this.extensionUri, 'media')];
   }
 
-  private attach(webview: vscode.Webview): void {
+  private attach(webview: vscode.Webview, surface: 'chat' | 'plan' = 'chat'): void {
     webview.options = { enableScripts: true, localResourceRoots: this.roots() };
     this.surfaces.add(webview);
     webview.onDidReceiveMessage((msg: WebviewToHost) => {
       this.controller?.handleMessage(msg).catch((err) => this.log.error(`Failed to handle ${msg?.type}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));
     });
-    webview.html = this.html(webview);
+    webview.html = this.html(webview, surface);
     for (const m of this.queue.splice(0)) void webview.postMessage(m);
   }
 
   private detach(webview: vscode.Webview): void {
     this.surfaces.delete(webview);
-    if (this.surfaces.size === 0) this.controller?.webviewDisposed();
+    // The plan's tab alone is not the chat: the chat is gone when its last chat surface closes.
+    if (this.surfaceCount === 0) this.controller?.webviewDisposed();
   }
 
   post(message: HostToWebview): void {
@@ -137,10 +165,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 
   /** Number of places the chat is currently shown in. */
   get surfaceCount(): number {
-    return this.surfaces.size;
+    return this.surfaces.size - (this.planView && this.surfaces.has(this.planView) ? 1 : 0);
   }
 
-  private html(webview: vscode.Webview): string {
+  private html(webview: vscode.Webview, surface: 'chat' | 'plan'): string {
     const nonce = randomBytes(16).toString('base64');
     const asset = (...p: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, ...p)).toString();
     // No remote content of any kind: scripts and styles come from the extension, images only from data/blob URLs.
@@ -158,10 +186,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link rel="stylesheet" href="${asset('dist', 'webview.css')}" />
-<title>OpenHub</title>
+<title>${surface === 'plan' ? 'Plan' : 'OpenHub'}</title>
 </head>
 <body>
-<div id="root" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}"></div>
+<div id="root" data-surface="${surface}" data-avatar-src="${asset('dist', 'avatar.js')}" data-mermaid-src="${asset('dist', 'mermaid.js')}"></div>
 <script nonce="${nonce}" src="${asset('dist', 'webview.js')}"></script>
 </body>
 </html>`;

@@ -39,13 +39,17 @@ import { awakeHours, awakeLabel, awakeMode, awakeWanted } from '../shared/keepAw
 import type { AwakeMode, AwakeState } from '../shared/keepAwake';
 import { MAX_AHEAD, MINUTE, parseWhen, untilLabel, whenLabel } from '../shared/sendLater';
 import { ENGINE_LABELS } from '../shared/types';
+import { approvalMessage, looksLikePlan, planText, quoteLines, revisionMessage } from '../shared/plan';
+import type { PlanDoc } from '../shared/plan';
+import type { FormReply } from '../shared/elicitation';
+import { splitTurn } from '../shared/turns';
 import { approvalMode } from '../shared/types';
 import { clipOutput } from '../shared/steps';
 import { filesChangedFrom, messageActions, promptText } from '../shared/rewind';
 import { NO_CHANGES } from '../shared/changes';
 import { ChangeTracker } from './changeTracker';
 import type { DiffSide } from './changeTracker';
-import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
+import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
 export interface PickItem<T> {
   label: string;
@@ -117,6 +121,8 @@ export interface ControllerHost {
   deleteFile(absolute: string): Promise<void>;
   /** The status bar item and the diff editor's Keep / Undo buttons while a review is open; undefined ends it. */
   reviewStatus(text: string | undefined): void;
+  /** Open (or bring forward) the editor tab that shows the open session's plan ("plan.md · <session>"). */
+  openPlan(title: string): Promise<void>;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -250,6 +256,7 @@ export class ChatController {
       steered: [],
       steerNoAsk: (host.state.get<EngineId[]>(STEER_NO_ASK_KEY) ?? []).filter((e) => engines.has(e)),
       changes: NO_CHANGES,
+      plan: undefined,
     };
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -421,6 +428,7 @@ export class ChatController {
     const wasIdle = this.state.activity === 'idle';
     const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
     if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
+    if (otherSession && !('plan' in patch)) patch = { ...patch, plan: this.planOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
     this.state = { ...this.state, ...patch };
     if (otherSession && this.changeTracker) this.refreshChanges();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
@@ -824,6 +832,134 @@ export class ChatController {
     });
   }
 
+  /* ---------------------------------------------------------------- plans */
+
+  /** Plans waiting for a decision (or being revised, or approved), per engine and session. */
+  private plans = new Map<string, PlanDoc>();
+  /** The version a plan sent back for revision had reached, when the reply ended before the new one came. */
+  private planRevisions = new Map<string, number>();
+  private planOf(engine: EngineId, sessionId: string | undefined): PlanDoc | undefined {
+    return sessionId ? this.plans.get(`${engine}|${sessionId}`) : undefined;
+  }
+
+  /** Keep a plan (or forget it, with undefined) and show it when it belongs to the open session. */
+  private storePlan(engine: EngineId, sessionId: string, doc: PlanDoc | undefined): void {
+    const key = `${engine}|${sessionId}`;
+    if (doc) this.plans.set(key, doc);
+    else this.plans.delete(key);
+    if (engine === this.state.engine && sessionId === this.state.sessionId) this.set({ plan: doc });
+  }
+
+  /** Who wrote the plan, for the line under its title: "Claude Code · claude-sonnet-5-5". */
+  private planSource(engine: EngineId, sessionId: string): string {
+    const replies = engine === this.state.engine && sessionId === this.state.sessionId ? this.state.messages : [];
+    const model = [...replies].reverse().find((m) => m.role === 'assistant' && m.model)?.model;
+    const provider = model ? this.state.providers.find((p) => p.id === model.providerId) : undefined;
+    const name = model ? (provider?.models.find((m) => m.modelId === model.modelId)?.name ?? model.modelId) : undefined;
+    return [ENGINE_LABELS[engine], name].filter(Boolean).join(' · ');
+  }
+
+  /** A new plan, or a new version of the one that was sent back with comments. */
+  private newPlan(engine: EngineId, sessionId: string, text: string, requestId: string | undefined): void {
+    const before = this.planOf(engine, sessionId);
+    const earlier = this.planRevisions.get(`${engine}|${sessionId}`);
+    this.planRevisions.delete(`${engine}|${sessionId}`);
+    const doc: PlanDoc = {
+      engine,
+      sessionId,
+      sessionTitle: this.titleOf(engine, sessionId) ?? 'this session',
+      source: this.planSource(engine, sessionId),
+      text,
+      status: 'waiting',
+      requestId,
+      comments: [],
+      revision: before && before.status !== 'approved' ? before.revision + 1 : earlier !== undefined ? earlier + 1 : 1,
+    };
+    this.storePlan(engine, sessionId, doc);
+    const open = engine === this.state.engine && sessionId === this.state.sessionId;
+    // A new plan opens as its own tab; a revision updates the tab that is open already.
+    if (open && !before && earlier === undefined && this.host.config<boolean>('plan.openAsDocument', true) !== false) void this.openPlanTab();
+  }
+
+  /** An engine asks for approval of a plan (Claude Code's `ExitPlanMode`). */
+  private planProposed(engine: EngineId, request: QuestionRequest): void {
+    if (!request.plan?.text.trim()) return;
+    this.newPlan(engine, request.sessionId, request.plan.text, request.id);
+  }
+
+  /** The engine's request went away: answered from here, or the turn stopped (then the plan is gone too). */
+  private planResolved(engine: EngineId, sessionId: string, requestId: string): void {
+    const doc = this.planOf(engine, sessionId);
+    if (!doc || doc.requestId !== requestId) return;
+    if (doc.status === 'waiting') this.storePlan(engine, sessionId, undefined);
+    else this.storePlan(engine, sessionId, { ...doc, requestId: undefined });
+  }
+
+  /**
+   * An engine whose plan agent only answers (opencode's `plan`): a turn of that agent that
+   * ended with an answer is the plan. Approving it switches to the build agent.
+   */
+  private planFromAnswer(engine: EngineId, sessionId: string): void {
+    if (!this.state.capabilities.agents || sessionId !== this.state.sessionId) return;
+    const messages = this.state.messages;
+    let start = messages.length;
+    while (start > 0 && messages[start - 1].role === 'assistant') start--;
+    const replies = messages.slice(start);
+    if (replies.length === 0 || replies.some((m) => m.error) || replies.at(-1)?.agent !== 'plan') return;
+    const text = splitTurn(replies)
+      .answer.map((p) => (p.type === 'text' ? p.text : ''))
+      .join('')
+      .trim();
+    // Asked to revise the plan, the agent's next answer is the new version, whatever its shape.
+    if (text && (looksLikePlan(text) || this.planOf(engine, sessionId)?.status === 'revising')) this.newPlan(engine, sessionId, text, undefined);
+  }
+
+  private async openPlanTab(): Promise<void> {
+    const doc = this.state.plan;
+    await this.host.openPlan(doc ? `plan.md · ${doc.sessionTitle}` : 'plan.md');
+  }
+
+  /** Change the open session's plan; `undefined` from `change` closes it. */
+  private updatePlan(change: (doc: PlanDoc) => PlanDoc | undefined): void {
+    const doc = this.state.plan;
+    if (!doc) return;
+    this.storePlan(doc.engine, doc.sessionId, change(doc));
+  }
+
+  private planComment(line: number, endLine: number | undefined, text: string): void {
+    if (!text.trim()) return;
+    this.updatePlan((d) => {
+      const last = endLine && endLine > line ? endLine : undefined;
+      return { ...d, comments: [...d.comments, { id: newId('pcm'), line, endLine: last, quote: quoteLines(planText(d), line, last), text: text.trim() }] };
+    });
+  }
+
+  /**
+   * Approve the plan, or send it back with the comments. With an engine that asked
+   * (`replyPlan`) this answers that request; otherwise it is a message of the user's, and
+   * approving switches to the build agent first.
+   */
+  private async planDecide(action: 'approve' | 'revise'): Promise<void> {
+    const doc = this.state.plan;
+    if (!doc || doc.status !== 'waiting') return;
+    if (action === 'revise' && doc.comments.length === 0 && doc.edited === undefined) return this.notify('info', 'Add a comment to a line of the plan first (click its number).');
+    const engine = this.engines.get(doc.engine);
+    const message = action === 'approve' ? approvalMessage(doc) : revisionMessage(doc);
+    this.storePlan(doc.engine, doc.sessionId, { ...doc, status: action === 'approve' ? 'approved' : 'revising' });
+    if (doc.requestId && engine?.replyPlan) {
+      this.attention.resolve(doc.requestId);
+      this.attentionChanged();
+      this.set({ questions: this.state.questions.filter((x) => x.id !== doc.requestId) });
+      await this.guard('Could not answer the plan', () => engine.replyPlan!(doc.sessionId, doc.requestId!, action === 'approve' ? { action: 'approve', plan: doc.edited } : { action: 'revise', message }));
+      return;
+    }
+    if (action === 'approve') {
+      const build = this.state.agents.find((a) => a.name === 'build')?.name;
+      if (build && this.state.agent !== build) await this.setAgent(build);
+    }
+    await this.send(message);
+  }
+
   /* ------------------------------------------------------------ attention */
 
   /** Follow an event of any engine and session in the attention tracker. */
@@ -1054,6 +1190,8 @@ export class ChatController {
     else if (event.type === 'session.deleted') this.namer.sessionDeleted(engineId, event.sessionId);
     else if (event.type === 'session.status') this.namer.sessionStatus(engineId, event.sessionId, event.activity);
     if ((event.type === 'session.updated' || event.type === 'session.deleted') && engineId !== this.state.engine) this.debounce('otherSessions', 500, () => void this.refreshOtherSessions());
+    if (event.type === 'question.asked' && event.request.plan) this.planProposed(engineId, event.request);
+    else if (event.type === 'question.resolved') this.planResolved(engineId, event.sessionId, event.requestId);
     // Auto mode: approve right away, for any engine and session (engines that ask in-process do this themselves).
     if (event.type === 'permission.asked' && this.state.approvals === 'auto') {
       const engine = this.engines.get(engineId);
@@ -1112,6 +1250,14 @@ export class ChatController {
           this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
         }
         if (ended) void this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
+        if (ended && !canRetry) this.planFromAnswer(engineId, event.sessionId);
+        // Sent back for revision, and the turn ended without a new version: there is nothing left to decide.
+        // (Its next plan still counts on from this one's version.)
+        const revising = this.planOf(engineId, event.sessionId);
+        if (ended && revising?.status === 'revising') {
+          this.planRevisions.set(`${engineId}|${event.sessionId}`, revising.revision);
+          this.storePlan(engineId, event.sessionId, undefined);
+        }
         // A failed reply may mean the login expired: show the sign-in prompt if so.
         if (ended && last?.role === 'assistant' && last.error && this.engine.account) void this.refreshAuth();
         // A long-lived window: look for new models now and then, when a reply has just finished.
@@ -3121,6 +3267,31 @@ export class ChatController {
         await this.guard('Could not answer', () => this.engine.replyQuestion!(q.sessionId, q.id, msg.answers));
         return;
       }
+      case 'formReply': {
+        const q = this.state.questions.find((x) => x.id === msg.requestId && x.form);
+        if (!q || !this.engine.replyForm) return;
+        this.attention.resolve(q.id);
+        this.attentionChanged();
+        this.set({ questions: this.state.questions.filter((x) => x.id !== msg.requestId) });
+        await this.guard('Could not answer the MCP server', () => this.engine.replyForm!(q.sessionId, q.id, { action: msg.action, content: msg.action === 'accept' ? msg.content : undefined } satisfies FormReply));
+        return;
+      }
+      case 'planOpen':
+        return this.openPlanTab();
+      case 'planComment':
+        return this.planComment(msg.line, msg.endLine, msg.text);
+      case 'planCommentRemove':
+        return this.updatePlan((d) => ({ ...d, comments: d.comments.filter((c) => c.id !== msg.id) }));
+      case 'planCommentEdit':
+        return this.updatePlan((d) => ({ ...d, comments: d.comments.map((c) => (c.id === msg.id ? { ...c, text: msg.text } : c)) }));
+      case 'planEdit':
+        return this.updatePlan((d) => ({ ...d, edited: msg.text === null || msg.text === d.text ? undefined : msg.text }));
+      case 'planApprove':
+        return this.planDecide('approve');
+      case 'planSendComments':
+        return this.planDecide('revise');
+      case 'planDismiss':
+        return this.updatePlan(() => undefined);
       case 'attentionReply':
         return this.attentionReply(msg.requestId, msg.reply);
       case 'nextAttention':

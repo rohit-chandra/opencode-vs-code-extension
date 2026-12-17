@@ -259,6 +259,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     openDiff: (left, right, title) => review.openDiff(left, right, title),
     deleteFile: (file) => review.deleteFile(file),
     reviewStatus: (text) => review.reviewStatus(text),
+    openPlan: async (title) => view.openPlan(title),
   };
   const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
     await host.focusView();

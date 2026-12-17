@@ -3,6 +3,7 @@ import type { ChangesState } from './changes';
 import type { FeedbackKind } from './feedback';
 import type { AwakeMode, AwakeState } from './keepAwake';
 import type { ModelListState } from './modelList';
+import type { PlanDoc } from './plan';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -110,6 +111,8 @@ export interface ViewState {
   steerNoAsk: EngineId[];
   /** What the agent changed in the workspace in the open session, turn by turn, and the review of it. */
   changes: ChangesState;
+  /** The open session's plan that waits for the user (or is being revised), shown as a document. */
+  plan: PlanDoc | undefined;
 }
 
 export type HostToWebview =
@@ -208,6 +211,18 @@ export type WebviewToHost =
   | { type: 'mcpRefresh' }
   | { type: 'permissionReply'; requestId: string; reply: PermissionReply }
   | { type: 'questionReply'; requestId: string; answers: string[][] | null }
+  /** An MCP server's form (a question with `form`): Send (`accept` with the content), Decline, or Cancel the call. */
+  | { type: 'formReply'; requestId: string; action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string | number | boolean> }
+  /** The plan document: open its tab, comment on lines, edit it, approve it or send the comments back. */
+  | { type: 'planOpen' }
+  | { type: 'planComment'; line: number; endLine?: number; text: string }
+  | { type: 'planCommentEdit'; id: string; text: string }
+  | { type: 'planCommentRemove'; id: string }
+  /** The user's own version of the plan; `null` goes back to the agent's. */
+  | { type: 'planEdit'; text: string | null }
+  | { type: 'planApprove' }
+  | { type: 'planSendComments' }
+  | { type: 'planDismiss' }
   /** From the banner: Deny, or Allow once a short command of another session. */
   | { type: 'attentionReply'; requestId: string; reply: 'once' | 'reject' }
   /** Open the next session that needs the user. */

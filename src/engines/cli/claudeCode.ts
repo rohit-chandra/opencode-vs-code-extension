@@ -16,7 +16,8 @@ import { claudeInitInfo, claudeModelInfo, claudeVersions } from './modelDiscover
 import type { ClaudeVersion } from './modelDiscovery';
 import { apiKeySecret, authMode, claudeEnv, parseClaudeAuthStatus, shellExe } from './auth';
 import { APPROVER_SERVER, APPROVER_TOOL, ClaudeApprover } from './claudeApprover';
-import type { ApproverHandle } from './claudeApprover';
+import type { ApproverHandle, TurnCallbacks } from './claudeApprover';
+import { formRequest } from '../../shared/elicitation';
 import { ClaudeProcessPool, launchKey, restartReason } from './claudeProcess';
 import type { ClaudeProcess, LaunchSpec } from './claudeProcess';
 import { ClaudeStreamTranslator } from './claudeStream';
@@ -510,7 +511,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     // (or approves it straight away in Auto mode). With permissions bypassed nothing needs approval,
     // but Claude's questions still come through the bridge, so it is opened either way.
     const sid = session.info.id;
-    const approver = await this.approver.open(this.alwaysFor(sid), ...this.asking(sid, mode, signal));
+    const approver = await this.approver.open(this.alwaysFor(sid), this.asking(sid, mode, signal));
     servers[APPROVER_SERVER] = approver.server as McpDefs[string];
     const mcpFile = path.join(this.ctx.storageDir, `claude-mcp-${session.info.id}.json`);
     await fs.mkdir(this.ctx.storageDir, { recursive: true });
@@ -595,14 +596,14 @@ export class ClaudeCodeEngine extends LocalEngine {
     // A CLI that says `init` once per process rather than once per reply: what it said then still holds.
     if (!fresh && proc.lastInit) translator.handle(proc.lastInit);
     const resumeAt = typeof session.meta.lastAssistantUuid === 'string' ? session.meta.lastAssistantUuid : undefined;
-    bridge.approver.use(...this.asking(sid, mode, signal));
+    bridge.approver.use(this.asking(sid, mode, signal));
     this.procs.wake(sid);
     let readyMs: number | undefined;
     try {
       const outcome = await proc.turn(line, signal, (ev) => {
         if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, ahead, readyMs: (readyMs = Date.now() - started) });
         this.onTurnEvent(turn, translator, ev, resumeAt);
-      });
+      }, this.eliciting(sid, signal));
       if (signal.aborted) {
         // The CLI goes on writing the stopped reply to its file for a moment. That is ours, not a
         // turn made elsewhere: once it is done, the file counts as read up to there.
@@ -687,8 +688,30 @@ export class ClaudeCodeEngine extends LocalEngine {
   }
 
   /** How one reply answers the CLI's approval requests and questions. */
-  private asking(sid: string, mode: string, signal: AbortSignal): [(req: Parameters<LocalEngine['askPermission']>[1]) => Promise<PermissionReply>, (questions: Parameters<LocalEngine['askQuestions']>[1]) => Promise<string[][] | null>] {
-    return [(req) => (mode === 'bypassPermissions' ? Promise.resolve<PermissionReply>('once') : this.askPermission(sid, req, signal)), (questions) => this.askQuestions(sid, questions, signal)];
+  private asking(sid: string, mode: string, signal: AbortSignal): TurnCallbacks {
+    return {
+      ask: (req) => (mode === 'bypassPermissions' ? Promise.resolve<PermissionReply>('once') : this.askPermission(sid, req, signal)),
+      questions: (questions) => this.askQuestions(sid, questions, signal),
+      plan: (plan) => this.askPlan(sid, plan, signal),
+      // Started in plan mode by the setting: an approved plan goes on with file edits allowed,
+      // the setting's default, as Claude Code's own "Yes, and auto-accept edits" does.
+      buildMode: mode === 'plan' ? 'acceptEdits' : undefined,
+    };
+  }
+
+  /** An MCP server asks for input while Claude Code runs its tool (a `control_request` of subtype `elicitation`). */
+  private eliciting(sid: string, signal: AbortSignal): (request: Record<string, unknown>) => Promise<Record<string, unknown> | undefined> {
+    return async (request) => {
+      const server = typeof request.mcp_server_name === 'string' ? request.mcp_server_name : 'An MCP server';
+      if (request.mode !== undefined && request.mode !== 'form') return { action: 'decline' };
+      const form = formRequest(server, request, typeof request.tool_use_id === 'string' ? request.tool_use_id : undefined);
+      if (!form) {
+        this.ctx.log.info(`Claude Code: ${server} asked for input in a form the chat cannot draw; declined.`);
+        return { action: 'decline' };
+      }
+      const reply = await this.askForm(sid, form, signal);
+      return reply.action === 'accept' ? { action: 'accept', content: reply.content ?? {} } : { action: reply.action };
+    };
   }
 
   private onTurnEvent(turn: Turn, translator: ClaudeStreamTranslator, ev: Record<string, unknown>, resumeAt: string | undefined): void {

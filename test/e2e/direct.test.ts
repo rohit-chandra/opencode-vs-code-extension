@@ -298,7 +298,7 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
     expect(assistant.parts.at(-1)).toMatchObject({ type: 'text', text: 'TOOL_RESULT: 42' });
     // Two model calls -> usage is summed.
     expect(assistant.usage).toMatchObject({ input: 200, output: 60 });
-    expect((await engine.listMcp())[0]).toMatchObject({ status: 'connected', toolCount: 2, enabled: true });
+    expect((await engine.listMcp())[0]).toMatchObject({ status: 'connected', toolCount: 3, enabled: true });
 
     // "always" is remembered: the next call runs without asking.
     const before = rec.events.filter((e) => e.type === 'permission.asked').length;

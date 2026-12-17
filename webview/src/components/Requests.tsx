@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PlanDoc } from '../../../src/shared/plan';
 import type { PermissionRequest, QuestionRequest } from '../../../src/shared/types';
 import { send } from '../store';
+import { McpFormCard } from './McpForm';
+import { PlanCard } from './Plan';
 
-/** Permission and question prompts raised by the agent; pinned above the composer until answered. */
-export function Requests({ permissions, questions }: { permissions: PermissionRequest[]; questions: QuestionRequest[] }) {
-  if (permissions.length === 0 && questions.length === 0) return null;
+/**
+ * Permission and question prompts raised by the agent, an MCP server's form, and the plan
+ * that waits; pinned above the composer until answered. A plan's request is answered from
+ * its card and document, not drawn as a question.
+ */
+export function Requests({ permissions, questions: all, plan }: { permissions: PermissionRequest[]; questions: QuestionRequest[]; plan?: PlanDoc }) {
+  const questions = all.filter((q) => !q.plan);
+  const showPlan = !!plan && plan.status !== 'approved';
+  if (permissions.length === 0 && questions.length === 0 && !showPlan) return null;
   return (
     <div class="requests">
+      {showPlan && <PlanCard plan={plan} />}
       {permissions.map((p) => (
         <div class="request" key={p.id} role="alertdialog" aria-label={p.title}>
           <div class="request-title">{p.title}</div>
@@ -27,9 +37,7 @@ export function Requests({ permissions, questions }: { permissions: PermissionRe
           </div>
         </div>
       ))}
-      {questions.map((q) => (
-        <Question key={q.id} request={q} />
-      ))}
+      {questions.map((q) => (q.form ? <McpFormCard key={q.id} request={q} /> : <Question key={q.id} request={q} />))}
     </div>
   );
 }

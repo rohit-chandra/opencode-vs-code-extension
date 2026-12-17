@@ -9,6 +9,7 @@
 
 import type { Pricing } from './pricing';
 import type { ShellRun } from './shell';
+import type { FormRequest } from './elicitation';
 
 export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
 
@@ -371,6 +372,10 @@ export interface QuestionRequest {
   id: string;
   sessionId: string;
   questions: QuestionItem[];
+  /** An MCP server asks for input (MCP elicitation): drawn as a form; `questions` is empty. */
+  form?: FormRequest;
+  /** The agent proposes a plan and waits for approval: shown as the plan document; `questions` is empty. */
+  plan?: { text: string; callId?: string };
 }
 
 export type McpStatus = 'connected' | 'disabled' | 'failed' | 'needs_auth' | 'connecting';

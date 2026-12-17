@@ -12,6 +12,7 @@ import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, st
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
+import { SuggestedNextCard } from './FollowUp';
 import { isStepPart, messageRows, splitTurn, turnDuration, turnReply, workFailed, workSummary } from '../../../src/shared/turns';
 import type { StepKind, StepState } from '../../../src/shared/steps';
 import { renderBlocks, streamRenderer } from '../markdown';
@@ -942,6 +943,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
+            {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
           </Fragment>
         );
         return day || sw ? (

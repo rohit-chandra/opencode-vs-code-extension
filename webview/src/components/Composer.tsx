@@ -7,7 +7,8 @@ import type { ViewState } from '../../../src/shared/protocol';
 import type { AgentTurn } from '../../../src/shared/subagents';
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import type { Attachment, ModelRef, SlashCommand } from '../../../src/shared/types';
-import { IconAgent, IconClip, IconClock, IconClose, IconFile, IconImage, IconPlus, IconQuote, IconSend, IconShield, IconSlash, IconStop, IconZap } from '../icons';
+import { IconAgent, IconClip, IconClock, IconClose, IconDocument, IconFile, IconGithub, IconImage, IconPlus, IconQuote, IconSend, IconShield, IconSlash, IconStop, IconTerminal, IconZap } from '../icons';
+import { pastedGithubLink } from '../../../src/shared/context';
 import { AgentsPill } from './AgentMap';
 import { CommandMenu, menuNeedsAttention } from './CommandMenu';
 import { ModelPopup } from './ModelPopup';
@@ -297,6 +298,13 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
 
   const onPaste = (e: ClipboardEvent) => {
     const files = [...(e.clipboardData?.files ?? [])];
+    // A link to a GitHub issue or pull request becomes a chip with its text and comments.
+    const link = files.length === 0 && !shellMode ? pastedGithubLink(e.clipboardData?.getData('text/plain') ?? '') : undefined;
+    if (link) {
+      e.preventDefault();
+      send({ type: 'addContext', kind: 'github', url: link });
+      return;
+    }
     if (files.length === 0) return;
     e.preventDefault();
     for (const f of files) void fileToAttachment(f).then((a) => a && send({ type: 'addAttachment', attachment: a }));
@@ -379,9 +387,9 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             </button>
           )}
           {s.attachments.map((a) => (
-            <span class="chip" key={a.id} title={a.path ?? a.name}>
-              {a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : a.kind === 'image' ? <IconImage size={13} /> : <IconFile size={13} />}
-              <span>{a.name}</span>
+            <span class={`chip ${a.context ? `context-chip ${a.context}` : ''}`} key={a.id} title={a.path ?? a.name}>
+              {a.kind === 'image' && a.dataUrl ? <img class="thumb" src={a.dataUrl} alt="" /> : a.kind === 'image' ? <IconImage size={13} /> : <ChipIcon a={a} />}
+              <span>{a.label ?? a.name}</span>
               <button type="button" class="chip-x" aria-label={`Remove ${a.name}`} onClick={() => send({ type: 'removeAttachment', id: a.id })}>
                 <IconClose size={11} />
               </button>
@@ -451,6 +459,35 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
                     </span>
                   </button>
                 )}
+                <div class="menu-sep" />
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addContext', kind: 'terminalOutput' }))}>
+                  <IconTerminal size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Terminal output</span>
+                    <span class="menu-desc">Last command in the active terminal</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(true), send({ type: 'addContext', kind: 'terminalSelection' }))}>
+                  <IconTerminal size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">Terminal selection</span>
+                    <span class="menu-desc">What you selected there</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'github' }))}>
+                  <IconGithub size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">GitHub issue or PR</span>
+                    <span class="menu-desc">Paste a link, or pick from this repo</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" data-nav class="menu-item two-line" onClick={() => (closeMenu(), send({ type: 'addContext', kind: 'pdf' }))}>
+                  <IconDocument size={13} />
+                  <span class="menu-text">
+                    <span class="menu-label">PDF</span>
+                    <span class="menu-desc">Text and pages, up to 100 pages</span>
+                  </span>
+                </button>
               </div>
             )}
           </span>
@@ -637,4 +674,12 @@ function ContextMeter({ s, limit, onOpen }: { s: ViewState; limit: number | unde
       {level !== 'ok' && <span class="context-pct">{pct}%</span>}
     </button>
   );
+}
+
+/** The icon of an attachment chip: where its content came from. */
+function ChipIcon({ a }: { a: Attachment }) {
+  if (a.context === 'terminal') return <IconTerminal size={13} />;
+  if (a.context === 'github') return <IconGithub size={13} />;
+  if (a.context === 'pdf') return <IconDocument size={13} />;
+  return <IconFile size={13} />;
 }

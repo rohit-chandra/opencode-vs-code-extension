@@ -706,6 +706,13 @@ export class ClaudeCodeEngine extends LocalEngine {
       }
       return;
     }
+    // A next prompt the CLI suggests itself (`prompt_suggestion`, when the user's Claude Code has
+    // prompt suggestions on): kept for the chat's "Suggested next" card.
+    if (ev.type === 'prompt_suggestion' && !ev.parent_tool_use_id) {
+      const text = typeof ev.suggestion === 'string' ? ev.suggestion : typeof ev.prompt === 'string' ? ev.prompt : undefined;
+      if (text?.trim()) this.suggestions.set(session.info.id, { text: text.trim(), at: Date.now() });
+      return;
+    }
     translator.handle(ev);
     this.noteCheckpoint(turn, ev, resumeAt);
     // Keep the CLI's session id from the first event, so --resume works even if VS Code closes mid-reply.
@@ -770,6 +777,16 @@ export class ClaudeCodeEngine extends LocalEngine {
   setKeptLimits(limits: { idleMs?: number; max?: number }): void {
     if (limits.idleMs !== undefined) this.procs.idleMs = limits.idleMs;
     if (limits.max !== undefined) this.procs.max = limits.max;
+  }
+
+  /** The CLI's own suggestion of a next prompt, per session, with when it came. */
+  private suggestions = new Map<string, { text: string; at: number }>();
+
+  takeSuggestion(sessionId: string): string | undefined {
+    const s = this.suggestions.get(sessionId);
+    this.suggestions.delete(sessionId);
+    // Only one written at the end of the turn that just ended.
+    return s && Date.now() - s.at < 2 * 60_000 ? s.text : undefined;
   }
 
   turnNote(sessionId: string): string | undefined {
@@ -851,7 +868,7 @@ function costSoFar(session: StoredSession): number {
 
 /** One stream-json user message with text and image blocks. */
 async function userLine(input: PromptInput): Promise<string> {
-  const { text, images } = promptForAgent(input);
+  const { text, images } = promptForAgent(input, { readsPdf: true });
   const content: unknown[] = [];
   if (text) content.push({ type: 'text', text });
   for (const a of images) {

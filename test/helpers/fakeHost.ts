@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Attachment, EngineId } from '../../src/shared/types';
+import type { TerminalRun } from '../../src/shared/context';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
 import type { DiffSide } from '../../src/ui/changeTracker';
@@ -77,7 +78,10 @@ export class FakeHost implements ControllerHost {
   async confirm(): Promise<boolean> {
     return this.confirms.shift() ?? true;
   }
-  async pickFiles(): Promise<string[]> {
+  /** The options of the last file picker. */
+  pickOptions: { title?: string; filters?: Record<string, string[]>; many?: boolean } | undefined;
+  async pickFiles(options?: { title?: string; filters?: Record<string, string[]>; many?: boolean }): Promise<string[]> {
+    this.pickOptions = options;
     return this.filesToPick;
   }
   async findFiles(query: string, limit: number) {
@@ -173,6 +177,25 @@ export class FakeHost implements ControllerHost {
   reviewing: string | undefined;
   reviewStatus(text: string | undefined) {
     this.reviewing = text;
+  }
+
+  /** The active terminal's last command, as shell integration would report it; `terminalProblem` when there is none. */
+  terminalRun: TerminalRun | undefined;
+  terminalProblem: string | undefined;
+  terminalOutput() {
+    return { run: this.terminalRun, problem: this.terminalProblem };
+  }
+  /** What is selected in the active terminal. */
+  terminalSelected: { text?: string; terminal?: string; problem?: string } = {};
+  async terminalSelection() {
+    return this.terminalSelected;
+  }
+  /** VS Code's GitHub session: none unless a test sets one. `githubAsked` records each request (true: may sign in). */
+  githubSession: string | undefined;
+  githubAsked: boolean[] = [];
+  async githubToken(create: boolean) {
+    this.githubAsked.push(create);
+    return this.githubSession;
   }
 
   /** Wait until the mirrored view satisfies a predicate. */

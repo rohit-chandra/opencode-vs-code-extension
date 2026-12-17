@@ -753,7 +753,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 export async function toV2File(a: Attachment, os: ServerOs = hostOs(), platform: NodeJS.Platform = process.platform): Promise<{ uri: string; name: string }> {
   if (a.dataUrl) return { uri: a.dataUrl, name: a.name };
   const inline = (text: string) => ({ uri: `data:text/plain;base64,${Buffer.from(text, 'utf8').toString('base64')}`, name: a.name });
-  if (a.text !== undefined && (!a.path || a.range)) return inline(a.text);
+  // A PDF from the + menu carries its text, which every model can read.
+  if (a.text !== undefined && (!a.path || a.range || a.mime === 'application/pdf')) return inline(a.text);
   if (a.path && a.range) {
     // The server takes whole files; a line range is cut here.
     try {

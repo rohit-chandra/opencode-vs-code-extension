@@ -12,6 +12,10 @@ import { newestFirst } from '../shared/modelOrder';
 import { newId } from '../core/ids';
 import { sessionDigest } from '../core/sessionDigest';
 import { SessionNamer } from '../core/sessionNamer';
+import { NextTasks } from './nextTask';
+import { MoreContext } from './moreContext';
+import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
+import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
@@ -34,6 +38,7 @@ import { KeepAwake, awakePlatform, onBattery } from '../core/keepAwake';
 import type { AwakePlatform } from '../core/keepAwake';
 import { PREVIEW_LINES, cleanOutput, previewLines, roughTokens, shellCommand, shellSummary, unescapeBang } from '../shared/shell';
 import type { ShellRun } from '../shared/shell';
+import type { TerminalRun } from '../shared/context';
 import { asideRequest, asideWithTranscript } from '../shared/aside';
 import { awakeHours, awakeLabel, awakeMode, awakeWanted } from '../shared/keepAwake';
 import type { AwakeMode, AwakeState } from '../shared/keepAwake';
@@ -72,7 +77,8 @@ export interface ControllerHost {
   pick<T>(items: PickItem<T>[], options: { title: string; placeholder?: string }): Promise<T | undefined>;
   input(options: { title: string; prompt?: string; value?: string; password?: boolean; placeholder?: string }): Promise<string | undefined>;
   confirm(message: string, action: string): Promise<boolean>;
-  pickFiles(): Promise<string[]>;
+  /** Choose files; `filters` like `{ PDF: ['pdf'] }`, `many: false` for one. */
+  pickFiles(options?: { title?: string; filters?: Record<string, string[]>; many?: boolean }): Promise<string[]>;
   findFiles(query: string, limit: number): Promise<{ path: string; relative: string }[]>;
   openFile(file: string): Promise<void>;
   /**
@@ -117,6 +123,12 @@ export interface ControllerHost {
   deleteFile(absolute: string): Promise<void>;
   /** The status bar item and the diff editor's Keep / Undo buttons while a review is open; undefined ends it. */
   reviewStatus(text: string | undefined): void;
+  /** The last command of the active terminal with its output (VS Code's shell integration), or why there is none. */
+  terminalOutput(): { run?: TerminalRun; problem?: string };
+  /** What is selected in the active terminal, or why there is nothing. */
+  terminalSelection(): Promise<{ text?: string; terminal?: string; problem?: string }>;
+  /** VS Code's GitHub sign-in, as a token; `create` lets VS Code ask the user to sign in. Undefined when there is none. */
+  githubToken(create: boolean): Promise<string | undefined>;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -183,10 +195,29 @@ export class ChatController {
   alertGroupMs = 1200;
   /** Names a new session once, after a reply (see `SessionNamer`; the tests shorten its waits). */
   readonly namer: SessionNamer;
+  /** "Suggested next" after a turn (see `nextTask.ts`; the tests shorten its waits). */
+  readonly nextTasks: NextTasks;
+  /** The + menu's terminal, GitHub and PDF items (see `moreContext.ts`). */
+  readonly moreContext: MoreContext;
 
   constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
+    this.nextTasks = new NextTasks({
+      log: host.log,
+      enabled: () => host.config<boolean>('suggestNext', true) !== false,
+      engine: (id) => engines.get(id),
+      view: () => ({ engine: this.state.engine, sessionId: this.state.sessionId, activity: this.state.activity, messages: this.state.messages, model: this.state.model }),
+      show: (suggestion) => this.set({ suggestion }),
+      recordUsage: (id, sessionId, model, usage) => this.ledger.record({ engine: id, sessionId, messageId: `next_${newId('n')}`, model, usage, sessionTitle: id === this.state.engine ? this.state.sessions.find((s) => s.id === sessionId)?.title : undefined }),
+    });
+    this.moreContext = new MoreContext({
+      host,
+      attachments: () => this.state.attachments,
+      add: (a) => this.addAttachment(a),
+      notify: (level, text) => this.notify(level, text),
+      insertText: (text) => this.host.post({ type: 'insertText', text }),
+    });
     this.namer = new SessionNamer({
       log: host.log,
       enabled: () => host.config<boolean>('sessions.autoName', true) !== false,
@@ -209,6 +240,7 @@ export class ChatController {
       otherSessions: [],
       allSessions: undefined,
       peek: undefined,
+      suggestion: undefined,
       sessionId: undefined,
       bookmarks: [],
       messages: [],
@@ -383,6 +415,7 @@ export class ChatController {
     this.scheduleTimer = undefined;
     this.disposed = true;
     this.namer.dispose();
+    this.nextTasks.dispose();
     this.changeTracker.endReview();
     for (const run of this.shells.values()) run.handle.stop();
     for (const a of this.asides.values()) a.abort();
@@ -421,6 +454,9 @@ export class ChatController {
     const wasIdle = this.state.activity === 'idle';
     const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
     if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
+    // "Suggested next" belongs under the turn it came from; a turn that starts drops it too.
+    if ((otherSession || ('activity' in patch && patch.activity !== 'idle')) && this.state.suggestion && !('suggestion' in patch)) patch = { ...patch, suggestion: undefined };
+    if (otherSession || ('activity' in patch && patch.activity !== 'idle')) this.nextTasks?.cancel();
     this.state = { ...this.state, ...patch };
     if (otherSession && this.changeTracker) this.refreshChanges();
     if ('activity' in patch && (patch.activity === 'idle') !== wasIdle) {
@@ -1102,6 +1138,7 @@ export class ChatController {
         // Messages queued behind a reply the user stopped wait for the user: stop means stop.
         // Unless the reply was stopped to send one of them ("Stop and send"): then the queue goes on.
         if (ended && this.stopRequested && !this.state.scheduled.some((m) => m.afterStop)) this.holdDue('You stopped the reply it was waiting for.');
+        if (ended) this.nextTasks.turnEnded(engineId, event.sessionId, this.stopRequested);
         if (ended) this.stopRequested = false;
         this.set({ activity: event.activity, activityDetail: event.detail, canRetry });
         if (event.activity !== 'idle' && !this.timers.has('activity')) this.watchActivity();
@@ -1418,6 +1455,25 @@ export class ChatController {
     if (digest.total === 0) return this.notify('warn', `"${title}" has no messages to carry over.`);
     this.addAttachment({ id: '', kind: 'file', name: `Session: ${title}`, mime: 'text/markdown', text: digest.text, size: digest.text.length });
     this.notify('info', `Added "${title}" as context for your next message${digest.included < digest.total ? ` (condensed: ${digest.included} of ${digest.total} messages)` : ''}.`);
+  }
+
+  /**
+   * The buttons of the "Suggested next" card: start the task in a new session (same engine and
+   * model, with a few lines about where it came from), send it here as the next message, or dismiss.
+   */
+  private async onSuggestion(id: string, action: 'new' | 'here' | 'dismiss'): Promise<void> {
+    const task = this.state.suggestion;
+    if (!task || task.id !== id) return;
+    this.set({ suggestion: undefined });
+    if (action === 'dismiss') return;
+    if (action === 'here') return this.send(task.text);
+    const turn = lastTurn(this.state.messages);
+    const answer = turn ? ([...turn.replies].reverse().map(followUpText).find((t) => t.trim()) ?? '') : '';
+    const title = this.state.sessions.find((s) => s.id === task.sessionId)?.title;
+    const text = turn ? handoffMessage(task.text, { title, user: cleanMessageText(followUpText(turn.user)), answer }) : task.text;
+    // Same engine and model; attachments waiting in the box are not carried over.
+    await this.newSession();
+    await this.send(text);
   }
 
   /** `/context`: choose a saved session, from any engine, to carry into this chat. */
@@ -3089,6 +3145,10 @@ export class ChatController {
         return this.addAttachment(msg.attachment);
       case 'addPaths':
         return this.addPaths(msg.paths, msg.files);
+      case 'addContext':
+        return this.moreContext.add(msg.kind, typeof msg.url === 'string' ? msg.url : undefined);
+      case 'suggestion':
+        return this.onSuggestion(String(msg.id), msg.action);
       case 'removeAttachment':
         return this.set({ attachments: this.state.attachments.filter((a) => a.id !== msg.id) });
       case 'searchFiles':

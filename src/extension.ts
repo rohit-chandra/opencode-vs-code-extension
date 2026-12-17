@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Engine, EngineContext } from './core/engine';
 import { newId } from './core/ids';
+import { TerminalRuns } from './core/terminalRuns';
 import { LEGACY_EXTENSION_ID, migrateLegacyStorage } from './core/legacyStorage';
 import { UsageLedger, folderScopedState } from './core/usageLedger';
 import { ClaudeCodeEngine } from './engines/cli/claudeCode';
@@ -124,6 +125,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   awakeItem.command = 'opencodeHub.focus';
   context.subscriptions.push(awakeItem);
 
+  // The last few commands of each terminal, from VS Code's shell integration, for "Terminal output" in the + menu.
+  const terminalRuns = new TerminalRuns<vscode.Terminal>();
+  const reading = new Map<vscode.TerminalShellExecution, Promise<void>>();
+  context.subscriptions.push(
+    vscode.window.onDidStartTerminalShellExecution((e) => {
+      terminalRuns.start(e.terminal, e.execution, { terminal: e.terminal.name, command: e.execution.commandLine.value, cwd: e.execution.cwd?.fsPath });
+      // The output is only there for a reader that starts with the command.
+      const exec = e.execution;
+      reading.set(
+        exec,
+        (async () => {
+          try {
+            for await (const chunk of exec.read()) terminalRuns.data(exec, chunk);
+          } catch {
+            /* the terminal went away */
+          }
+        })(),
+      );
+    }),
+    vscode.window.onDidEndTerminalShellExecution(async (e) => {
+      const r = reading.get(e.execution);
+      reading.delete(e.execution);
+      // The last output may arrive just after the end is reported.
+      if (r) await Promise.race([r, new Promise((done) => setTimeout(done, 1000))]);
+      terminalRuns.end(e.execution, { exitCode: e.exitCode, command: e.execution.commandLine.value });
+    }),
+    vscode.window.onDidCloseTerminal((t) => terminalRuns.closed(t)),
+  );
+
   // Review changes: diffs in the editor, Keep / Undo in its title bar, a status bar item.
   const review = new ReviewSurfaces();
   context.subscriptions.push(review);
@@ -149,7 +179,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     input: (o) => Promise.resolve(vscode.window.showInputBox({ title: o.title, prompt: o.prompt, value: o.value, password: o.password, placeHolder: o.placeholder, ignoreFocusOut: true })),
     confirm: async (message, action) => (await vscode.window.showWarningMessage(message, { modal: true }, action)) === action,
-    pickFiles: async () => ((await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFolders: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, openLabel: 'Attach' })) ?? []).map((u) => u.fsPath),
+    pickFiles: async (options) =>
+      ((await vscode.window.showOpenDialog({ canSelectMany: options?.many ?? true, canSelectFolders: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, openLabel: 'Attach', title: options?.title, filters: options?.filters })) ?? []).map((u) => u.fsPath),
     findFiles: async (query, limit) => {
       const clean = query.replace(/[[\]{}*?]/g, '');
       const glob = clean ? `**/*${clean.split('').join('*')}*` : '**/*';
@@ -259,6 +290,33 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     openDiff: (left, right, title) => review.openDiff(left, right, title),
     deleteFile: (file) => review.deleteFile(file),
     reviewStatus: (text) => review.reviewStatus(text),
+    terminalOutput: () => {
+      const terminal = vscode.window.activeTerminal;
+      if (!terminal) return { problem: 'No terminal is open. Run the command in VS Code\'s terminal, then add its output.' };
+      const done = terminalRuns.of(terminal);
+      if (done.length) return { run: done[done.length - 1] };
+      const running = terminalRuns.running(terminal);
+      if (running) return { problem: `"${running.command}" is still running in the terminal "${terminal.name}". Add its output once it has finished.` };
+      if (!terminal.shellIntegration) return { problem: `VS Code's shell integration is not active in the terminal "${terminal.name}", so OpenHub cannot see its commands. Turn on terminal.integrated.shellIntegration.enabled, open a new terminal and run the command again.` };
+      return { problem: `No command has finished in the terminal "${terminal.name}" since OpenHub started. Run it again, then add its output.` };
+    },
+    terminalSelection: async () => {
+      const terminal = vscode.window.activeTerminal;
+      if (!terminal) return { problem: 'No terminal is open.' };
+      // Newer VS Code has the selection on the terminal; older ones copy it through the clipboard, which is put back.
+      const own = (terminal as { selection?: string }).selection;
+      if (typeof own === 'string') return { text: own, terminal: terminal.name };
+      const saved = await vscode.env.clipboard.readText();
+      await vscode.env.clipboard.writeText('');
+      await vscode.commands.executeCommand('workbench.action.terminal.copySelection');
+      const text = await vscode.env.clipboard.readText();
+      await vscode.env.clipboard.writeText(saved);
+      return text ? { text, terminal: terminal.name } : { problem: `Nothing is selected in the terminal "${terminal.name}". Select some text there first.` };
+    },
+    githubToken: async (create) => {
+      const session = await vscode.authentication.getSession('github', ['repo'], create ? { createIfNone: true } : { silent: true });
+      return session?.accessToken;
+    },
   };
   const surfaces = new AttentionSurfaces(view, log, async (engine, sessionId) => {
     await host.focusView();

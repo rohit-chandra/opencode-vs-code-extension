@@ -1301,6 +1301,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications commands'],
     ['While agents work', 'awake'],
+    ['Options', 'protected environment'],
     ['View', 'usage'],
     ['Support', 'doctor feedback'],
   ]);

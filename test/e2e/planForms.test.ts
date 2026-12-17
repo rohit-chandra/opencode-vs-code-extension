@@ -195,15 +195,24 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       const planFile = planFileIn(mock.log.slice(before));
       expect(planFile, 'plan mode names the plan file').toBeTruthy();
       const write = { file_path: planFile, content: '# Plan\n\n1. Add toCents()\n2. Migrate the table\n' };
-      await engine.sendPrompt(session.id, { text: `write it [[tool!:Write ${JSON.stringify(write)}]]`, attachments: [], model });
-      await rec.waitIdle(session.id, 100_000);
+      // Writing the plan file is plan mode's own business; some platforms (Windows) still ask first, so allow that one write.
+      const allowPlanWrite = engine.onEvent((e) => {
+        if (e.type === 'permission.asked' && e.request.sessionId === session.id) void engine.replyPermission?.(session.id, e.request.id, 'once');
+      });
+      try {
+        await engine.sendPrompt(session.id, { text: `write it [[tool!:Write ${JSON.stringify(write)}]]`, attachments: [], model });
+        await rec.waitIdle(session.id, 100_000);
+      } finally {
+        allowPlanWrite.dispose();
+      }
+      const askedBefore = rec.events.filter((e) => e.type === 'permission.asked').length;
 
       // ExitPlanMode: the plan comes to the chat for a decision, not as an approval card.
       const asked = rec.waitFor('question.asked', (e) => !!e.request.plan, 100_000);
       await engine.sendPrompt(session.id, { text: 'done [[tool!:ExitPlanMode {}]]', attachments: [], model });
       const first = (await asked).request;
       expect(first.plan!.text).toBe('# Plan\n\n1. Add toCents()\n2. Migrate the table\n');
-      expect(rec.events.some((e) => e.type === 'permission.asked')).toBe(false);
+      expect(rec.events.filter((e) => e.type === 'permission.asked').length).toBe(askedBefore);
       await engine.replyPlan(session.id, first.id, { action: 'revise', message: 'Line 4:\n> 2. Migrate the table\nNo migration in this change.' });
       await rec.waitIdle(session.id, 100_000);
       const revised = toolOf(rec.messages(session.id).at(-1)!.parts, /ExitPlanMode/)!;
@@ -225,7 +234,7 @@ describe.skipIf(!claudeBin)('Claude Code: MCP forms and plans (real `claude` CLI
       await engine.sendPrompt(session.id, { text: `build [[tool!:Write ${JSON.stringify({ file_path: target, content: 'built\n' })}]]`, attachments: [], model });
       await rec.waitIdle(session.id, 100_000);
       expect(existsSync(target) && readFileSync(target, 'utf8')).toBe('built\n');
-      expect(rec.events.some((e) => e.type === 'permission.asked')).toBe(false);
+      expect(rec.events.filter((e) => e.type === 'permission.asked').length).toBe(askedBefore);
     } finally {
       ctx.settings['claudeCode.permissionMode'] = 'bypassPermissions';
     }

@@ -39,6 +39,11 @@
     "from": 0.72,
     "to": 1
   },
+  "asked-question": {
+    "screenshot": "r-asked-question",
+    "from": 0.05,
+    "to": 0.4
+  },
   "attachments": {
     "screenshot": "05-attachments-dark",
     "from": 0.62,
@@ -64,6 +69,11 @@
     "from": 0,
     "to": 0.3
   },
+  "budget-warning": {
+    "screenshot": "w-1b-budget-warning",
+    "from": 0.28,
+    "to": 1
+  },
   "carried": {
     "screenshot": "71-roamer-carried",
     "from": 0,
@@ -88,6 +98,16 @@
     "screenshot": "18-claude-models",
     "from": 0.2,
     "to": 1
+  },
+  "clean-env": {
+    "screenshot": "g-env-notice",
+    "from": 0.05,
+    "to": 0.74
+  },
+  "codex-stop": {
+    "screenshot": "g-codex-stop",
+    "from": 0.16,
+    "to": 0.73
   },
   "compare-agents": {
     "screenshot": "94-compare-agents",
@@ -124,10 +144,20 @@
     "from": 0.74,
     "to": 1
   },
+  "dangerous-command": {
+    "screenshot": "g-danger",
+    "from": 0.59,
+    "to": 1
+  },
   "day-lines": {
     "screenshot": "61-day-and-model-lines",
     "from": 0,
     "to": 0.45
+  },
+  "debug-chip": {
+    "screenshot": "w-5-debug-chip",
+    "from": 0.8,
+    "to": 1
   },
   "diagram": {
     "screenshot": "46-diagram",
@@ -169,6 +199,21 @@
     "from": 0,
     "to": 1
   },
+  "file-links": {
+    "screenshot": "r-file-links-menu",
+    "from": 0.17,
+    "to": 0.885
+  },
+  "goal-copilot": {
+    "screenshot": "w-4b-goal-copilot",
+    "from": 0.775,
+    "to": 1
+  },
+  "goal-running": {
+    "screenshot": "w-4-goal-running",
+    "from": 0.05,
+    "to": 0.48
+  },
   "help": {
     "screenshot": "14-help-closable",
     "from": 0.62,
@@ -178,6 +223,11 @@
     "screenshot": "09-sessions-panel-dark",
     "from": 0,
     "to": 0.34
+  },
+  "history-tabs": {
+    "screenshot": "r-history-needs-you",
+    "from": 0.05,
+    "to": 0.53
   },
   "keep-awake": {
     "screenshot": "83-keep-awake-menu",
@@ -193,6 +243,11 @@
     "screenshot": "73-turn-long-output",
     "from": 0,
     "to": 0.7
+  },
+  "math": {
+    "screenshot": "r-math",
+    "from": 0.05,
+    "to": 0.52
   },
   "mcp": {
     "screenshot": "07-mcp-panel-dark",
@@ -234,6 +289,11 @@
     "from": 0.5,
     "to": 1
   },
+  "month-spend": {
+    "screenshot": "w-1-usage-month",
+    "from": 0.05,
+    "to": 0.85
+  },
   "moods": {
     "screenshot": "18-moods-buddy",
     "from": 0,
@@ -259,6 +319,11 @@
     "from": 0,
     "to": 0.32
   },
+  "paste-link": {
+    "screenshot": "r-paste-link",
+    "from": 0.81,
+    "to": 1
+  },
   "permission": {
     "screenshot": "06-permission-dark",
     "from": 0.42,
@@ -273,6 +338,16 @@
     "screenshot": "95-plan-document",
     "from": 0,
     "to": 0.69
+  },
+  "protected-blocked": {
+    "screenshot": "g-blocked",
+    "from": 0.05,
+    "to": 0.5
+  },
+  "protected-files": {
+    "screenshot": "g-protected-panel",
+    "from": 0.05,
+    "to": 0.87
   },
   "question": {
     "screenshot": "27-question-one-at-a-time-dark",
@@ -299,6 +374,11 @@
     "from": 0.3,
     "to": 0.75
   },
+  "resume-reload": {
+    "screenshot": "r-resume-claude-code",
+    "from": 0.05,
+    "to": 0.53
+  },
   "retry": {
     "screenshot": "22-retry-dark",
     "from": 0.7,
@@ -308,6 +388,16 @@
     "screenshot": "41-rewind-menu",
     "from": 0,
     "to": 0.45
+  },
+  "saved-secret-ask": {
+    "screenshot": "s-vault-ask",
+    "from": 0.585,
+    "to": 1
+  },
+  "saved-secrets": {
+    "screenshot": "s-saved-secrets",
+    "from": 0.05,
+    "to": 0.83
   },
   "scheduled": {
     "screenshot": "26-scheduled-list-dark",
@@ -324,10 +414,20 @@
     "from": 0,
     "to": 0.45
   },
+  "secret-card": {
+    "screenshot": "s-secret-card",
+    "from": 0.263,
+    "to": 1
+  },
   "selection": {
     "screenshot": "81-selection-bar",
     "from": 0,
     "to": 0.45
+  },
+  "send-anyway": {
+    "screenshot": "s-send-anyway",
+    "from": 0.32,
+    "to": 1
   },
   "send-later": {
     "screenshot": "25-send-later-menu-dark",
@@ -393,6 +493,11 @@
     "screenshot": "102-suggested-next",
     "from": 0.1,
     "to": 0.53
+  },
+  "tests-card": {
+    "screenshot": "w-6-tests-card",
+    "from": 0.71,
+    "to": 1
   },
   "transcript": {
     "screenshot": "36-agent-transcript-dark",

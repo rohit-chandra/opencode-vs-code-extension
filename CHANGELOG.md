@@ -1,5 +1,61 @@
 # Changelog
 
+## v0.28.0
+
+Work with agents without handing them your secrets: a check before anything is sent, a way to let an agent use a token it never sees, engines that start without your secret variables, protected files and a guard for dangerous commands. Plus the rest of the ideas from the other chat extensions: a monthly budget, the debugger and failing tests as context, goal mode, and sessions that pick up after a reload. What these protect, and what they don't, is in [SECURITY.md](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+
+### Secrets stay out of the model
+
+- **A check before sending.** When you press Send, OpenHub looks for tokens, keys and passwords in the message, quoted text and everything attached (terminal output, a selection, a GitHub issue, a PDF's text, `!` output), on your computer. About 40 known formats (GitHub, OpenAI, Anthropic, AWS, Slack, Stripe, JWTs, private keys, passwords in connection strings, Bearer headers…) and random-looking values under a label such as `API_KEY=`. Placeholders, UUIDs and git hashes are left alone.
+- **A card when it finds one**, with the token marked in the message: **Save for the agent to use** (Recommended), **Mask it** (`[SECRET: <kind> removed]`) or **Send anyway** (the model sees it, and it stays in the chat's history and the CLI's history files: rotate it afterwards). **Edit message** selects the token. Several secrets get a row each.
+- **Every way out is checked**: queued and Send later messages (no token is written to disk), steering, side questions, comparisons, session names, Suggested next and plan comments. Where there is no card, the secret is masked and the chat says so. Drafts are kept with `[SECRET]` in place of the value. Models on this computer (localhost, Ollama, LM Studio, llama.cpp) are not checked.
+- **Save for the agent to use** keeps the token encrypted by VS Code and sends `[saved as wiki-pat: use the openhub_request tool]` instead. The agent then calls `openhub_request`, and OpenHub adds the token to the request itself: HTTPS only, only the exact site you named, redirects not followed, credential headers from the agent dropped, the token scrubbed from the answer. The first read in a conversation asks, and every change (POST, PUT, PATCH, DELETE) asks, with a summary and **See change**. Keep it for *This session* or *Until I remove it*. Save is greyed, with the reason, for keys that sign requests (private keys, AWS, Azure storage), database passwords, webhook addresses, and on an opencode server OpenHub didn't start.
+- **Saved secrets** (`/` menu › Customize, or **OpenHub: Manage Saved Secrets**): name, site, how long it is kept and when it was last used, never the value. **Copy** asks first and clears the clipboard after 30 seconds, **Replace…**, **Remove**, and **Add secret…** without pasting it in the chat.
+- Settings: `opencodeHub.secrets.check` (on), `opencodeHub.secrets.extraPatterns`, `opencodeHub.secrets.ignore`.
+
+### Engines start without your secrets
+
+- **A clean environment.** opencode's server, Claude Code, Codex and the MCP servers Copilot and Direct BYOK use start without variables that look like secrets (`GITHUB_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `NPM_TOKEN`, names with TOKEN, SECRET, PASSWORD, API_KEY…). What the engine signs in with, what its own config names, `PATH`, proxies and certificates are kept. A green card says "Started Claude Code without 3 secrets" with **Allow** next to each, per project (kept in VS Code's workspace storage, never committed). When a tool fails for want of one ("gh needs GITHUB_TOKEN"), a card offers **Allow for this project**. Setting `opencodeHub.environment.clean` (on); `/` › Options › **Environment…**.
+- **Protected files.** The agents' own file tools are refused `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `~/.ssh/*`, `~/.aws/credentials`, `.npmrc`, `.netrc` and the like (`.env.example` and `*.pub` never). The chat shows "Blocked: read .env (protected file)" and **Allow once** where the engine can take it. The panel (`/` › Options › **Protected files**, or **OpenHub: Protected Files**) edits the list and says how each engine is held to it. A shell command such as `cat .env` can still read a file. Settings `opencodeHub.protectedFiles.enabled`, `opencodeHub.protectedFiles.patterns`.
+- **Command guard.** Recursive deletes outside the project, `git push --force`, `git reset --hard`, `DROP TABLE`, `curl … | sh`, printing the environment, reading protected files and other common accidents turn a permission request into a red **Dangerous command** card, Deny first, no "Always allow", asked in Auto mode too. Engines that don't ask first (Codex; Claude Code when your Claude settings allow Bash) get the reply stopped as the command starts, with "It may already have run". Your own `!` commands are never guarded. Settings `opencodeHub.commandGuard.enabled`, `opencodeHub.commandGuard.extraPatterns`. `opencodeHub.codex.sandbox` warns about `danger-full-access`.
+
+### Monthly spend and a budget
+
+- `/usage` opens on **Month**: what is billed to your API keys (the big number, by provider), what your subscriptions covered (as list-price value, or requests for Copilot), when the month resets, and "At this pace: about $62 by 31 Dec". **Session** and **All time** show what the panel showed before.
+- **Set budget…**: an amount, warning levels (70% and 85%), whether subscription value counts, and whether to ask before each send once it is used up. A card warns once per level a month (a VS Code notification when the chat is hidden). **Export CSV** writes this month and the twelve before it.
+- Settings `opencodeHub.budget.monthly` (0, no budget), `.warnAt`, `.countSubscriptions`, `.askAtLimit`, `.perProvider`. All of it is an estimate kept on this computer; your provider's bill is the final word.
+
+### The debugger, failing tests and goals
+
+- **Debug session** in the `+` menu while the debugger is paused: one chip with where and why it stopped, the call stack, the frame's local variables, the exception and the source around the line. Variables can hold private data from your program: check the chip before you send.
+- **Failing tests**: **Fix with OpenHub** on tests in the Testing view, and a card after a test command fails in the terminal ("2 tests failed in the terminal run"). The message box gets "Fix these failing tests, then rerun them." and waits for Enter. Setting `opencodeHub.tests.offerFix`.
+- **Goal mode**: `/goal Make the refund tests pass` asks for a check command (`npm test`) and limits (5 rounds or $2), then works in rounds: after each reply OpenHub runs the check (asking the first time), and sends the failing output back until it passes, a limit is reached or you stop it. A card shows each round, the time and the cost. Setting `opencodeHub.goal.check`.
+
+### Sessions
+
+- **Pick up after a reload.** A reply cut off by a VS Code reload gets a card, "Stopped when VS Code reloaded at 14:31", with **Continue** (opencode, Claude Code, Codex), **Try again** and **Dismiss**, and the session shows under Needs you.
+- **"Asked you a question."** A reply that ends by asking you something gets a blue tag and joins Needs you (badge, banner, notification). Spotted on your computer from the last paragraph; no extra model call.
+- **History tabs**: All · Needs you · Working · On hold · Done, with counts, and **star**, **hold** and **done** on each row. A star keeps a session on top; held sessions stay out of the badges and the banner.
+- **Math in replies**: `$…$`, `$$…$$`, `\(…\)` and `\[…\]` drawn with KaTeX, loaded only when a reply has math. Dollar amounts stay text.
+- **File links open to the side** by default; `/` › **Open file links**: Here, To the side or Preview (`opencodeHub.fileLinks.open`). Ctrl/Cmd-click always opens to the side.
+- **Paste a link over selected words** in the message box and they become `[words](url)`.
+
+### Which engines do what
+
+| Feature | opencode | Claude Code | Codex | Copilot / VS Code models | Direct BYOK |
+|---|---|---|---|---|---|
+| Secret check before sending | Yes | Yes | Yes | Yes | Yes (local models skip it) |
+| Save for the agent (`openhub_request`) | Yes when OpenHub started the server; not on your own server (greyed, says why) | Yes | Yes | Yes | Yes |
+| Clean environment | Yes; not for a server OpenHub didn't start (the card says so) | Yes | Yes | Yes (the MCP servers it starts) | Yes (the MCP servers it starts) |
+| Protected files | Blocked, Allow once (OpenCode 1 and 2) | Blocked (deny rules), no Allow once | Can't block: keep its sandbox on | Blocked (tool arguments checked) | Blocked |
+| Command guard | Partly: only commands opencode asks about | Yes; stops the reply instead when your Claude settings allow Bash without asking | Partly: stops the reply as the command starts; it may already have run | Yes (MCP tools with a command) | Yes |
+| Spend tracker | Yes | Yes | Yes | Yes (requests; the plan's allowance can't be read) | Yes |
+| Debugger context | Yes | Yes | Yes | Yes | Yes |
+| Failing tests | Yes, the agent reruns | Yes | Yes | Partly: you rerun | Partly: you rerun |
+| Goal mode | Yes | Yes | Yes | No: can't edit files or run commands | No |
+| Pick up after a reload | Continue (your own server still running is followed again) | Continue | Continue | Try again only | Try again only |
+| Asked a question, History tabs, math, file links, link paste | Yes | Yes | Yes | Yes | Yes |
+
 ## v0.27.0
 
 The rest of the ideas from the other chat extensions: compare two models (or two agents) on one message, sessions that work in a git worktree of their own, plans you comment on as a document, forms for MCP servers that ask for details, more context from the + menu, a suggested next task, and a message box that keeps what you typed.

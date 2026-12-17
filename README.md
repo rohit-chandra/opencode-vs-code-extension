@@ -75,7 +75,7 @@ Sign in with Claude Pro/Max, ChatGPT Plus/Pro, Copilot or your OpenCode account 
 <td width="33%" valign="top">
 
 ### 🔒 Private by design
-**No telemetry.** Sessions stay on your machine, in your CLI's own store. Your prompts go only to the model you picked. Nothing else leaves your computer.
+**No telemetry.** Sessions stay on your machine, in your CLI's own store. Your prompts go only to the model you picked, after a check for tokens and passwords. Nothing else leaves your computer unless you ask for it.
 
 </td>
 </tr>
@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.28** | 🔐 **Secrets stay out of the model**: a check before every send masks tokens or saves them so an agent can use them through `openhub_request` without seeing them. 🧹 **Engines start without your secret variables**, 🚫 **protected files** (`.env`, keys) and a 🛑 **guard for dangerous commands**. 💰 **Monthly spend and a budget**. 🐞 The debugger and failing tests as context, and 🎯 **`/goal`** to work until a check passes. 🔄 Sessions pick up after a reload, History tabs with star / hold / done, and LaTeX math |
 | **v0.27** | ⚖️ **Compare models**: send the next message to two models (any engines) and see both answers side by side, or let two agents work in worktrees of their own and keep the better change. 🌿 **Worktree sessions** with Merge, Open PR and Discard. 📝 **Plans as documents** you comment on line by line. 🧾 **Forms for MCP servers** that need details. ➕ Terminal output, GitHub issues and PRs and PDFs as context, a **Suggested next** task, and drafts that survive a reload |
 | **v0.26** | 🔍 **Review what the agent changed**: "Changed 3 files +42 −7" under each turn, every file opens as a VS Code diff, and you keep or undo it file by file, for every engine. 🧭 **Steer the agent while it works**: queued messages can be edited, reordered and removed, and **Steer now** (`Ctrl+Enter`) hands one over mid-reply on Claude Code, OpenCode 2, Direct BYOK and Copilot |
 | **v0.25** | 💻 **`!` runs a command** from the message box (`!npm test`): a card shows how it went, and **Send to agent** hands the output over, shortened to what matters when it is long. ❓ **Side questions** about a reply, answered without being added to the session, and **Quote** for any text you select. ☀️ **The computer stays awake** while agents work |
 | **v0.24** | 🔔 **Know when a session needs you**: History lists sessions waiting for an answer first, a banner over the message box lets you open them (or allow a short command once), and badges, the status bar and VS Code or desktop notifications tell you while you work elsewhere. You choose how far each event goes |
-| **v0.23** | 🏷️ **See which provider you are on**: the message box reads "Sonnet 5.5 · Copilot (opencode)", and pointing at it shows how you are signed in. 📅 **Messages span the chat**, with a dated line when a session carries over to a new day and "Switched to …" when you change the model |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -214,7 +214,7 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <td valign="top">
 
 #### Tokens and cost, without the noise
-**Usage and cost** in the `/` menu (or `/usage`) shows this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
+**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
 
 <img src="docs/images/readme/usage.png" alt="The token usage panel">
 
@@ -278,7 +278,7 @@ A new chat shows your recent sessions of this project, from every engine. One cl
   <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
 
-And there is more: **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
+And there is more: a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
 
 <br>
 
@@ -300,7 +300,8 @@ Step-by-step instructions for each engine are in the guide: **[Connect an engine
 
 ## 🛡️ The privacy promise
 
-- **No telemetry**, and no network request other than to the engine and model you chose (and to GitHub, only when you add an issue or pull request as context).
+- **No telemetry**, and no network request other than to the engine and model you chose (and to GitHub, only when you add an issue or pull request as context, and to a site you saved a secret for, only when an agent asks and your approval rules allow it).
+- **Tokens in your messages are caught before they are sent**, engines start without your secret variables, and agents' file tools are kept from `.env` and keys. These help a lot but are not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - **Sessions stay on your computer**, in each CLI's own store or your VS Code profile.
 - **Keys go to VS Code Secret Storage** (your OS keychain), never to settings files.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote.

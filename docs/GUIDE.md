@@ -11,12 +11,20 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 | [Connect an engine](#step-4-connect-an-engine) | [Attachments](#attachments) | [Performance](#performance) | [Tests](#tests) |
 | [Where the chat lives](#where-the-chat-lives) | [Sessions](#sessions) | [Settings](#settings) | [Releasing and maintaining](#releasing-and-maintaining) |
 | [If something does not work](#if-something-does-not-work) | [Effort](#effort) | [Security and privacy](#security-and-privacy) | [Licence](#licence) |
+|  | [Tokens and passwords in messages](#tokens-and-passwords-in-messages) |  |  |
+|  | [Engines start without your secrets](#engines-start-without-your-secrets) |  |  |
+|  | [Protected files](#protected-files) and [Command guard](#command-guard) |  |  |
+|  | [Pick up after a reload](#pick-up-after-a-reload) |  |  |
 |  | [Review changes](#review-changes) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Fork and rewind](#fork-and-rewind) |  |  |
-|  | [Search, diagrams and bookmarks](#search-diagrams-and-bookmarks) |  |  |
+|  | [Search, diagrams, math and bookmarks](#search-diagrams-math-and-bookmarks) |  |  |
 |  | [Send later](#send-later) | [Limits worth knowing](#limits-worth-knowing) |  |
 |  | [Queue and steering](#queue-and-steering) |  |  |
 |  | [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf) |  |  |
+|  | [Monthly spend and a budget](#monthly-spend-and-a-budget) |  |  |
+|  | [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests) |  |  |
+|  | [Goal mode](#goal-mode) |  |  |
+|  | [Which engines support the v0.28 features](#which-engines-support-the-v028-features) |  |  |
 |  | [Suggested next](#suggested-next) |  |  |
 |  | [Worktree sessions](#worktree-sessions) |  |  |
 |  | [Compare models](#compare-models) |  |  |
@@ -262,7 +270,8 @@ Type `/` to see every command, filtered as you type. Commands defined by the eng
 | `/model [name]`, `/agent [name]`, `/engine [name]` | Change model, agent or engine |
 | `/effort [level\|default]` | How hard the model thinks (see [Effort](#effort)) |
 | `/mcp` | Show MCP servers with their status and a toggle each |
-| `/usage` | Token usage for this session and overall |
+| `/usage` | Spend this month (with a budget), token usage for this session and overall (see [Monthly spend](#monthly-spend-and-a-budget)) |
+| `/goal <what should be done>` | Work in rounds until a check command passes (see [Goal mode](#goal-mode)) |
 | `/attach` | Attach files |
 | `/login` | Claude Code and Codex: sign in with your Claude / ChatGPT account, use an API key, or sign out |
 | `/providers` | Connect providers and manage API keys |
@@ -340,6 +349,112 @@ Under the prices is where they come from. Nothing on the page is a guess: a part
 - Select code and press `Ctrl+Alt+L`, or right-click → **Add Selection to Chat**.
 - Terminal output, a terminal selection, a GitHub issue or pull request, or a PDF: see [More context: terminal, GitHub and PDF](#more-context-terminal-github-and-pdf).
 
+### Tokens and passwords in messages
+
+When you press Send, OpenHub looks for tokens, keys and passwords in the message, in quoted text and in everything attached to it (terminal output, a selection, a GitHub issue, a PDF's text, `!` command output). This happens on your computer, before anything is sent. When it finds one, a card opens above the message box and the message stays where it is, with the token marked:
+
+- **Save for the agent to use** (Recommended). The token is kept encrypted by VS Code on this computer, never in `.env` or the chat. The message is sent with `[saved as wiki-pat: use the openhub_request tool]` in its place. The agent can then make HTTPS requests to the one site you name in **Only for**, and OpenHub adds the token to each request itself: the agent never sees it. **Keep**: *This session* (removed when the session is deleted or VS Code starts again) or *Until I remove it*.
+- **Mask it.** The token is replaced with `[SECRET: <kind> removed]`. The agent can't use it.
+- **Send anyway.** The model sees the token. It stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
+
+**Edit message** closes the card and selects the token in the message box. With several secrets each gets its own row of choices.
+
+Save is greyed, with the reason, when it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
+
+**What is found:** about 40 known formats (GitHub, GitLab, OpenAI, Anthropic, Google, Slack, Stripe, Twilio, SendGrid, npm, PyPI, Hugging Face, AWS, Azure, JWTs, PEM private keys, passwords in connection strings, Bearer and Basic headers, and more), and values under a label such as `token:`, `API_KEY=` or `"password": "…"` when the value looks random. Placeholders (`<your-key>`, `xxxx`, `changeme`, `${TOKEN}`), UUIDs, git hashes and AWS's documented example keys are left alone. A secret in a format OpenHub doesn't know, with no label in front of it, can be missed: add its format to `opencodeHub.secrets.extraPatterns`.
+
+**Every way out is checked.** Messages that are not sent from the message box are checked too: queued and Send later messages (when they are queued or scheduled, so no token is written to disk; a "Send anyway" token waits in VS Code's secret storage until the message goes), steering messages, side questions, comparisons, session names, Suggested next and plan comments. Where there is no card (an edit of a queued message, a side question), a secret is masked and the chat says so. Unsent drafts are kept with `[SECRET]` instead of the value, and a restored draft says "A token was removed from this draft".
+
+**What is not checked:** messages to models that run on this computer (a provider at `localhost`, `127.0.0.1` or `::1`, or opencode's Ollama, LM Studio and llama.cpp providers); a file attached by path, which the engine reads itself; and files the agent opens with its own tools (see [Protected files](#protected-files)).
+
+#### Saved secrets
+
+`/` → Customize → **Saved secrets**, or **OpenHub: Manage Saved Secrets** in the Command Palette. Each row shows the name, the one site it works on, how long it is kept and when an agent last used it; values are never shown.
+
+- **Copy** asks first, copies the value and clears the clipboard after 30 seconds (if it still holds the value). Until then other programs, and an agent with a shell, could read it there.
+- **Replace…** asks for a new value in a VS Code password box.
+- **Remove** stops every agent from using it at once.
+- **Add secret…** saves one without pasting it in the chat (name, site and value in VS Code's input boxes; the value box is a password box).
+
+#### What the agent does with a saved secret
+
+The agent calls the `openhub_request` tool (`secret`, `method`, `url`, optional `headers` and `body`); `openhub_saved_secrets` lists names and sites. Rules, all enforced by OpenHub, not the agent:
+
+- HTTPS only, and only the exact host saved for the secret (`wiki.example.com` does not cover `api.wiki.example.com` or another port).
+- Redirects are never followed: the agent gets the status and the `Location`.
+- Only OpenHub sets the credential: `Authorization`, `Cookie`, `X-Api-Key` and similar headers the agent passes are dropped (the answer says which).
+- The answer is cut at 1 MB and the value is removed from it (as is, base64, URL-encoded, and the Basic `user:value`). 30-second time limit.
+- The first read (GET or HEAD) of a secret in a conversation asks ("Agent wants to read wiki.example.com"); later reads don't, and show as a step "Used a saved secret · host/path · name". Every change (POST, PUT, PATCH, DELETE) asks, with the method, host, path and a summary: the page title when the body has one, and the size of the change (+lines/−lines) against an earlier read of the same address, else its size in bytes. **See change** opens a diff (or the body) in an editor tab.
+
+A saved secret lets the agent do whatever that token allows on that one site, with your approval for every change. Give it a token with only the rights the task needs.
+
+The tool is added to an engine only while at least one secret is saved, so sessions without saved secrets start exactly as before. Saving the first secret restarts Claude Code's kept process (with `--resume`) or opencode's own server (once, when it is idle; sessions are kept). opencode keeps the tool after the last secret is removed until it next starts; it then lists nothing.
+
+| Engine | Secret check | Save / `openhub_request` |
+|---|---|---|
+| opencode (OpenCode 1 and 2) | Yes | Yes when OpenHub started the server. Not when attached to a server you started (`opencodeHub.opencode.serverUrl`): Save is greyed with the reason |
+| Claude Code | Yes | Yes (OpenHub asks itself, so Claude Code does not ask twice) |
+| Codex | Yes | Yes |
+| Copilot / VS Code models | Yes | Yes |
+| Direct BYOK | Yes, except for models on this computer | Yes |
+
+### Engines start without your secrets
+
+OpenHub starts every engine it launches (opencode's server, Claude Code, Codex, and the MCP servers Copilot and Direct BYOK use) without environment variables that look like secrets: names with TOKEN, SECRET, PASSWORD/PASSWD/PWD, API_KEY, ACCESS_KEY, PRIVATE_KEY, CREDENTIAL(S), AUTH and the like, plus known ones such as `GITHUB_TOKEN`, `GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `NPM_TOKEN`, `NODE_AUTH_TOKEN`, `HF_TOKEN`, `DOCKER_PASSWORD`, `DATABASE_URL`. An agent can print its environment or pass it to a tool, so a token set for something else is otherwise one command away from the model.
+
+What is kept:
+
+- **What the engine signs in with.** Claude Code: `ANTHROPIC_API_KEY` (and `ANTHROPIC_AUTH_TOKEN`) in API-key mode, `CLAUDE_CODE_OAUTH_TOKEN`, the `AWS_*` variables when `CLAUDE_CODE_USE_BEDROCK` is set, `GOOGLE_APPLICATION_CREDENTIALS` with `CLAUDE_CODE_USE_VERTEX`. Codex: `CODEX_API_KEY` / `OPENAI_API_KEY` in API-key mode. opencode: the provider variables it reads that are set (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`/`GOOGLE_*`, `OPENROUTER_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `AWS_*` for Bedrock, `AZURE_*`, …), each listed as "Kept: X (opencode uses it for <provider>)". `GITHUB_TOKEN` is not kept for opencode's GitHub Models provider: allow it if you use that provider.
+- **Variables the engine's own config names:** opencode's `{env:NAME}` in `opencode.json(c)` (project, `.opencode/`, global, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`); Codex's `env_key`, `env_vars` and `bearer_token_env_var` in `config.toml`; Claude Code's `${NAME}` in the project's `.mcp.json` and its `settings.json` files. An MCP server's own `env` in `opencodeHub.mcp.servers` is always passed as written.
+- **Never taken out:** `PATH`, `HOME`, `PWD`, proxies (`HTTP(S)_PROXY`, `NO_PROXY`), certificates (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`), `SSH_AUTH_SOCK`, `XAUTHORITY` and other sockets, `TOKENIZERS_PARALLELISM`.
+- **Anything you allowed for the project.**
+
+The first time an engine starts with variables removed, a green card at the top of the chat says "Started Claude Code without 3 secrets", lists them with **Allow** next to each, and names what was kept. Allow adds the name to this project's list (kept in VS Code's workspace storage, not in settings, so it is never committed) and restarts the engine so the agent gets it (if a reply is running, from the next start). The card can be closed; `/` → Options → **Environment…** shows it again.
+
+When a command fails and its output names a removed variable, or a known tool that signs in with one says it could not sign in (`gh`/`hub` → `GITHUB_TOKEN`, `GH_TOKEN`; `npm`/`yarn`/`pnpm` → `NPM_TOKEN`, `NODE_AUTH_TOKEN`; `aws`, `terraform`, `cdk` → `AWS_*`; `huggingface-cli`/`hf` → `HF_TOKEN`; `docker` → `DOCKER_*`; `az`, `vercel`, `netlify`, `heroku`, `cargo`, `twine`, `psql`, `mysql`, `sentry-cli`, `stripe`, `gcloud`…), a blue card says "gh needs GITHUB_TOKEN, which OpenHub kept from the agent." with **Allow for this project** and **Not now**. Allowing lets the agent read the token too.
+
+If you point OpenHub at an opencode server you started yourself (`opencodeHub.opencode.serverUrl`), the card says that OpenHub didn't start it and can't remove variables from it.
+
+### Protected files
+
+Agents' own file tools are refused when they try to open a protected file. Defaults: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `~/.ssh/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `.npmrc`, `.netrc`, `.pypirc`. `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `.env.defaults` and public keys (`*.pub`) are never protected. A name without `/` matches in any folder; a path starts at the project folder, or at your home with `~/`; `*` matches within a name, `**` across folders.
+
+`/` → Options → **Protected files** (or **OpenHub: Protected Files**) opens the panel: switch it on or off, remove a pattern with ×, **Add pattern…**, **Reset to defaults**, and *By engine*, which says how each engine is held to it.
+
+In the chat, a refused attempt is a green line "Blocked: read .env (protected file)" with a card "Kept .env from the agent. It's a protected file. The agent was told it can't open it." **Allow once** (opencode, Copilot, Direct BYOK) lets the agent open that file one time and sends a short message telling it so; Claude Code's refusal cannot be lifted for one read, so its card only has **Protected files…**.
+
+Protected files stop the engines' file tools, not the shell: a command such as `cat .env` can still read a file. The [command guard](#command-guard) warns about the common ones, but not every way.
+
+| Engine | Protected files | How |
+|---|---|---|
+| opencode 1.x | Blocked, Allow once | `OPENCODE_PERMISSION` (merged over your own rules by opencode) makes `read` and `edit` of a protected path ask, and OpenHub answers those requests itself |
+| OpenCode 2 | Blocked, Allow once | The same rules as `permissions` in `OPENCODE_CONFIG_CONTENT`, added to any you put there |
+| opencode server you started (`serverUrl`) | Can't block | OpenHub did not start it, so its rules are its own. The panel says so |
+| Claude Code | Blocked, no Allow once | Deny rules (`Read(**/.env)`, `Edit(**/.env)`, …) in a settings file given with `--settings`, added to your own settings. Deny rules have no exceptions, so `.env.*` also covers `.env.example` there |
+| Copilot / Direct BYOK | Blocked, Allow once | Their tools are MCP tools run by OpenHub: a call whose arguments name a protected path is refused before anyone is asked |
+| Codex | Can't block | Codex doesn't ask OpenHub before it reads a file. Keep its sandbox on |
+
+### Command guard
+
+Before a command runs, OpenHub checks it against destructive or leaking patterns, each with a plain reason: recursive deletes outside the project, of home or of the root (`rm -rf ../x`, `rm -r -f ~`, `Remove-Item -Recurse -Force C:\…`, `rmdir /s`, `del /s`, `find … -delete`), `git push --force`/`-f`/`+ref`/`--delete`/`--mirror`, `git reset --hard`, `git clean -f…`, `git checkout -- .` / `git restore .`, `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `curl|wget|iwr … | sh/bash/iex/python`, `chmod -R 777`, `mkfs`, `dd of=/dev/…`, writes to disk devices, `shutdown`/`reboot`, a fork bomb, printing the environment (`env`, `printenv`, `set`, `export -p`, `Get-ChildItem env:`, `/proc/self/environ`), and reading protected files (`cat .env`, `type .env`, `Get-Content .env`, `source .env`, `cmd < .env`…). It looks inside `bash -c`/`-lc`, `pwsh -Command` and through `sudo`, `env A=b`, `nohup`. Deleting inside the project (`rm -rf ./dist`, `rm -rf node_modules`) and an ordinary `git push` are fine. Add your own with `opencodeHub.commandGuard.extraPatterns`.
+
+The guard reads commands at a glance and catches common accidents. Variables, scripts and aliases can hide what a command does, so it is no match for an agent set on getting round it.
+
+**Engines that ask OpenHub before a command** (opencode, Claude Code, and Copilot and Direct BYOK's shell-like MCP tools): a match turns the request into a red **Dangerous command** card: the command, the reason ("Deletes files **outside this project** (../shared/cache) with no way back."), **Deny** first, **Allow once** in red, no "Always allow" (Alt+1 and Alt+2 do nothing on it, Alt+3 denies), and "Rules: … · Edit in settings". It is asked in Auto mode too, an earlier "Always allow" for the tool does not skip it, and the attention banner never offers to allow it.
+
+**Engines that do not ask** (Codex; Claude Code when your own Claude settings allow Bash, or with `bypassPermissions`): OpenHub watches the commands as they start and stops the reply on a match, with a card "Reply stopped: dangerous command": the command, "Codex runs commands without asking OpenHub, so this was stopped as it started. **It may already have run.**", **Leave stopped** and **Let it continue** (sends a short message asking it to go on; the same command is let through once). Codex sessions show a blue note the first time: "With Codex the guard can only stop, not ask first. Keep its sandbox on 'workspace-write'". With `opencodeHub.codex.sandbox` set to `danger-full-access` the note turns into a warning and the `/` menu shows "Codex sandbox: full access" under Options.
+
+Your own `!` commands are never guarded.
+
+| Engine | Command guard |
+|---|---|
+| opencode 1 and 2 | Partly: only commands opencode asks about (its `bash`/`shell` permission set to `ask`). opencode allows commands by default, and OpenHub does not add `bash` rules of its own, because they could replace or weaken your own `deny` rules. So with opencode's defaults the guard does not see commands. The panel says so |
+| Claude Code | Yes, also after "Always allow" and in Auto mode. When your Claude settings allow Bash without asking (or with `bypassPermissions`), it stops the reply as the command starts instead (OpenHub waits 1.5 s for Claude Code to ask) |
+| Codex | Partly: stops the reply as the command starts; it may already have run |
+| Copilot / Direct BYOK | Yes, for MCP tools whose arguments carry a `command`, `cmd` or `script` |
+
+The settings for the clean environment, protected files and the guard are restricted in untrusted workspaces. What all of this protects, and what it doesn't, is summed up in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+
 ### Sessions
 
 The History button in the header (or `/sessions`) lists your saved sessions, newest first, each tagged with its engine in that engine's colour; opening one switches to that engine. The engine filter in the search row shows **All engines** or only the current one. After a restart the chat opens on the engine and session you were last using, even in a window with no folder open. A new, empty chat lists your most recent sessions of this project (up to five, from every engine); click one to open it.
@@ -348,6 +463,20 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 
 - **This project / All projects.** The history opens on the sessions of the open folder. **All projects** lists every session in your store, grouped by folder with the open one first, and search covers all of them. A session of another project opens to read: **Open <folder>** switches VS Code to that folder and continues it there, and **Use as context here** attaches a condensed copy to your next message.
 - **The terminal's history is the same history.** A conversation started with `claude`, `codex` or `opencode` in a terminal in this project is listed here, opens with its messages and tool calls, and continues from here; one started here and continued in a terminal shows the turns made there. Everything is read from the CLI's own files on your computer. In a WSL or SSH window that is the store of the CLI installed there.
+
+#### States and priority
+
+The History panel has tabs: **All · Needs you · Working · On hold · Done**, each with its count.
+
+- **Needs you**: sessions waiting for an approval or an answer, replies that ended by asking you something, and replies a reload cut off. Each row says why in colour: amber "Waiting for approval", blue "Asked you a question" or "Stopped when VS Code reloaded".
+- **Working**: a reply is running.
+- **On hold**: sessions you put aside. They stay out of Needs you, the badges and the banner until you take them back (the card in the chat still shows when you open one).
+- **Done**: sessions you marked done. Sending a new message in one brings it back.
+- **All**: everything, with sessions that need you and those at work first.
+
+Hover a row (or move to it with the keyboard) for **star**, **hold** and **done**. A star means high priority: it stays at the top of every tab. Marking a session done also clears its "Asked you a question" and "Stopped when VS Code reloaded".
+
+States are kept by OpenHub on this computer, per folder (VS Code's storage for the workspace, at most 500 sessions). The CLI's own history (opencode, `claude`, `codex`) does not show them. Under **All projects**, the other projects' sessions are listed on the All tab without state actions: their states live in their own folder.
 
 #### Session names
 
@@ -392,11 +521,17 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 | Spinner | Working |
 | Green check | Finished while you were elsewhere, not opened yet |
 | Red cross | Stopped with an error (a failed request, a usage limit, a crashed engine), not opened yet |
+| Blue "?" flag | The last reply asked you something |
 
-- **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks. The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
+- **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks; the tabs narrow it down (see [States and priority](#states-and-priority)). The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
 - **The banner over the message box** names the other sessions that need you. **View** opens one. For a short, ordinary command it also offers **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. **Always allow** is never offered outside the session. The ✕ hides the banner until another session needs you.
 - **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you"; a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
 - **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen; a desktop notification while you are in another app. Notifications only have **Show**: approving needs the chat. Several within about a second become one notification. A session you are looking at never sends one.
+
+Two more reasons put a session under Needs you:
+
+- **Asked you a question.** When a reply ends by asking you something, it gets a small blue **Asked you a question** tag next to its footer icons, and the session joins Needs you: the dot in History, the badge, the banner and a notification, under the same setting as questions (**Asks a question or shows a plan**). OpenHub spots it on your computer from the reply's last paragraph (code left out): it ends with a question mark, or its last sentence says "which do you prefer", "should I", "do you want me to", "want me to", "let me know if/which"… A question in the middle of a reply does not count. There is no extra model call and no cost. Sending a message in that session, or marking it done, clears it.
+- **Stopped when VS Code reloaded.** See [Pick up after a reload](#pick-up-after-a-reload).
 
 #### Notification settings
 
@@ -419,6 +554,20 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 **Play a short sound** (off by default) and **Count finished sessions I have not opened in the badges** (on) are there too, with **Send a test notification**.
 
 Desktop notifications use what your system has: a Windows toast through Windows PowerShell, `osascript` on macOS, `notify-send` on Linux (install `libnotify` if it is missing). In WSL they go through Windows. Over SSH, in a container or in VS Code for the Web the extension runs on another machine than your screen, so you get VS Code notifications instead. Nothing is sent anywhere: the notification is shown by your own computer.
+
+### Pick up after a reload
+
+When VS Code closes or reloads while a reply is running, OpenHub remembers it. When VS Code comes back, that session has a dot in History (Needs you, "Stopped when VS Code reloaded") and, when you open it, a card at the end of the conversation: **Stopped when VS Code reloaded at 14:31**.
+
+| Engine | The card |
+|---|---|
+| opencode, Claude Code, Codex | "<Engine> kept what it did so far (2 files changed). Continue asks it to pick up from there." **Continue** sends *"Continue where you left off. Your last step may have been cut off part-way: check its result before doing it again."* as a normal message. **Try again from start** sends your last message again. **Dismiss** hides the card. "A step that was cut off may run again." |
+| Copilot / VS Code models, Direct BYOK | "The reply was cut off and can't be continued: Copilot / VS Code models don't keep a half-finished reply." **Try again** and **Dismiss** only |
+
+- The number of changed files comes from [Review changes](#review-changes)' snapshot of the turn; when it cannot be told (no git, or the turn had not started its snapshot), the count is left out. The files the turn changed show under Review changes like any turn's.
+- The time is when VS Code closed, or the last time OpenHub saw the reply running (it notes that every 30 seconds) if VS Code did not close normally.
+- **An opencode server you started yourself** (`opencodeHub.opencode.serverUrl`) keeps running the reply while VS Code reloads. When OpenHub finds the session still busy, it simply follows it again: no card. A server OpenHub started itself stops with VS Code, so its reply is cut off like the others.
+- Sending any message in the session, or **Done** in History, removes the card.
 
 ### Review changes
 
@@ -451,7 +600,7 @@ Point at one of your messages and click **Message actions** in its top right cor
 
 opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and rewind the session but keep no restore points for files. Codex has neither. Rewinding restores what the agent's editing tools changed: a file changed only by a shell command, or by most sub-agents, is not restored, so use Git for those. Claude Code keeps restore points for about 30 days, from v0.15.0 on.
 
-### Search, diagrams and bookmarks
+### Search, diagrams, math and bookmarks
 
 | | |
 |---|---|
@@ -459,6 +608,7 @@ opencode (1 and 2) and Claude Code do all four. Copilot and Direct BYOK fork and
 
 - **Search the conversation** with `Ctrl+F` (`Cmd+F` on macOS) while the chat has focus. Matches are marked, the bar says which one you are on, and `Enter` / `Shift+Enter` move between them. Matches inside a closed step are found too: the search stops on the step and `Enter` opens it. The same goes for a finished turn's work line ("Worked for 3m 42s") and for a folded group of steps: the search stops on the line, and `Enter` opens it and goes on inside.
 - **Diagrams.** A `mermaid` block in a reply is drawn as a diagram in your theme's colours. **Code** shows the source, **Expand** shows it full size, **Copy** copies it. The drawing library ships with the extension and loads only when a reply has a diagram.
+- **Math.** Replies draw LaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` as blocks. A block has **LaTeX** (copy) at its top right, which copies the formula's source. Only clear math is drawn: dollar amounts stay text (`$5 and $10`, `$5-$10`, `US$5`), and nothing inside code spans or code blocks changes. A formula KaTeX cannot read shows as code, in red, with the reason on hover. The renderer (KaTeX, about 260 KB plus 250 KB of fonts) loads only when a reply has math. Formulas are model output: KaTeX runs with `trust` off (no `\href`, `\url`, `\includegraphics`), sizes and macro expansion are capped, and what it draws is sanitized again before it is shown.
 - **Bookmarks.** Point at a reply and click the bookmark icon. **Bookmarks** in the `/` menu (or `/bookmarks`) lists them, and picking one takes you there. Bookmarks stay on your machine with the session.
 
 ### `!` commands
@@ -541,6 +691,67 @@ The `+` in the message box also adds these, each as a chip above the message box
 - **Terminal selection**: what you selected in the active terminal.
 - **GitHub issue or PR**: the title, state, labels, description and the last ten comments (for a pull request also its branches and size). Choose one of this repository's open issues and pull requests, paste a link, or type `#212`. Pasting a link to an issue or pull request into the message box turns it into a chip by itself. OpenHub reads GitHub through the GitHub CLI (`gh`) when it is installed and signed in, otherwise through the GitHub account VS Code is signed in to; if neither is, it asks before VS Code signs you in. Nothing else is sent anywhere.
 - **PDF**: the text of each page, up to 100 pages. Scanned PDFs (images of pages) have no text to read. Claude Code and Direct BYOK with an Anthropic model get the PDF file itself, so they also see its pictures and tables; the other engines get its text. Encrypted PDFs cannot be read.
+
+### Monthly spend and a budget
+
+`/usage` (or **Usage and cost** in the `/` menu) opens on **Month**: what this month has cost, by provider, and when it resets. **Session** and **All time** show what the panel showed before.
+
+- **Billed to your API keys** is the big number: Direct BYOK, Claude Code or Codex signed in with an API key, and opencode providers connected with a key (or OpenCode Zen credits). With a budget set, a bar shows how much of it is used, with marks where it warns (70% and 85% unless you change them), and **At this pace: about $62 by 31 Dec** projects the month from its days so far.
+- **API keys · billed** lists each provider with the engine it went through and its share.
+- **Subscriptions · not billed per use** lists what your plans covered: your Claude account (Claude Code), your ChatGPT account (Codex), GitHub Copilot through opencode and other sign-ins, as what the same tokens would have cost at list prices ("≈ $88 value"). Copilot / VS Code models show the number of requests. VS Code does not let extensions read your Copilot plan's monthly allowance, so there is no "of 300".
+- **Set budget…**: the monthly amount in dollars, the percentages to warn at, whether subscription value counts too (off by default: that money is already paid), and whether to ask before each send once the budget is used up. Per-provider limits are set in `opencodeHub.budget.perProvider` ("edit" opens it).
+- **Export CSV**: every month kept (this one and the twelve before it), one row per month, engine, provider, model and billing kind, with tokens and dollars.
+
+When a reply takes the month past a warning level, a card appears under it: "86% of this month's $50 budget used ($43.10). At this pace you pass it around 24 Dec." with **Open usage**, **Change budget** and **Dismiss**. Each level warns once a month; while the chat is hidden, a VS Code notification says the same. Past 100% (or a provider's own limit) the chat asks "You're over this month's $50 budget. Send anyway?" before each message, unless you turned that off. With no budget set, nothing warns or asks: the totals are still there.
+
+All of this is an estimate from token counts and list prices (see *Where the dollars come from*); your provider's bill is the final word. It is kept on this computer only.
+
+### The debugger as context
+
+While a debug session is paused (a breakpoint, an exception, or Pause), `+` offers **Debug session · Paused at refund.ts:42**. It adds one chip, "Paused · refund.ts:42 · TypeError · 6 variables", that carries:
+
+- where it stopped and why (breakpoint, exception, step), and the thread;
+- the call stack, top 8 frames (the frame you picked in the Call Stack view counts as the top);
+- the local variables of that frame, objects opened one level, long values cut at 200 characters, at most about 60 in all (globals are left out);
+- the exception, when it stopped on one;
+- the 20 or so source lines around the paused line, with the line marked.
+
+It is plain text, so every engine reads it. When nothing is paused the item is greyed out and says "Start debugging and pause first". Variables can hold private data from your program: check the chip before you send.
+
+### Failing tests
+
+Two ways in:
+
+- **Testing view**: right-click a test (or several) and choose **Fix with OpenHub**. VS Code does not let extensions read the Testing view's failure messages, so OpenHub adds what it can: the test's name, its suites, file and line, and the output of the last failing test run in a terminal from the last 30 minutes, when there is one. The chip reads "Test: applies VAT · refund.test.ts:31".
+- **Terminal**: when a test command (vitest, jest, mocha, pytest, go test, cargo test, dotnet test, npm/pnpm/yarn/bun test, gradle test, mvn test) fails in VS Code's terminal and the chat is open, a card says "2 tests failed in the terminal run" (the count comes from the runner's summary; "Tests failed" when it cannot be read) with **Fix with OpenHub** and **Dismiss**. `+` → **Failed tests** adds the same run later. It needs the terminal's shell integration, like **Terminal output**.
+
+Either way the message box gets "Fix these failing tests, then rerun them." and is not sent until you press Enter. Copilot / VS Code models and Direct BYOK cannot run commands, so for them it says "…then tell me what to rerun." and the card says you rerun the tests yourself. `opencodeHub.tests.offerFix` turns the terminal card off.
+
+### Goal mode
+
+Type `/goal` and what should be done ("/goal Make the refund tests pass"), or pick **Goal…** in the `/` menu. A popup asks for the command that passes when the goal is reached (`npm test` when package.json has a test script) and the limits: 5 rounds or $2 unless you change them. **Start** (or Enter) sends your text as round 1.
+
+After each reply OpenHub runs the command itself, in the session's folder (its worktree for a worktree session), with the shell VS Code's terminal uses. The first time in a session it asks before running it, like a `!` command would be run by you. If the command passes, the goal is reached: "Goal reached in 3 rounds · 4m 12s · $0.38". If it fails, OpenHub sends the next round through the chat like any message: "Round 2: `npm test` still fails (exit code 1). Output: … Fix it, then stop." with the last 80 lines of output.
+
+The card under the reply shows each round (✗ 7 failing, ✗ 2 failing, ⟳ fixing…), the time and the cost, with **Stop goal** and **Steer…**; the message box shows "Goal: until npm test passes · max 5 rounds · $2 ×" while it runs. The goal ends when the check passes, after the last round, once the cost since the goal started reaches the limit, when you stop it (Stop goal, `×` on the chip, or stopping the reply), when a reply fails, or when you open another session. A message you send while it runs steers it: it becomes the next round, and the check runs after its reply as usual.
+
+Engines: opencode, Claude Code and Codex. Copilot / VS Code models and Direct BYOK cannot edit files or run commands, so `/goal` is greyed out there with the reason. Cost comes from the usage ledger for the session; an engine whose replies carry no cost has only the round limit, and the card says so. Goals live in the window's memory: a reload ends them.
+
+### Which engines support the v0.28 features
+
+| Feature | opencode | Claude Code | Codex | Copilot / VS Code models | Direct BYOK |
+|---|---|---|---|---|---|
+| Secret check before sending | Yes | Yes | Yes | Yes | Yes (models on this computer skip it) |
+| Save for the agent (`openhub_request`) | Yes when OpenHub started the opencode server; not on your own server (greyed, says why) | Yes | Yes | Yes | Yes |
+| Clean environment | Yes; not for a server OpenHub didn't start (the card says so) | Yes | Yes | Yes (the MCP servers it starts) | Yes (the MCP servers it starts) |
+| Protected files | Blocked, Allow once (OpenCode 1 and 2) | Blocked (deny rules), no Allow once | Can't block: keep its sandbox on | Blocked (tool arguments checked) | Blocked |
+| Command guard | Partly: only commands opencode asks about | Yes; when your Claude settings allow Bash without asking, it stops the reply instead | Partly: stops the reply as the command starts; it may already have run | Yes (MCP tools with a command argument) | Yes |
+| Spend tracker | Yes | Yes | Yes | Yes (requests; the plan's allowance can't be read) | Yes |
+| Debugger context | Yes | Yes | Yes | Yes | Yes |
+| Failing tests | Yes, the agent reruns | Yes | Yes | Partly: you rerun | Partly: you rerun |
+| Goal mode | Yes | Yes | Yes | No: can't edit files or run commands | No |
+| Pick up after a reload | Continue (your own server still running is simply followed again) | Continue | Continue | Try again only | Try again only |
+| Asked a question, History tabs, math, file links, link paste | Yes | Yes | Yes | Yes | Yes |
 
 ### Suggested next
 
@@ -633,7 +844,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 
 | From the left | What it does |
 |---|---|
-| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), the file or selection you have open, and **Terminal output**, **Terminal selection**, **GitHub issue or PR** and **PDF** (see [More context](#more-context-terminal-github-and-pdf)) |
+| `+` | Adds context: **Attach file** (from your computer), **Mention file** (from this project), the file or selection you have open, **Terminal output**, **Terminal selection**, **GitHub issue or PR** and **PDF** (see [More context](#more-context-terminal-github-and-pdf)), and **Debug session** and **Failed tests** (see [The debugger as context](#the-debugger-as-context) and [Failing tests](#failing-tests)) |
 | `/` | Opens the menu below. A red dot on it means an MCP server failed or needs a sign-in |
 | The model's name | The model first, then who serves it: "Opus 5.5" for Claude Code and Codex (their own provider), "Sonnet 5.5 · Copilot" for the Copilot engine, "Qwen3 Coder · OpenRouter" for opencode and Direct BYOK. Claude models drop the word "Claude" ("Claude Sonnet 5.5" reads "Sonnet 5.5"); GitHub Copilot reads "Copilot". The engine is added only where the provider alone would be ambiguous: opencode's or Direct's GitHub Copilot shows "Copilot (opencode)", so it is not taken for the Copilot engine. The effort level follows ("Med"). Point at it for a card with the engine, the provider, how you are signed in and the model. Click it for the model picker: five models, **More models** with search, the engine switch in its header, the effort slider and the agent. The dot before the name is the engine's state. In a narrow side bar the engine, then the provider, give way to the model's name (the card still has them, and the full model name) |
 | The agent | With opencode: **build**, **plan** and your own agents |
@@ -647,6 +858,8 @@ In a narrow side bar the labels go first (the effort level, "Ask", the agent's n
 
 What you type but do not send is kept, per session: after the view reloads or VS Code restarts it comes back, with "Draft restored from before the reload" and **Clear** over the box. The newest 30 drafts are kept, in VS Code's storage for this folder, on your computer only. Sending a message (or clearing the box) forgets its draft.
 
+**Paste a web address over selected words** and they become a Markdown link, `[the rounding rules](https://…)`, instead of being replaced. The message box is plain text, so the link shows as Markdown there; the model reads it as a link. Without a selection, or when the clipboard holds more than one address, a paste is an ordinary paste. Undo takes the link back.
+
 A message that starts with `!` is a [command](#-commands) for your shell, not for the model; the box shows it in a shell colour. A [quote](#quote-and-side-questions) waiting to go with the next message stands over the box.
 
 ![The / menu over the message box: the Agent Smith switch first, then the sections Context and Session](images/readme/slash-menu.png)
@@ -659,9 +872,10 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Context** | Attach file, Mention file |
 | **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
-| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Slash commands (the full list) |
-| **While agents work** | [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
-| **View** | Usage and cost (what this session has cost so far) |
+| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Saved secrets](#saved-secrets), Slash commands (the full list) |
+| **While agents work** | [Goal…](#goal-mode), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
+| **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
+| **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
 
 While the agent works, waits for you or has failed, one dim line above the message box says so: *Thinking…*, *Running bash…*, *Waiting for your approval*, *That did not work*. When nothing is going on there is no line.
@@ -672,6 +886,8 @@ The shield button in the message box chooses whether the agent asks before it ac
 
 - **Ask** (default): commands, file edits and tool calls wait for **Allow once**, **Always allow** or **Deny**.
 - **Auto**: the agent proceeds without asking, like the Claude app's auto mode. The button turns into a yellow **Auto** so you can see it.
+
+A [dangerous command](#command-guard) is asked about in Auto mode too, and so is the first read and every change made with a [saved secret](#what-the-agent-does-with-a-saved-secret).
 
 A prompt never takes the keyboard from you: what you are typing stays in the message box, and `Enter` or a number typed there does not answer it. `Enter` or `Space` on a prompt's button in the first moment after the prompt appeared is ignored too, so a key meant for something else cannot approve anything. **Alt+1** (Allow once), **Alt+2** (Always allow) and **Alt+3** (Deny) answer the first prompt on purpose; after any answer the keyboard goes back to the message box.
 
@@ -706,6 +922,7 @@ What the agent does on the way to its answer is shown as small, dim lines betwee
 - **Steps of the same kind fold.** Two or more finished steps of one kind in a row become one line: "Wrote 3 files  classify.py, schema.py, sources.py", "Ran 2 commands". Click the line to see the single steps. A failed step, a running step, thinking and sub-agents are never folded.
 - **Click a step** to open it, and again to close it. It shows the step's complete input and output; a block that gets tall scrolls inside itself, and a copy button takes the whole text.
 - **File paths are short.** A file inside the project is shown relative to the project folder; point at the line for the full path.
+- **File links** in a reply (`src/vat.ts:57`, `src/vat.ts#L57`) open the file at that line. Where is your choice: `/` → **Open file links**: **Here** (the editor in front, a tab of its own), **To the side** (the default) or **Preview** (the editor in front, in the preview tab the next file you open replaces). **Ctrl-click** (Cmd-click on macOS) always opens to the side. The setting is `opencodeHub.fileLinks.open`.
 - **A command** keeps the look of a terminal: a box with what went **IN** and what came **OUT**.
 - **A long output** shows its first 10 lines and says how many more there are ("141 more lines"); click that to see all of it in place, or **Open in editor** to read it in an editor tab. Up to 500,000 characters of one output are kept (about 7,000 lines); if a command prints more, the step says how much was left out.
 - **Running** steps show their icon in a ring and say what they are doing ("Reading", "Fetching"). A **failed** step is red, whatever the accent, and always on a line of its own. The other icons take the colour of the model's maker.
@@ -784,7 +1001,7 @@ Token totals (the session figure, the status bar, the bars in `/usage`) leave ou
 
 - Under the answer of each turn, behind the **ⓘ** icon: the model that answered, **in**, **cached**, **out**, the number of model calls when there were several, the cost, and the size of the context after the reply. The numbers are the whole turn's: with an engine that sends a reply per model call (opencode), they are added up. The reply itself stays clean: Copy, Bookmark, Quote, Side question and ⓘ are icons that name themselves when you point at them, and they stand once per turn.
 - **Usage and cost** in the `/` menu: what the **open session** has cost so far (its tokens when no cost is known). Click it to open the usage panel. The status bar shows the session's tokens and cost.
-- `/usage`: this session with a **per-reply breakdown** (model, in, cache, out, cost of each reply), all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
+- `/usage`: opens on **Month** (see [Monthly spend and a budget](#monthly-spend-and-a-budget)); **Session** has this session with a **per-reply breakdown** (model, in, cache, out, cost of each reply), all sessions, a breakdown by provider and model across every engine, tokens per day and recent sessions.
 - The sessions list shows each session's total.
 - In the message box: a ring that fills as the conversation approaches the model's context window. It turns into a warning with a percentage at 75% and again at 90%, and its tooltip gives the numbers. It shows the size of the context after the last model call, not the sum over a reply's calls. Codex does not report that figure, so there is no ring for Codex.
 
@@ -943,7 +1160,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.claudeCode.path`, `.permissionMode`, `.models` | `acceptEdits` | Claude Code CLI location, permission mode, extra model names |
 | `opencodeHub.claudeCode.keepProcess` | `true` | Keep one Claude Code process open per conversation, so only the first message waits for the CLI and its MCP servers. Off: a new process for every message (see [How soon a reply starts](#how-soon-a-reply-starts)) |
 | `opencodeHub.codex.auth` | `subscription` | `subscription` (your ChatGPT account) or `apiKey` (a key in Secret Storage) |
-| `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names |
+| `opencodeHub.codex.path`, `.sandbox`, `.models` | `workspace-write` | Codex CLI location, sandbox policy, extra model names. `danger-full-access` turns Codex's sandbox off: the chat and the `/` menu warn |
 | `opencodeHub.worktrees.folder` | `""` | Where **New session in a worktree** puts its worktrees. Empty: `<project>.worktrees/<session>` next to the project; a relative path is taken from the project folder |
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
@@ -963,6 +1180,22 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
+| `opencodeHub.secrets.check` | `true` | Check messages for tokens, keys and passwords before they are sent (see [Tokens and passwords in messages](#tokens-and-passwords-in-messages)) |
+| `opencodeHub.secrets.extraPatterns` | `[]` | More secret formats, as regular expressions (the match, or its first group, is the secret) |
+| `opencodeHub.secrets.ignore` | `[]` | Text not to report: an exact value, or `/regex/`. Settings are not encrypted: no real secrets here |
+| `opencodeHub.environment.clean` | `true` | Start engines and MCP servers without secret-looking variables (see [Engines start without your secrets](#engines-start-without-your-secrets)) |
+| `opencodeHub.protectedFiles.enabled` | `true` | Refuse protected files to the agents' file tools (see [Protected files](#protected-files)) |
+| `opencodeHub.protectedFiles.patterns` | `.env`, `*.pem`, … | Files the agents may not open |
+| `opencodeHub.commandGuard.enabled` | `true` | Check commands before they run (see [Command guard](#command-guard)) |
+| `opencodeHub.commandGuard.extraPatterns` | `[]` | More commands to stop (regular expressions, case-insensitive; plain text when not valid) |
+| `opencodeHub.budget.monthly` | `0` | Monthly budget in USD for what is billed to API keys; `0` = no budget, no warnings (see [Monthly spend and a budget](#monthly-spend-and-a-budget)) |
+| `opencodeHub.budget.warnAt` | `[70, 85]` | Percentages that show a warning card once a month (100% always warns) |
+| `opencodeHub.budget.countSubscriptions` | `false` | Count subscription value (list prices) toward the budget too |
+| `opencodeHub.budget.askAtLimit` | `true` | Over the budget or a provider's limit, ask before each send |
+| `opencodeHub.budget.perProvider` | `{}` | Optional monthly limits by provider id, e.g. `{ "anthropic": 30 }` |
+| `opencodeHub.tests.offerFix` | `true` | Card in the chat after a failing test run in the terminal (see [Failing tests](#failing-tests)) |
+| `opencodeHub.goal.check` | `""` | Check command `/goal` offers; empty: `npm test` when package.json has a test script |
+| `opencodeHub.fileLinks.open` | `side` | Where file links in replies open: `here`, `side` or `preview`. Ctrl/Cmd-click always opens to the side |
 | `opencodeHub.editor.quickFix` | `true` | Offer *Fix with OpenHub* in the lightbulb menu |
 | `opencodeHub.systemPrompt` | | Extra instructions for Direct BYOK and Copilot |
 
@@ -980,7 +1213,10 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected. The extension has no telemetry and makes no other network requests. Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with two exceptions you start yourself: a GitHub issue or pull request you add as context, and requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it. Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
+- Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
+- Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+- The debugger chip carries your program's variables, and spend figures stay on this computer.
 - Model output is sanitized before it is shown. The chat view loads no remote content.
 - HTML previews are model output too. Before one is drawn, scripts, event handlers, forms, frames, embedded media and link targets are removed, and so are `@import` and remote `url()` references in its CSS. It is drawn in a shadow root, so its styles cannot restyle the chat, inside a box that contains layout and paint, so nothing in it can be placed over the chat's own buttons. The chat view's content security policy allows no remote images, styles or fonts either way.
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
@@ -1010,6 +1246,11 @@ A custom provider looks like this:
 - Steer now cannot be taken back once the agent has the message. OpenCode 1 and Codex cannot take a message during a reply at all (Stop and send instead). On Copilot it is OpenHub's own loop, tested without a real Copilot model.
 - Plans as documents: Claude Code's plan comes from its plan mode, and opencode's from its `plan` agent; Codex, Direct BYOK and Copilot have no plan step. A plan lives in the window: after a reload, a Claude Code plan that still waits is gone with the reply that asked (send the message again).
 - Forms for MCP servers need an engine that passes the server's request on: Direct BYOK, Copilot and Claude Code (with `keepProcess` on) do; OpenCode 1 and Codex do not.
+- The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
+- Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
+- **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
+- Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.
+- Spend before v0.28 had no dates: each session's earlier replies count toward the month it was last used.
 - Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.
 
 ## Development

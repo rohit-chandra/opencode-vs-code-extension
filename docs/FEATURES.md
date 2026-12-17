@@ -14,9 +14,12 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - 📝 [Plans and forms](#plans)
 - ➕ [More context and follow-ups](#context)
 - 🤖 [Sub-agents](#agents)
+- 🔐 [Secrets and safety](#secrets)
 - ✋ [Approvals and questions](#approvals)
 - 🗂️ [Sessions](#sessions)
+- 🔄 [Reloads, states, math and links](#carry-on)
 - ⌨️ [The message box](#message-box)
+- 💰 [Spend, debugger, tests and goals](#workflow)
 - 📊 [Usage, MCP and help](#usage)
 - 🎨 [Look and feel](#look)
 
@@ -233,7 +236,7 @@ Your messages span the chat. A dated line marks where a session carries over to 
 <td width="50%" valign="top">
 
 #### Diagrams, drawn in the reply
-<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-and-bookmarks">In the guide</a></sub>
+<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
 
 A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Expand** and **Copy**. Nothing is fetched from the network.
 
@@ -504,6 +507,116 @@ The prompt it was given, then every step it took with its output, exactly like a
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
 
+<a name="secrets"></a>
+
+## 🔐 Secrets and safety
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### A secret check before sending
+<sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
+
+When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**. The check runs on your computer.
+
+<img src="images/features/secret-card.png" alt="Your message has a personal access token: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
+
+</td>
+<td width="50%" valign="top">
+
+#### Send anyway, knowing what it means
+<sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
+
+**Send anyway** says plainly where the token ends up: in the model's context, this chat's history and the CLI's history files. Rotate it once you're done.
+
+<img src="images/features/send-anyway.png" alt="Send anyway chosen: the model will see the token, and it stays in the chat history and the CLI&#x27;s history files, with a tip to revoke or rotate it">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Saved secrets
+<sub>Since v0.28 · <a href="GUIDE.md#saved-secrets">In the guide</a></sub>
+
+Each secret with the one site it works on, how long it is kept and when an agent last used it, never the value. **Copy** clears the clipboard after 30 seconds; **Replace…**, **Remove** and **Add secret…**. Also **OpenHub: Manage Saved Secrets**.
+
+<img src="images/features/saved-secrets.png" alt="The Saved secrets panel: wiki-pat, jira-token and grafana-key, each with its site, how long it is kept and when it was last used, with Copy, Replace and Remove">
+
+</td>
+<td width="50%" valign="top">
+
+#### The agent uses it, you approve
+<sub>Since v0.28 · <a href="GUIDE.md#what-the-agent-does-with-a-saved-secret">In the guide</a></sub>
+
+The agent calls `openhub_request` and OpenHub adds the token itself: HTTPS only, the exact site, no redirects. The first read asks, and every change asks with a summary and **See change**.
+
+<img src="images/features/saved-secret-ask.png" alt="Agent wants to change the wiki: PUT wiki.example.com/rest/api/content/48213, updates the page Release notes +34 −6 lines, with Allow once, Deny and See change">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Engines start without your secrets
+<sub>Since v0.28 · <a href="GUIDE.md#engines-start-without-your-secrets">In the guide</a></sub>
+
+Engines and their MCP servers start without `GITHUB_TOKEN`, AWS keys and other secret-looking variables. **Allow** one per project, and when a tool fails for want of one, a card says which.
+
+<img src="images/features/clean-env.png" alt="Started Claude Code without 3 secrets: GITHUB_TOKEN, AWS_SECRET_ACCESS_KEY and NPM_TOKEN, each with Allow, and later a card saying gh needs GITHUB_TOKEN with Allow for this project and Not now">
+
+</td>
+<td width="50%" valign="top">
+
+#### Kept from the agent
+<sub>Since v0.28 · <a href="GUIDE.md#protected-files">In the guide</a></sub>
+
+An agent's file tool that reaches for `.env` or a key is refused: "Blocked: read .env (protected file)", with **Allow once** where the engine can take it.
+
+<img src="images/features/protected-blocked.png" alt="Blocked: read .env (protected file), and a card Kept .env from the agent with Allow once and Protected files">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Protected files
+<sub>Since v0.28 · <a href="GUIDE.md#protected-files">In the guide</a></sub>
+
+The list the agents may not open, with **Add pattern…**, **Reset to defaults** and how each engine is held to it. A shell command can still read a file: the command guard warns about common ones.
+
+<img src="images/features/protected-files.png" alt="The Protected files panel: .env, .env.*, *.pem, *.key, id_rsa*, ~/.ssh/* and more, each with a remove button, Add pattern and Reset to defaults, and By engine: Claude Code Blocked">
+
+</td>
+<td width="50%" valign="top">
+
+#### Dangerous commands ask first
+<sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
+
+A recursive delete outside the project, a force push, `DROP TABLE` or `curl | sh` turns the request red: the reason, **Deny** first, no "always". Asked in Auto mode too.
+
+<img src="images/features/dangerous-command.png" alt="Dangerous command: rm -rf ./dist ../shared/cache, deletes files outside this project with no way back, with Deny, Allow once and No always for this one">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Stopped as it starts
+<sub>Since v0.28 · <a href="GUIDE.md#command-guard">In the guide</a></sub>
+
+Engines that don't ask first (Codex) have the reply stopped as the command starts, and the card says it may already have run. Keep Codex's sandbox on.
+
+<img src="images/features/codex-stop.png" alt="Reply stopped: dangerous command, git push --force origin main; Codex runs commands without asking, it may already have run; Leave stopped and Let it continue, and a note to keep the sandbox on workspace-write">
+
+</td>
+<td></td>
+</tr>
+</table>
+
+<p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
 <a name="approvals"></a>
 
 ## ✋ Approvals and questions
@@ -582,7 +695,7 @@ A new session is named once after what the chat is about. A name you gave it is 
 #### Know when a session needs you
 <sub>Since v0.24 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
 
-Run several sessions at once. A banner over the message box names the ones waiting for you, and lets you allow a short, ordinary command once. History lists **Needs you** first.
+Run several sessions at once. A banner over the message box names the ones waiting for you, and lets you allow a short, ordinary command once. History lists **Needs you** first, and since v0.28 has [tabs](#carry-on) for each state.
 
 <img src="images/features/attention-banner.png" alt="A banner: 2 sessions need you, Why is the CI job flaky wants to run npm test, with Deny, Allow once and View">
 
@@ -616,7 +729,7 @@ Four actions on every message you sent: **Fork session**, **Rewind code**, **bot
 <td width="50%" valign="top">
 
 #### Search everything, even inside steps
-<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-and-bookmarks">In the guide</a></sub>
+<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
 
 `Ctrl+F` marks every match and steps through them, including matches hidden in a closed step's output.
 
@@ -628,11 +741,86 @@ Four actions on every message you sent: **Fork session**, **Rewind code**, **bot
 <td width="50%" valign="top">
 
 #### Bookmarks
-<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-and-bookmarks">In the guide</a></sub>
+<sub>Since v0.16 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
 
 Bookmark a reply to keep it within reach; **Bookmarks** in the `/` menu takes you back to it. They stay on your machine with the session.
 
 <img src="images/features/bookmarks.png" alt="Bookmarks in this session, with one saved reply">
+
+</td>
+</tr>
+</table>
+
+<p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
+<a name="carry-on"></a>
+
+## 🔄 Reloads, states, math and links
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### Pick up after a reload
+<sub>Since v0.28 · <a href="GUIDE.md#pick-up-after-a-reload">In the guide</a></sub>
+
+A reply cut off by a VS Code reload leaves a card with **Continue** (opencode, Claude Code, Codex), **Try again from start** and **Dismiss**, and the session shows under Needs you.
+
+<img src="images/features/resume-reload.png" alt="Stopped when VS Code reloaded at 02:31 PM: Claude Code kept what it did so far, 2 files changed, with Continue, Try again from start and Dismiss">
+
+</td>
+<td width="50%" valign="top">
+
+#### Asked you a question
+<sub>Since v0.28 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
+
+A reply that ends by asking you something gets a blue tag and joins Needs you. Spotted on your computer from the last paragraph; no extra model call.
+
+<img src="images/features/asked-question.png" alt="A reply ending with Which do you prefer?, and a blue Asked you a question tag next to its icons">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### History tabs, stars and holds
+<sub>Since v0.28 · <a href="GUIDE.md#states-and-priority">In the guide</a></sub>
+
+**All · Needs you · Working · On hold · Done**, with counts. Star a session to keep it on top, put one on hold, or mark it done.
+
+<img src="images/features/history-tabs.png" alt="History on the Needs you tab: a starred session waiting for approval and two that asked a question, with star, hold and done on the hovered row">
+
+</td>
+<td width="50%" valign="top">
+
+#### Math in replies
+<sub>Since v0.28 · <a href="GUIDE.md#search-diagrams-math-and-bookmarks">In the guide</a></sub>
+
+LaTeX drawn with KaTeX, loaded only when a reply has math, with **LaTeX** to copy the source. Dollar amounts and code stay as written.
+
+<img src="images/features/math.png" alt="A reply with an annuity formula drawn as a block with a LaTeX copy button, inline math, dollar amounts left as text and a broken formula shown as red code">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### File links where you want them
+<sub>Since v0.28 · <a href="GUIDE.md#steps-of-a-reply">In the guide</a></sub>
+
+File links in replies open to the side by default; `/` → **Open file links**: Here, To the side or Preview. Ctrl/Cmd-click always opens to the side.
+
+<img src="images/features/file-links.png" alt="The / menu with While agents work, Options (Protected files, Environment) and View, where Open file links offers Here, To the side and Preview">
+
+</td>
+<td width="50%" valign="top">
+
+#### Paste a link over words
+<sub>Since v0.28 · <a href="GUIDE.md#the-message-box">In the guide</a></sub>
+
+Select words in the message box and paste a web address: they become a Markdown link instead of being replaced. Undo takes it back.
+
+<img src="images/features/paste-link.png" alt="The message box reading Follow [the rounding rules](https://tax.example.gov/vat/rounding) from the tax office">
 
 </td>
 </tr>
@@ -742,6 +930,74 @@ While agents work, OpenHub keeps the computer from sleeping (on mains power), an
 <img src="images/features/awake-chip.png" alt="The Awake chip in the chat's header">
 
 </td>
+</tr>
+</table>
+
+<p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
+<a name="workflow"></a>
+
+## 💰 Spend, debugger, tests and goals
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### This month's spend
+<sub>Since v0.28 · <a href="GUIDE.md#monthly-spend-and-a-budget">In the guide</a></sub>
+
+`/usage` opens on **Month**: what is billed to your API keys against a budget, by provider, what your subscriptions covered, and where the month is heading. **Export CSV** too.
+
+<img src="images/features/month-spend.png" alt="Usage, Month tab: $34.10 of a $50 budget, warnings at 70% and 85%, at this pace about $62 by 31 Dec, API keys billed by provider and subscriptions not billed per use">
+
+</td>
+<td width="50%" valign="top">
+
+#### A budget that warns
+<sub>Since v0.28 · <a href="GUIDE.md#monthly-spend-and-a-budget">In the guide</a></sub>
+
+Set an amount and warning levels; a card warns once per level a month, and past 100% the chat asks before each send. An estimate, kept on this computer.
+
+<img src="images/features/budget-warning.png" alt="86% of this month&#x27;s $50 budget used, with Open usage, Change budget and Dismiss, and the Monthly budget popup: budget, warn at 70 and 85, count subscription value, ask at 100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### The debugger as context
+<sub>Since v0.28 · <a href="GUIDE.md#the-debugger-as-context">In the guide</a></sub>
+
+While the debugger is paused, `+` adds one chip with where and why it stopped, the call stack, the local variables and the exception.
+
+<img src="images/features/debug-chip.png" alt="A chip over the message box: Paused · refund.ts:42 · TypeError · 6 variables">
+
+</td>
+<td width="50%" valign="top">
+
+#### Failing tests
+<sub>Since v0.28 · <a href="GUIDE.md#failing-tests">In the guide</a></sub>
+
+After a test command fails in the terminal, a card offers **Fix with OpenHub**; the Testing view has it on each test too. The message waits for you to press Enter.
+
+<img src="images/features/tests-card.png" alt="2 tests failed in the terminal run, with Fix with OpenHub and Dismiss">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Goal mode
+<sub>Since v0.28 · <a href="GUIDE.md#goal-mode">In the guide</a></sub>
+
+`/goal Make the refund tests pass` works in rounds: after each reply OpenHub runs the check and sends the failure back, until it passes or a limit is reached. Not on Copilot or Direct BYOK, which can't edit files.
+
+<img src="images/features/goal-running.png" alt="Goal round 3 of 5 until npm test passes, 4m 13s and $0.38: round 1 7 failing, round 2 2 failing, round 3 fixing, with Stop goal and Steer">
+
+<img src="images/features/goal-copilot.png" alt="/goal greyed out with Copilot / VS Code models: they can&#x27;t edit files or run commands">
+
+</td>
+<td></td>
 </tr>
 </table>
 

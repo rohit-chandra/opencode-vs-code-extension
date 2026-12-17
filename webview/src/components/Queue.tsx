@@ -1,3 +1,4 @@
+import type { SecretDecision } from '../../../src/shared/vault';
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ViewState } from "../../../src/shared/protocol";
 import { ENGINE_LABELS } from "../../../src/shared/types";
@@ -18,7 +19,7 @@ import { WhenMenu } from "./Scheduled";
 
 /** What "Stop and send" would send: the text of the message box, or a queued message. */
 export type StopAsk =
-  { text: string; id?: undefined } | { id: string; text: string };
+  { text: string; id?: undefined; secrets?: SecretDecision[] } | { id: string; text: string; secrets?: undefined };
 
 let askListener: ((ask: StopAsk) => void) | undefined;
 
@@ -29,7 +30,7 @@ let askListener: ((ask: StopAsk) => void) | undefined;
 export function askStopAndSend(ask: StopAsk): void {
   if (askListener) askListener(ask);
   // No queue on screen to ask in: the message simply waits its turn.
-  else if (!ask.id) send({ type: "send", text: ask.text });
+  else if (!ask.id) send({ type: "send", text: ask.text, secrets: ask.secrets });
 }
 
 /** The open conversation's queued messages, in the order they go out. */
@@ -103,7 +104,7 @@ export function Queue({ s }: { s: ViewState }) {
     if (!ask) return;
     if (noAsk) send({ type: "steerNoAsk", engine: s.engine, on: true });
     if (ask.id) send({ type: "steerQueued", id: ask.id, stop: true });
-    else send({ type: "steer", text: ask.text, stop: true });
+    else send({ type: "steer", text: ask.text, stop: true, secrets: ask.secrets });
     setAsk(undefined);
   };
   const keepQueued = () => {

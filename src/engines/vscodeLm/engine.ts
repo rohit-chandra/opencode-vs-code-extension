@@ -249,7 +249,7 @@ export class VscodeLmEngine extends LocalEngine {
             done(`Unknown tool "${call.name}".`, true);
             continue;
           }
-          if (!this.allowed.has(tool.name)) {
+          if (!tool.builtin && !this.allowed.has(tool.name)) {
             const answer = await this.askPermission(session.info.id, { kind: 'mcp', title: `Allow ${label}?`, detail: JSON.stringify(call.input, null, 2), callId: call.id }, signal);
             if (signal.aborted) return;
             if (answer === 'reject') {
@@ -260,7 +260,7 @@ export class VscodeLmEngine extends LocalEngine {
           }
           assistant.tool(call.id, { status: 'running' });
           try {
-            const r = await this.mcp.call(tool, call.input, signal, (form) => this.askForm(session.info.id, form, signal), call.id);
+            const r = await this.mcp.call(tool, call.input, signal, (form) => this.askForm(session.info.id, form, signal), call.id, { engine: 'vscode-lm', sessionId: session.info.id });
             done(r.text, r.isError);
           } catch (err) {
             if (signal.aborted) return;

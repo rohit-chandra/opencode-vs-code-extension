@@ -235,6 +235,12 @@
         "icon": "$(bell-dot)"
       },
       {
+        "command": "opencodeHub.manageSecrets",
+        "title": "Manage saved secrets",
+        "category": "OpenHub",
+        "icon": "$(key)"
+      },
+      {
         "command": "opencodeHub.notificationSettings",
         "title": "Notification Settings",
         "category": "OpenHub",
@@ -594,6 +600,27 @@
           "default": false,
           "scope": "application",
           "markdownDescription": "Also keep the screen on while the computer is kept awake."
+        },
+        "opencodeHub.secrets.check": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check every message for tokens, keys and passwords before it is sent to a model, on this computer. When one is found, a card offers to save it for the agent to use (the agent never sees it), mask it, or send it anyway. Messages to models that run on this computer (a localhost address) are not checked."
+        },
+        "opencodeHub.secrets.extraPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "More secret formats to look for, as regular expressions (JavaScript syntax). The whole match is the secret, or its first group when it has one. Example: `ACME-[0-9]{5}-[A-Z]{5}`."
+        },
+        "opencodeHub.secrets.ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Text the secret check should not report: an exact value, or a regular expression written between slashes (`/^test_/`). Do not put real secrets here: settings are not encrypted."
         },
         "opencodeHub.approvals": {
           "type": "string",

@@ -1,3 +1,4 @@
+import { vaultStep } from './vault';
 import type { ToolPart } from './types';
 
 /**
@@ -18,6 +19,8 @@ const MCP = /^mcp__(.+?)__(.+)$/;
 
 export function stepKind(tool: string, startsAgent = false): StepKind {
   if (startsAgent) return 'agent';
+  // OpenHub's saved-secrets tool, under each engine's naming: a web request, with its site and secret as the target.
+  if (/openhub_request$/.test(tool)) return 'web';
   if (MCP.test(tool) || tool.includes(' › ')) return 'mcp';
   const n = tool.toLowerCase().replace(/[\s-]+/g, '_');
   if (/^(task|agent|subagent|spawn_agent|wait|wait_agent|close_agent|send_input|resume_agent)$/.test(n)) return 'agent';
@@ -123,6 +126,10 @@ export function stepTarget(part: Pick<ToolPart, 'title' | 'input'>, kind: StepKi
     const line = command.split('\n')[0].trim();
     return { text: line, full: command, name: line, mono: true };
   }
+  if (kind === 'web' && typeof (part.input as { secret?: unknown } | undefined)?.secret === 'string') {
+    const v = vaultStep(part.input);
+    if (v) return { text: v.target, full: v.target, name: v.target, mono: true };
+  }
   if (kind === 'web') {
     const url = typeof (part.input as { url?: unknown } | undefined)?.url === 'string' ? ((part.input as { url: string }).url) : title;
     const text = url.replace(/^https?:\/\//, '');
@@ -151,6 +158,7 @@ export function stepPhrase(kind: StepKind, tool: string, state: StepState): stri
     case 'edit':
       return WRITES.test(tool) ? words('Wrote', 'Writing', 'Write failed') : words('Edited', 'Editing', 'Edit failed');
     case 'web':
+      if (/openhub_request$/.test(tool)) return words('Used a saved secret', 'Using a saved secret', 'Saved-secret request failed');
       return WEB_SEARCH.test(tool) ? words('Searched the web', 'Searching the web', 'Web search failed') : words('Fetched', 'Fetching', 'Fetch failed');
     case 'todo':
       return words('Updated the to-do list', 'Updating the to-do list', 'To-do list update failed');

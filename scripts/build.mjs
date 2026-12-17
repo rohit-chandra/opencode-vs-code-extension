@@ -29,6 +29,15 @@ const targets = [
     mainFields: ['module', 'main'],
   },
   {
+    // The saved-secrets tool server each engine starts (see src/vault/server.ts): plain Node, no vscode.
+    ...common,
+    entryPoints: ['src/vault/server.ts'],
+    outfile: 'dist/vaultServer.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+  },
+  {
     ...common,
     entryPoints: ['webview/src/main.tsx'],
     outfile: 'dist/webview.js',

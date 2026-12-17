@@ -113,6 +113,9 @@ export class FakeHost implements ControllerHost {
   async copy(text: string): Promise<void> {
     this.copied.push(text);
   }
+  async readClipboard(): Promise<string> {
+    return this.copied.at(-1) ?? '';
+  }
   async insertIntoEditor(): Promise<void> {}
   async saveText(name: string, content: string): Promise<void> {
     this.saved.push({ name, content });

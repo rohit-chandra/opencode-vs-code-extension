@@ -1,3 +1,4 @@
+import { VAULT_LIST_TOOL, VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
 import { claudeAllSessions, claudeSessions, readClaudeSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
 import { promises as fs } from 'node:fs';
@@ -463,8 +464,15 @@ export class ClaudeCodeEngine extends LocalEngine {
     if (strict) Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
     if (strict) args.push('--strict-mcp-config');
     args.push('--permission-prompt-tool', APPROVER_TOOL);
+    // Saved secrets: OpenHub's own tool server, added only while a secret is saved. OpenHub asks
+    // the user itself (first read, every change), so Claude Code does not ask a second time.
+    const vault = this.ctx.vaultServer?.('claude-code');
+    if (vault) {
+      servers[VAULT_SERVER] = { type: 'stdio', command: vault.command, args: vault.args, env: vault.env };
+      args.push('--allowedTools', `mcp__${VAULT_SERVER}__${VAULT_TOOL}`, `mcp__${VAULT_SERVER}__${VAULT_LIST_TOOL}`);
+    }
     // `defs` is what the CLI reads itself when nothing is switched off: a server added or changed there counts too.
-    return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : defs } }, servers, strict, mode };
+    return { spec: { exe: this.exe!, args, cwd: cwd ?? this.ctx.storageDir, env, mcp: { strict, servers: strict ? servers : { ...defs, ...(vault ? { [VAULT_SERVER]: servers[VAULT_SERVER] } : {}) } } }, servers, strict, mode };
   }
 
   /** The arguments that pick the conversation: none for a new one, `--resume` (and the fork's) otherwise. */

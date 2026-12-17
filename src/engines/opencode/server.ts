@@ -1,3 +1,4 @@
+import { VAULT_SERVER } from '../../shared/vault';
 import { randomBytes } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { EngineContext } from '../../core/engine';
@@ -14,6 +15,8 @@ export interface RunningServer {
   exe?: string;
   /** Which API the server speaks: OpenCode 1 (`/session`, `/config/providers`) or OpenCode 2 (`/api/*`). */
   api: OpencodeApi;
+  /** Started with OpenHub's saved-secrets tool server in its config (`OPENCODE_CONFIG_CONTENT`). */
+  vault?: boolean;
   stop(): void;
   onExit(listener: (reason: string) => void): void;
 }
@@ -62,6 +65,11 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   env.OPENCODE_SERVER_PASSWORD = password;
   env.OPENCODE_SERVER_USERNAME = 'opencode';
   env.OPENCODE_CLIENT = 'vscode-opencode-hub';
+  // Saved secrets: OpenHub's tool server, added to the config opencode reads from the environment
+  // (OpenCode 1 and 2 both read OPENCODE_CONFIG_CONTENT), only while a secret is saved.
+  const vault = ctx.vaultServer?.('opencode');
+  const config = vault ? withVaultServer(env.OPENCODE_CONFIG_CONTENT, vault) : undefined;
+  if (config) env.OPENCODE_CONFIG_CONTENT = config;
 
   ctx.log.info(`Starting ${exe} serve in ${directory}`);
   const child = spawnCli(exe, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd: directory, env });
@@ -128,6 +136,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
     exe,
     version,
     api,
+    vault: !!config,
     stop: () => {
       if (!exited) killTree(child as ChildProcessWithoutNullStreams);
     },
@@ -176,4 +185,20 @@ export async function probe(conn: OpencodeConnection): Promise<{ version: string
 function majorOf(version: string): number {
   const n = Number.parseInt(version.replace(/^v/i, ''), 10);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** `OPENCODE_CONFIG_CONTENT` with the saved-secrets tool server added; undefined when the user's own content is not JSON. */
+export function withVaultServer(content: string | undefined, vault: { command: string; args: string[]; env: Record<string, string> }): string | undefined {
+  let config: Record<string, unknown> = {};
+  if (content?.trim()) {
+    try {
+      const parsed = JSON.parse(content) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+      config = parsed as Record<string, unknown>;
+    } catch {
+      return undefined;
+    }
+  }
+  const mcp = config.mcp && typeof config.mcp === 'object' ? (config.mcp as Record<string, unknown>) : {};
+  return JSON.stringify({ ...config, mcp: { ...mcp, [VAULT_SERVER]: { type: 'local', command: [vault.command, ...vault.args], environment: vault.env, enabled: true } } });
 }

@@ -63,6 +63,15 @@ import { WorktreeSessions } from './worktreeSessions';
 import { NO_WORKTREES } from '../shared/worktree';
 import { NO_COMPARE } from '../shared/compare';
 import type { CompareRun } from '../shared/compare';
+import { Vault } from '../core/vault';
+import type { VaultCaller, VaultTool } from '../core/vaultBridge';
+import { SecretGate, VaultBroker } from './secrets';
+import { DRAFT_MASK, maskSecrets, scanSecrets } from '../shared/secretScan';
+
+import type { ScanOptions } from '../shared/secretScan';
+import { NAME_RE } from '../shared/secretScan';
+import type { SecretDecision, SecretsView, VaultAsk } from '../shared/vault';
+import { NO_SECRETS } from '../shared/vault';
 import type { DiffSide } from './changeTracker';
 import type { AgentInfo, ApprovalMode, Attachment, AuthMethod, AuthStatus, ChatMessage, EngineEvent, EngineId, ModelInfo, ModelRef, PromptInput, ProviderInfo, QuestionRequest, ScheduledMessage, SessionInfo, SlashCommand } from '../shared/types';
 
@@ -105,6 +114,10 @@ export interface ControllerHost {
   takePendingSession(): { engine: EngineId; sessionId: string } | undefined;
   openExternal(url: string): Promise<void>;
   copy(text: string): Promise<void>;
+  /** What the clipboard holds now (to clear a copied secret only if it is still there). */
+  readClipboard(): Promise<string>;
+  /** Storage shared by every window (saved secrets' names and sites); the workspace's `state` when absent. */
+  globalState?: KeyValueStore;
   insertIntoEditor(text: string): Promise<void>;
   saveText(defaultName: string, content: string): Promise<void>;
   /** Show a text in a new, unsaved editor tab. */
@@ -171,6 +184,8 @@ const MAX_DRAFT_CHARS = 20_000;
 interface Draft {
   text: string;
   at: number;
+  /** A secret was taken out when it was kept. */
+  masked?: boolean;
 }
 /** Ids of the user's messages that were steering messages, per conversation, so the label stays. */
 const STEERED_KEY = 'steer.steered';
@@ -240,8 +255,31 @@ export class ChatController {
   readonly workflow: Workflow;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
+  /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
+  readonly vault: Vault;
+  /** The check every model-bound text goes through (see `src/ui/secrets.ts`). */
+  readonly gate: SecretGate;
+  /** Runs agents' `openhub_request` calls (see `src/ui/secrets.ts`). */
+  readonly vaultBroker: VaultBroker;
+  private readonly engines: Map<EngineId, Engine>;
+  /** Approval cards of saved-secret requests that wait for the user. */
+  private vaultWaits = new Map<string, { ask: VaultAsk; before?: string; body?: string; done: (a: 'once' | 'deny') => void }>();
+  /** Secrets saved with "This session" from a message whose session did not exist yet. */
+  private pendingBind: string[] = [];
 
-  constructor(private readonly engines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
+  constructor(rawEngines: Map<EngineId, Engine>, private readonly ledger: UsageLedger, private readonly host: ControllerHost) {
+    this.vault = new Vault(host.secrets, host.globalState ?? host.state, newId('win'));
+    this.gate = new SecretGate({ log: host.log, secrets: host.secrets, vault: this.vault, options: () => this.secretOptions(), isLocal: (e, m) => this.isLocalModel(e, m) });
+    // Every engine is used through the gate: no text reaches a model without the last check.
+    this.engines = new Map([...rawEngines].map(([id, e]) => [id, this.gate.guard(e)]));
+    const engines = this.engines;
+    this.vaultBroker = new VaultBroker({
+      log: host.log,
+      vault: this.vault,
+      sessionOf: (caller) => (caller.sessionId ? `${caller.engine}:${caller.sessionId}` : caller.engine === this.state.engine && this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined),
+      ask: (ask, detail, signal) => this.askVault(ask, detail, signal),
+      used: (name) => void this.vault.touch(name).catch(() => undefined),
+    });
     this.awake = new KeepAwake(host.log, host.awakePlatform ? host.awakePlatform() : awakePlatform());
     this.catalog = new CatalogCache(host.storageDir ? path.join(host.storageDir, 'catalog') : undefined, host.log);
     this.nextTasks = new NextTasks({
@@ -351,7 +389,21 @@ export class ChatController {
       workflow: this.workflow.initial(),
       sessionMarks: this.marks.marks,
       fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
+      secrets: NO_SECRETS,
     };
+    this.state.secrets = this.secretsView();
+    let had = this.vault.size > 0;
+    this.subscriptions.push(
+      this.vault.onDidChange(() => {
+        this.set({ secrets: this.secretsView() });
+        // The first secret saved, or the last removed: engines that start their tools once start again.
+        const has = this.vault.size > 0;
+        if (has !== had) for (const e of this.engines.values()) void e.vaultChanged?.().catch((err) => host.log.warn(`Saved secrets: ${errorMessage(err)}`));
+        had = has;
+      }),
+    );
+    // "This session" secrets of an earlier window go now.
+    void this.vault.sweep().then((gone) => gone.length && host.log.info(`Saved secrets: removed ${gone.length} kept for an earlier window's session.`), () => undefined);
     this.makeWorktreesAndCompare(host);
     for (const [id, e] of engines) this.subscriptions.push(e.onEvent((ev) => this.onEngineEvent(id, ev)));
     this.subscriptions.push(this.ledger.onDidChange(() => this.debounce('usage', 250, () => this.pushUsage())));
@@ -568,7 +620,10 @@ export class ChatController {
   /** Keeps (or, with empty text, forgets) a draft; the newest 30 are kept, each up to 20,000 characters. */
   private saveDraft(key: string, text: string): void {
     const kept = { ...(this.host.state.get<Record<string, Draft>>(DRAFTS_KEY) ?? {}) };
-    if (text.trim()) kept[key] = { text: text.slice(0, MAX_DRAFT_CHARS), at: Date.now() };
+    // A secret in an unsent draft is never written to disk: it is kept as [SECRET].
+    const o = this.secretOptions();
+    const clean = o.check ? maskSecrets(text, o, () => DRAFT_MASK) : { text, matches: [] };
+    if (text.trim()) kept[key] = { text: clean.text.slice(0, MAX_DRAFT_CHARS), at: Date.now(), ...(clean.matches.length || (kept[key]?.masked && clean.text.includes(DRAFT_MASK)) ? { masked: true } : {}) };
     else if (kept[key]) delete kept[key];
     else return;
     const newest = Object.entries(kept)
@@ -609,6 +664,7 @@ export class ChatController {
     if ((otherSession || ('activity' in patch && patch.activity !== 'idle')) && this.state.suggestion && !('suggestion' in patch)) patch = { ...patch, suggestion: undefined };
     if (otherSession || ('activity' in patch && patch.activity !== 'idle')) this.nextTasks?.cancel();
     if (otherSession && !('plan' in patch)) patch = { ...patch, plan: this.planOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
+    if (('engine' in patch || 'model' in patch || 'providers' in patch) && !('secrets' in patch) && this.gate) patch = { ...patch, secrets: this.secretsView({ ...this.state, ...patch }) };
     this.state = { ...this.state, ...patch };
     // Comparisons belong to a conversation too.
     if (otherSession && this.comparer && !('compare' in patch)) {
@@ -1658,6 +1714,7 @@ export class ChatController {
     const s = this.state.sessions.find((x) => x.id === sessionId);
     if (!(await this.host.confirm(`Delete session "${s?.title ?? sessionId}"? This cannot be undone.`, 'Delete'))) return;
     await this.guard('Could not delete the session', () => this.engine.deleteSession(sessionId));
+    void this.vault.sessionDeleted(`${this.state.engine}:${sessionId}`).catch(() => undefined);
     await this.refreshSessions();
     if (this.state.sessionId === sessionId) await this.newSession();
   }
@@ -1667,6 +1724,7 @@ export class ChatController {
     const s = this.state.otherSessions.find((x) => x.id === sessionId);
     if (!engine || !(await this.host.confirm(`Delete session "${s?.title ?? sessionId}"? This cannot be undone.`, 'Delete'))) return;
     await this.guard('Could not delete the session', () => engine.deleteSession(sessionId));
+    void this.vault.sessionDeleted(`${engineId}:${sessionId}`).catch(() => undefined);
     await this.refreshOtherSessions();
   }
 
@@ -1898,7 +1956,7 @@ export class ChatController {
 
   /* ---------------------------------------------------------------- send */
 
-  async send(rawText: string): Promise<void> {
+  async send(rawText: string, decisions?: SecretDecision[]): Promise<void> {
     // `!command` runs in the user's shell, at once, whatever the engine is doing; `\!` sends a plain "!".
     const command = shellCommand(rawText);
     if (command !== undefined) {
@@ -1912,13 +1970,167 @@ export class ChatController {
     if ((this.state.activity !== 'idle' || this.handing) && !(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) {
       // The engine may have finished without saying so: ask before making the message wait.
       if (!this.handing) await this.reconcileActivity();
-      if (this.state.activity !== 'idle' || this.handing) return this.schedule(rawText, Date.now());
+      if (this.state.activity !== 'idle' || this.handing) return this.schedule(rawText, Date.now(), decisions);
     }
+    // The secret check: what the user chose on the card is applied; anything else found is masked.
+    if (!(slash && isBuiltin(slash.name)) && this.host.workspaceTrusted()) rawText = await this.checkOutbound(rawText, decisions);
     const failed = await this.trySend(rawText);
     if (!failed) return;
     this.notify(failed.level, failed.text);
     // The message box was emptied when the message left it: give the text back instead of losing it.
     if (rawText.trim()) this.host.post({ type: 'insertText', text: rawText });
+  }
+
+  /* ------------------------------------------------------ secrets and vault */
+
+  /** `opencodeHub.secrets.*` now. */
+  private secretOptions(): ScanOptions & { check: boolean } {
+    const list = (k: string) => (this.host.config<unknown>(k, []) as unknown[]).filter((x): x is string => typeof x === 'string' && x.length > 0);
+    return { check: this.host.config<boolean>('secrets.check', true) !== false, extraPatterns: Array.isArray(this.host.config<unknown>('secrets.extraPatterns', [])) ? list('secrets.extraPatterns') : [], ignore: Array.isArray(this.host.config<unknown>('secrets.ignore', [])) ? list('secrets.ignore') : [] };
+  }
+
+  /** A model of a provider that runs on this computer (a localhost address): its messages are not checked. */
+  private isLocalModel(engine: EngineId, model: ModelRef | undefined, state: ViewState = this.state): boolean {
+    if (!model || !state || engine !== state.engine) return false;
+    return state.providers.find((p) => p.id === model.providerId)?.local === true;
+  }
+
+  private secretsView(state: ViewState = this.state): SecretsView {
+    const o = this.secretOptions();
+    const engine = this.engines.get(state.engine);
+    return {
+      check: o.check,
+      extraPatterns: [...(o.extraPatterns ?? [])],
+      ignore: [...(o.ignore ?? [])],
+      local: this.isLocalModel(state.engine, state.model, state),
+      save: engine?.vaultSupport?.() ?? { ok: true },
+      saved: this.vault.view(),
+      asks: [...this.vaultWaits.values()].map((w) => w.ask),
+    };
+  }
+
+  /** The secret settings changed. */
+  onSecretsConfigChanged(): void {
+    this.set({ secrets: this.secretsView() });
+  }
+
+  /** The check of a message that is sent now: the card's choices applied, the rest masked, saved secrets made ready. */
+  private async checkOutbound(text: string, decisions: SecretDecision[] | undefined): Promise<string> {
+    const prepared = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, this.state.attachments, decisions, { session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined }));
+    if (prepared.attachments !== this.state.attachments) this.set({ attachments: prepared.attachments });
+    return prepared.text;
+  }
+
+  /** Tell what the check did that the user did not choose; get the engine ready for a secret just saved. */
+  private async checkPrepared<T extends { text: string; attachments: Attachment[]; saved: string[]; masked: { kind: string }[]; problems: string[] }>(p: T): Promise<T> {
+    if (p.masked.length) {
+      const kinds = [...new Set(p.masked.map((m) => m.kind))];
+      this.notify('info', `Took ${p.masked.length === 1 ? `a ${kinds[0]}` : `${p.masked.length} secrets (${kinds.join(', ')})`} out of the message before it was sent. To let the agent use one, save it in Saved secrets (/ → Options).`);
+    }
+    if (p.problems.length) this.notify('warn', `Could not save: ${p.problems.join(' ')} It was masked instead.`);
+    if (p.saved.length) {
+      if (!this.state.sessionId) this.pendingBind.push(...p.saved);
+      // opencode starts its tools with its server: it starts again (idle) so the agent has the tool.
+      await this.engine.vaultChanged?.().catch((err) => this.host.log.warn(`Saved secrets: ${errorMessage(err)}`));
+    }
+    return p;
+  }
+
+  /** A call of the saved-secrets tool from any engine (through the local channel, or Direct BYOK and Copilot directly). */
+  vaultCall(caller: VaultCaller, tool: VaultTool, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    return this.vaultBroker.call(caller, tool, args, signal);
+  }
+
+  /** Show an approval card for an agent's request with a saved secret, and wait for the answer. */
+  private askVault(ask: VaultAsk, detail: { before?: string; body?: string }, signal: AbortSignal): Promise<'once' | 'deny'> {
+    return new Promise((resolve) => {
+      const done = (a: 'once' | 'deny') => {
+        if (!this.vaultWaits.delete(ask.id)) return;
+        signal.removeEventListener('abort', onAbort);
+        this.set({ secrets: this.secretsView() });
+        resolve(a);
+      };
+      const onAbort = () => done('deny');
+      if (signal.aborted) return resolve('deny');
+      signal.addEventListener('abort', onAbort);
+      this.vaultWaits.set(ask.id, { ask, ...detail, done });
+      this.set({ secrets: this.secretsView() });
+      void this.host.focusView?.().catch?.(() => undefined);
+    });
+  }
+
+  private async answerVault(id: string, answer: 'once' | 'deny' | 'see'): Promise<void> {
+    const wait = this.vaultWaits.get(id);
+    if (!wait) return;
+    if (answer !== 'see') return wait.done(answer === 'once' ? 'once' : 'deny');
+    const { ask, before, body } = wait;
+    if (!body) return this.notify('info', 'This request has no body to show.');
+    const pretty = (t: string) => {
+      try {
+        return JSON.stringify(JSON.parse(t), null, 2);
+      } catch {
+        return t;
+      }
+    };
+    if (before !== undefined) await this.host.openDiff({ content: pretty(before), label: `${ask.site}${ask.path} (now)` }, { content: pretty(body), label: `${ask.site}${ask.path} (after the ${ask.method})` }, `${ask.method} ${ask.site}${ask.path}`);
+    else await this.host.openText(pretty(body));
+  }
+
+  /** The Saved secrets panel's buttons. Values are typed into VS Code's password boxes, never into the chat. */
+  private async vaultAction(action: 'copy' | 'replace' | 'remove' | 'add', name: string | undefined): Promise<void> {
+    if (action === 'add') return this.addSecret();
+    const entry = name ? this.vault.get(name) : undefined;
+    if (!entry) return this.notify('warn', `There is no saved secret called ${name ?? '(none)'}.`);
+    if (action === 'remove') {
+      await this.vault.remove(entry.name);
+      this.vaultBroker.forget(entry.name);
+      return this.notify('info', `Removed ${entry.name}. No agent can use it any more.`);
+    }
+    if (action === 'replace') {
+      const value = await this.host.input({ title: `OpenHub: Replace ${entry.name}`, prompt: `The new value for ${entry.name} (only for ${entry.site}). It is stored encrypted by VS Code on this computer.`, password: true });
+      if (!value) return;
+      await this.vault.replace(entry.name, value);
+      return this.notify('info', `Replaced the value of ${entry.name}.`);
+    }
+    // Copy: the webview asked first (board 2b). The clipboard is cleared after 30 s if it still holds the value.
+    const value = await this.vault.value(entry.name);
+    if (!value) return this.notify('warn', `The value of ${entry.name} could not be read.`);
+    await this.host.copy(value);
+    this.notify('info', `Copied ${entry.name}. The clipboard is cleared in 30 seconds.`);
+    const timer = setTimeout(() => {
+      void this.host
+        .readClipboard()
+        .then((now) => (now === value ? this.host.copy('') : undefined))
+        .catch(() => undefined);
+    }, this.clipboardClearMs);
+    (timer as { unref?: () => void }).unref?.();
+  }
+
+  /** How long a copied secret stays on the clipboard (the tests shorten it). */
+  clipboardClearMs = 30_000;
+
+  /** Add secret…: name, site and value in VS Code's input boxes. */
+  async addSecret(): Promise<void> {
+    const name = await this.host.input({ title: 'OpenHub: Add a saved secret (1 of 3)', prompt: 'A name the agent uses for it: lowercase letters, digits and dashes (wiki-pat).', placeholder: 'wiki-pat' });
+    if (!name) return;
+    if (!NAME_RE.test(name) || this.vault.get(name)) return this.notify('warn', this.vault.get(name) ? `A secret called ${name} is saved already. Use Replace… on it.` : 'Use lowercase letters, digits and dashes for the name (up to 40).');
+    const site = await this.host.input({ title: 'OpenHub: Add a saved secret (2 of 3)', prompt: 'The one https site it may be sent to (wiki.example.com). Agents cannot use it anywhere else.', placeholder: 'wiki.example.com' });
+    if (!site) return;
+    const problem = Vault.problem(name, site);
+    if (problem) return this.notify('warn', problem);
+    const value = await this.host.input({ title: `OpenHub: Add a saved secret (3 of 3)`, prompt: `The value of ${name}. It is stored encrypted by VS Code on this computer and never shown to agents.`, password: true });
+    if (!value) return;
+    const keep = await this.host.pick<'forever' | 'session'>([
+      { label: 'Until I remove it', value: 'forever' },
+      { label: 'This session', description: 'Removed when this window closes', value: 'session' },
+    ], { title: `OpenHub: Keep ${name}` });
+    if (!keep) return;
+    try {
+      await this.vault.save({ name, site, keep, session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined }, value);
+      this.notify('info', `Saved ${name}. Agents can use it on ${site} with the openhub_request tool, without seeing it.`);
+    } catch (err) {
+      this.notify('warn', errorMessage(err));
+    }
   }
 
   /** True while a message is on its way to the engine (starting it, creating the session) and the chat is not marked busy yet. */
@@ -1966,6 +2178,7 @@ export class ChatController {
     const fresh = !this.state.sessionId;
     const sessionId = await this.ensureSession(text);
     if (!sessionId) return { level: 'error', text: 'Could not create a session.' };
+    if (this.pendingBind.length) void this.vault.bind(this.pendingBind.splice(0), `${engine.id}:${sessionId}`).catch(() => undefined);
     // Only a session that starts here, with this message, may be named automatically (once).
     const created = fresh ? this.state.sessions.find((s) => s.id === sessionId) : undefined;
     if (created) this.namer.watch(engine.id, created);
@@ -2156,21 +2369,24 @@ export class ChatController {
    * A time that is not in the future means "as soon as the chat is free": while a reply is
    * being written, that queues the message behind it.
    */
-  async schedule(rawText: string, at: number): Promise<void> {
-    const text = rawText.trim();
+  async schedule(rawText: string, at: number, decisions?: SecretDecision[]): Promise<void> {
+    let text = rawText.trim();
     if (!text && this.state.attachments.length === 0) return;
     if (!this.host.workspaceTrusted()) return this.notify('warn', 'Chat is disabled in untrusted workspaces. Trust the workspace to schedule messages.');
     const now = Date.now();
     if (!Number.isFinite(at)) return this.notify('warn', 'Pick a time to send the message.');
     if (at - now > MAX_AHEAD) return this.notify('warn', 'That is more than 60 days away. Pick a time closer to now.');
     if (this.state.scheduled.length >= MAX_SCHEDULED) return this.notify('warn', `There are already ${MAX_SCHEDULED} scheduled messages. Send or cancel some first.`);
-    const attachments = this.state.attachments;
+    let attachments = this.state.attachments;
+    const id = newId('later');
+    // Checked now, when it is kept: no raw secret is written to disk ("send anyway" values wait in Secret Storage).
+    ({ text, attachments } = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, attachments, decisions, { store: id, session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined })));
     // Pasted content travels with the message; large pastes would bloat VS Code's own storage.
     const inline = attachments.reduce((n, a) => n + (a.dataUrl?.length ?? 0) + (a.path ? 0 : (a.text?.length ?? 0)), 0);
     if (inline > MAX_SCHEDULED_INLINE) return this.notify('warn', 'The pasted content is too large to keep for later (over 1 MB). Save it as a file and attach the file instead.');
     const session = this.state.sessions.find((s) => s.id === this.state.sessionId);
     const item: ScheduledMessage = {
-      id: newId('later'),
+      id,
       engine: this.state.engine,
       sessionId: this.state.sessionId,
       sessionTitle: session?.title,
@@ -2194,6 +2410,7 @@ export class ChatController {
 
   cancelScheduled(id: string): void {
     if (this.state.scheduled.some((m) => m.id === id)) this.saveScheduled(this.state.scheduled.filter((m) => m.id !== id));
+    void this.gate.drop(id);
   }
 
   rescheduleScheduled(id: string, at: number): void {
@@ -2214,10 +2431,11 @@ export class ChatController {
   /* ------------------------------------------------- the queue, and steering */
 
   /** Change a queued message's text in place. An empty text with nothing attached takes it off the queue. */
-  updateQueued(id: string, rawText: string): void {
+  async updateQueued(id: string, rawText: string): Promise<void> {
     const item = this.state.scheduled.find((m) => m.id === id);
     if (!item) return;
-    const text = rawText.trim();
+    // An edit has no card: a secret typed into it is masked.
+    const text = (await this.checkPrepared(await this.gate.prepare(item.engine, item.model, rawText.trim(), [], undefined))).text;
     if (!text && item.attachments.length === 0) return this.cancelScheduled(id);
     this.saveScheduled(this.state.scheduled.map((m) => (m.id === id ? { ...m, text, problem: undefined } : m)));
   }
@@ -2268,13 +2486,16 @@ export class ChatController {
    * "Steer now" for the text in the message box (Ctrl+Enter during a reply). With `stop`, for
    * engines that cannot take a message mid-reply: the reply is stopped and the message goes first.
    */
-  async steer(rawText: string, stop = false): Promise<void> {
-    const text = unescapeBang(rawText).trim();
+  async steer(rawText: string, stop = false, decisions?: SecretDecision[]): Promise<void> {
+    let text = unescapeBang(rawText).trim();
     if (!text && this.state.attachments.length === 0) return;
-    if (this.state.activity === 'idle' && !this.handing) return this.send(rawText);
+    if (this.state.activity === 'idle' && !this.handing) return this.send(rawText, decisions);
     const session = this.state.sessions.find((x) => x.id === this.state.sessionId);
     const now = Date.now();
-    const item: ScheduledMessage = { id: newId('later'), engine: this.state.engine, sessionId: this.state.sessionId, sessionTitle: session?.title, text, attachments: this.state.attachments, model: this.state.model, agent: this.state.agent, effort: this.state.effort, sendAt: now, createdAt: now, queued: true };
+    const id = newId('later');
+    let attachments = this.state.attachments;
+    ({ text, attachments } = await this.checkPrepared(await this.gate.prepare(this.state.engine, this.state.model, text, attachments, decisions, { store: id, session: this.state.sessionId ? `${this.state.engine}:${this.state.sessionId}` : undefined })));
+    const item: ScheduledMessage = { id, engine: this.state.engine, sessionId: this.state.sessionId, sessionTitle: session?.title, text, attachments, model: this.state.model, agent: this.state.agent, effort: this.state.effort, sendAt: now, createdAt: now, queued: true };
     this.set({ attachments: [] });
     await this.steerItem(item, stop);
   }
@@ -2296,7 +2517,8 @@ export class ChatController {
       return void this.deliverDue();
     }
     if (!stop && this.engine.capabilities.steer && this.engine.steer) {
-      const input = { id: item.id, text: item.text, attachments: item.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
+      const back = await this.gate.restore(item.id, item.text, item.attachments, true);
+      const input = { id: item.id, text: back.text, attachments: back.attachments, model: this.state.model, agent: this.state.agent, effort: resolveEffort(this.state.effort, this.currentModel()) };
       this.saveScheduled(others);
       this.steerItems.set(item.id, item);
       this.set({ steering: [...this.state.steering, { id: item.id, sessionId: sid, text: item.text }] });
@@ -2436,8 +2658,10 @@ export class ChatController {
     if (item.effort !== this.state.effort && (!item.effort || this.currentModel()?.efforts?.some((e) => e.id === item.effort))) await this.setEffort(item.effort);
     // Off the list before it is sent, so nothing can send it twice.
     this.saveScheduled(this.state.scheduled.filter((m) => m.id !== item.id));
-    this.set({ attachments: item.attachments });
-    const failed = await this.trySend(item.text);
+    // "Send anyway" values come back from Secret Storage only now.
+    const back = await this.gate.restore(item.id, item.text, item.attachments);
+    this.set({ attachments: back.attachments });
+    const failed = await this.trySend(back.text);
     if (failed) {
       this.set({ attachments: composing });
       return fail(failed.text);
@@ -2577,6 +2801,9 @@ export class ChatController {
     if (!text.trim()) return reply({ error: 'Type a question first.', branched: false });
     if (!sessionId || !this.state.messages.some((m) => !m.id.startsWith('local_'))) return reply({ error: 'There is no conversation to ask about yet. Send a message first.', branched: false });
     if (!this.host.workspaceTrusted()) return reply({ error: 'Chat is disabled in untrusted workspaces. Trust the workspace to continue.', branched: false });
+    // The question goes through the same last check as everything else (the engine is guarded); say so here.
+    const o = this.secretOptions();
+    if (o.check && !this.isLocalModel(this.state.engine, this.state.model) && scanSecrets(`${text}\n${quote ?? ''}`, o).length) this.notify('info', 'A secret in your side question was masked before it was asked.');
     const abort = new AbortController();
     this.asides.set(requestId, abort);
     const model = this.state.model;
@@ -2919,7 +3146,7 @@ export class ChatController {
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes'): void {
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets'): void {
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -3501,13 +3728,13 @@ export class ChatController {
         return;
       case 'draftLoad': {
         const kept = this.host.state.get<Record<string, Draft>>(DRAFTS_KEY) ?? {};
-        this.host.post({ type: 'draft', key: msg.key, text: kept[msg.key]?.text ?? '' });
+        this.host.post({ type: 'draft', key: msg.key, text: kept[msg.key]?.text ?? '', ...(kept[msg.key]?.masked ? { masked: true } : {}) });
         return;
       }
       case 'send':
-        return this.send(msg.text);
+        return this.send(msg.text, decisionsOf(msg.secrets));
       case 'schedule':
-        return this.schedule(String(msg.text ?? ''), Number(msg.at));
+        return this.schedule(String(msg.text ?? ''), Number(msg.at), decisionsOf(msg.secrets));
       case 'scheduledSendNow':
         return this.sendScheduledNow(msg.id);
       case 'scheduledReschedule':
@@ -3523,7 +3750,7 @@ export class ChatController {
       case 'scheduledRestore':
         return this.restoreScheduled(msg.item);
       case 'steer':
-        return this.steer(String(msg.text ?? ''), msg.stop === true);
+        return this.steer(String(msg.text ?? ''), msg.stop === true, decisionsOf(msg.secrets));
       case 'steerQueued':
         return this.steerQueued(String(msg.id), msg.stop === true);
       case 'steerNoAsk':
@@ -3539,6 +3766,10 @@ export class ChatController {
         if (run?.logPath) return this.host.openFile(run.logPath);
         return this.notify('warn', 'The output of that command was not saved to a file.');
       }
+      case 'vaultAction':
+        return this.vaultAction(msg.action, typeof msg.name === 'string' ? msg.name : undefined);
+      case 'vaultAnswer':
+        return this.answerVault(String(msg.id), msg.answer);
       case 'aside':
         return this.askAside(Number(msg.requestId), String(msg.text ?? ''), typeof msg.quote === 'string' ? msg.quote : undefined);
       case 'asideStop':
@@ -3853,4 +4084,12 @@ function readNotify(host: Pick<ControllerHost, 'config'>): NotifySettings {
   const levels = { ...DEFAULT_NOTIFY.levels };
   for (const event of ATTENTION_EVENTS) levels[event] = notifyLevel(host.config<string>(`notifications.${event}`, DEFAULT_NOTIFY.levels[event]), DEFAULT_NOTIFY.levels[event]);
   return { levels, sound: host.config<boolean>('notifications.sound', DEFAULT_NOTIFY.sound) === true, badgeUnseen: host.config<boolean>('notifications.badgeUnseen', DEFAULT_NOTIFY.badgeUnseen) !== false };
+}
+
+/** The card's choices as the webview sent them, checked. */
+function decisionsOf(raw: unknown): SecretDecision[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((d): d is SecretDecision => !!d && typeof d === 'object' && typeof (d as SecretDecision).value === 'string' && ['save', 'mask', 'send'].includes((d as SecretDecision).action))
+    .map((d) => ({ value: d.value, action: d.action, name: typeof d.name === 'string' ? d.name : undefined, site: typeof d.site === 'string' ? d.site : undefined, keep: d.keep === 'forever' ? 'forever' : d.keep === 'session' ? 'session' : undefined }));
 }

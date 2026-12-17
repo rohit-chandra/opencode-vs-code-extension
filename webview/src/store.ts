@@ -2,6 +2,7 @@ import type { HostToWebview, ViewState, WebviewToHost } from '../../src/shared/p
 import { applyMessageEvent } from '../../src/shared/reducer';
 import { NO_WORKFLOW } from '../../src/shared/workflow';
 import type { ChatMessage } from '../../src/shared/types';
+import { NO_SECRETS } from '../../src/shared/vault';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -71,6 +72,7 @@ const EMPTY: ViewState = {
   workflow: NO_WORKFLOW,
   sessionMarks: {},
   fileLinks: 'side',
+  secrets: NO_SECRETS,
 };
 
 /** A side question as the sheet shows it. */

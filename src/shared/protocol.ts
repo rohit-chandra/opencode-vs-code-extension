@@ -9,6 +9,7 @@ import type { ModelListState } from './modelList';
 import type { PlanDoc } from './plan';
 import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
+import type { SecretDecision, SecretsView } from './vault';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -97,7 +98,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -134,6 +135,8 @@ export interface ViewState {
   sessionMarks: Record<string, SessionMark>;
   /** Where file links in replies open. Ctrl/Cmd-click always opens to the side. */
   fileLinks: FileLinkMode;
+  /** The secret check, saved secrets and the agent's requests with them that wait for the user (see `src/shared/vault.ts`). */
+  secrets: SecretsView;
 }
 
 export type HostToWebview =
@@ -150,7 +153,7 @@ export type HostToWebview =
   | { type: 'asideAnswer'; requestId: number; text?: string; error?: string; model?: string; cost?: number; tokens?: number; branched: boolean }
   | { type: 'focusInput' }
   /** The unsent text kept for `key` (engine and session), in answer to `draftLoad`; empty when there is none. */
-  | { type: 'draft'; key: string; text: string }
+  | { type: 'draft'; key: string; text: string; /** A secret was taken out of this draft when it was kept. */ masked?: boolean }
   /** The view was shown or hidden; lets the webview pause animation while nobody can see it. */
   | { type: 'visible'; visible: boolean }
   /** A short sound with a notification, when the user turned it on. */
@@ -175,9 +178,10 @@ export type WebviewToHost =
   | { type: 'keepChanges'; turnId?: string; paths?: string[] }
   /** Put changed files back to how they were before the turn (or the session); the user's later edits stay. */
   | { type: 'undoChanges'; turnId?: string; paths?: string[] }
-  | { type: 'send'; text: string }
+  /** `secrets`: what the user chose on the secret card for each secret the message has. */
+  | { type: 'send'; text: string; secrets?: SecretDecision[] }
   /** Send the message later: at `at`, or as soon as the chat is free when that time has passed. */
-  | { type: 'schedule'; text: string; at: number }
+  | { type: 'schedule'; text: string; at: number; secrets?: SecretDecision[] }
   | { type: 'scheduledSendNow'; id: string }
   | { type: 'scheduledReschedule'; id: string; at: number }
   | { type: 'scheduledCancel'; id: string }
@@ -190,7 +194,7 @@ export type WebviewToHost =
   /** Undo of Remove: put the message back. */
   | { type: 'scheduledRestore'; item: ScheduledMessage }
   /** Hand the message box's text to the agent while it works; `stop`: stop the reply first and send it next. */
-  | { type: 'steer'; text: string; stop?: boolean }
+  | { type: 'steer'; text: string; stop?: boolean; secrets?: SecretDecision[] }
   | { type: 'steerQueued'; id: string; stop?: boolean }
   /** "Don't ask again" on the Stop and send card. */
   | { type: 'steerNoAsk'; engine: EngineId; on: boolean }
@@ -319,7 +323,11 @@ export type WebviewToHost =
   | { type: 'openSettings' }
   /** Sent once the companion is on screen; tells the host which renderer the webview ended up with. */
   | { type: 'avatarReady'; renderer: 'webgl' | '2d' }
-  | { type: 'log'; level: 'info' | 'warn' | 'error'; message: string };
+  | { type: 'log'; level: 'info' | 'warn' | 'error'; message: string }
+  /** Saved secrets panel: Copy (after the webview's confirm), Replace… and Add secret… (VS Code input boxes), Remove. */
+  | { type: 'vaultAction'; action: 'copy' | 'replace' | 'remove' | 'add'; name?: string }
+  /** An agent's request with a saved secret: Allow once, Deny, or See change (opens the body or a diff). */
+  | { type: 'vaultAnswer'; id: string; answer: 'once' | 'deny' | 'see' };
 
 /**
  * Webview messages travel as JSON, which drops keys whose value is `undefined`. A patch that

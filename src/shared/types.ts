@@ -140,6 +140,8 @@ export interface ProviderInfo {
   signIn?: string;
   /** Why a stored login does not work right now (expired, revoked). */
   problem?: string;
+  /** The provider runs on this computer (a localhost address): messages to it skip the secret check. */
+  local?: boolean;
 }
 
 /** A browser sign-in the engine has started: open `url`, then wait or paste a code. */

@@ -48,6 +48,11 @@ export interface EngineContext {
   storageDir: string;
   /** Environment for spawned processes and API-key fallbacks (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
+  /**
+   * The saved-secrets tool server (`dist/vaultServer.js`) to add to the agent's MCP servers, or
+   * undefined when no secret is saved (then nothing changes). See `src/core/vaultBridge.ts`.
+   */
+  vaultServer?(engine: EngineId): { command: string; args: string[]; env: Record<string, string> } | undefined;
 }
 
 /** A model's answer to a title request, as it came, with what the call used when the engine can tell. */
@@ -139,6 +144,13 @@ export interface Engine {
   listCommands(): Promise<SlashCommand[]>;
 
   sendPrompt(sessionId: string, input: PromptInput): Promise<void>;
+  /**
+   * Whether this engine can give its agent the saved-secrets tool (`openhub_request`), and why
+   * not. Engines without this method can. The engine reads `EngineContext.vaultServer` itself.
+   */
+  vaultSupport?(): { ok: boolean; why?: string };
+  /** Saved secrets were added or all removed: an engine that starts its tools once (opencode) starts again when idle. */
+  vaultChanged?(): Promise<void>;
   /** Run an engine-defined slash command. */
   runCommand(sessionId: string, name: string, args: string, input: PromptInput): Promise<void>;
   abort(sessionId: string): Promise<void>;

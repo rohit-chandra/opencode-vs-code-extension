@@ -1,3 +1,4 @@
+import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { clipOutput } from '../../shared/steps';
 import { toEffortLevels } from '../../shared/effort';
 import { totalTokens } from '../../shared/types';
@@ -202,6 +203,15 @@ export interface OcProvider {
   /** Where opencode found the provider's credentials: `env`, `config`, `custom` or `api` (a saved login). */
   source?: string;
   models?: Record<string, OcModel>;
+  options?: { baseURL?: unknown };
+  api?: unknown;
+}
+
+/** Providers that run on this computer: a localhost base URL, or one of the local runners by id. */
+export function isLocalProvider(p: { id: string; options?: { baseURL?: unknown }; api?: unknown }): boolean {
+  const url = typeof p.options?.baseURL === 'string' ? p.options.baseURL : typeof p.api === 'string' ? p.api : undefined;
+  if (url) return isLocalHost(hostOfUrl(url));
+  return /^(?:ollama|lmstudio|lm-studio|llama\.?cpp|llamacpp|localai|vllm-local)$/i.test(p.id);
 }
 
 /**
@@ -244,7 +254,7 @@ export function mapProvider(p: OcProvider, connected: boolean, authMethods?: { t
       ...(m.cost && (m.cost.input || m.cost.output) ? { pricing: { input: m.cost.input ?? 0, output: m.cost.output ?? 0, cacheRead: m.cost.cache?.read, cacheWrite: m.cost.cache?.write }, pricingSource: 'Reported by opencode' } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { id: p.id, name: p.name || p.id, connected, models, authMethods };
+  return { id: p.id, name: p.name || p.id, connected, models, authMethods, ...(isLocalProvider(p) ? { local: true } : {}) };
 }
 
 export function mapMcp(status: Record<string, { status?: string; error?: string }>): McpServerInfo[] {

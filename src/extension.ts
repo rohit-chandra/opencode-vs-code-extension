@@ -15,6 +15,8 @@ import { DirectEngine } from './engines/direct/engine';
 import { OpencodeEngine } from './engines/opencode/engine';
 import { VscodeLmEngine } from './engines/vscodeLm/engine';
 import { McpManager } from './mcp/manager';
+import { VaultBridge } from './core/vaultBridge';
+import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
 import type { McpServerConfig } from './mcp/manager';
 import { repoSlug } from './shared/feedback';
 import { fileTarget } from './shared/sessionStates';
@@ -81,7 +83,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       delete: async (k) => context.secrets.delete(k),
     },
     storageDir: context.globalStorageUri.fsPath,
+    vaultServer: (engine) => vaultBridge.launch(engine),
   };
+
+  // Saved secrets: the tool server each engine starts talks to this window over a local channel.
+  const ref: { controller?: ChatController } = {};
+  const vaultBridge = new VaultBridge({
+    log,
+    script: path.join(context.extensionUri.fsPath, 'dist', 'vaultServer.js'),
+    active: () => (ref.controller?.vault.size ?? 0) > 0,
+    handler: (caller, tool, args, signal) => (ref.controller ? ref.controller.vaultCall(caller, tool, args, signal) : Promise.resolve({ text: 'OpenHub is still starting. Try again in a moment.', isError: true })),
+  });
+  context.subscriptions.push({ dispose: () => vaultBridge.dispose() });
 
   const mcp = new McpManager({
     log,
@@ -130,8 +143,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   awakeItem.command = 'opencodeHub.focus';
   context.subscriptions.push(awakeItem);
 
-  // Set once the controller exists; terminal and debugger events before that have nowhere to go.
-  const ref: { controller?: ChatController } = {};
+  // `ref` (above) is set once the controller exists; terminal and debugger events before that have nowhere to go.
   // The last few commands of each terminal, from VS Code's shell integration, for "Terminal output" in the + menu.
   const terminalRuns = new TerminalRuns<vscode.Terminal>();
   const reading = new Map<vscode.TerminalShellExecution, Promise<void>>();
@@ -266,6 +278,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     openExternal: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
     copy: async (text) => vscode.env.clipboard.writeText(text),
+    readClipboard: async () => vscode.env.clipboard.readText(),
+    globalState: context.globalState,
     insertIntoEditor: async (text) => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
@@ -417,6 +431,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   const controller = new ChatController(engines, ledger, host);
   ref.controller = controller;
+  // Direct BYOK and Copilot call the saved-secrets tool in this process, with the same rules.
+  mcp.setBuiltin({ server: VAULT_SERVER, active: () => controller.vault.size > 0, tools: VAULT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : 'openhub_request', args, signal) });
+  if (controller.vault.size > 0) void vaultBridge.start().catch(() => undefined);
+  context.subscriptions.push(controller.vault.onDidChange(() => controller.vault.size > 0 && void vaultBridge.start().catch(() => undefined)));
   view.controller = controller;
 
   // The open file, offered in the chat as a one-click chip (like Copilot's "current file").
@@ -543,6 +561,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     await controller.send('/doctor');
   });
   reg('opencodeHub.nextAttention', () => controller.nextAttention());
+  reg('opencodeHub.manageSecrets', async () => {
+    await host.focusView();
+    controller.showPanel('secrets');
+  });
   reg('opencodeHub.notificationSettings', async () => {
     await host.focusView();
     controller.showPanel('notifications');
@@ -637,6 +659,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
       if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
+      if (e.affectsConfiguration(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
       if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();

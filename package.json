@@ -332,7 +332,8 @@
       },
       {
         "command": "opencodeHub.fixTest",
-        "title": "OpenHub: Fix with OpenHub",
+        "title": "Fix with OpenHub",
+        "category": "OpenHub",
         "icon": "$(beaker)"
       }
     ],

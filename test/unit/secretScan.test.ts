@@ -79,10 +79,11 @@ describe('secret scanner: known formats', () => {
 
 describe('secret scanner: labelled values', () => {
   it('finds the token of the mock message, with the site and a name', () => {
-    const text = 'Yes, update the Release notes page on wiki.example.com. My token: wkp_8fK2mQ9xTzL4vR7nB1cD6hJ3';
+    const token = 'wkp' + '_8fK2mQ9xTzL4vR7nB1cD6hJ3';
+    const text = 'Yes, update the Release notes page on wiki.example.com. My token: ' + token;
     const m = one(text);
     expect(m.kind).toBe('personal access token');
-    expect(m.value).toBe('wkp_8fK2mQ9xTzL4vR7nB1cD6hJ3');
+    expect(m.value).toBe(token);
     expect(m.site).toBe('wiki.example.com');
     expect(m.name).toBe('wiki-pat');
     expect(m.saveable).toBe(true);

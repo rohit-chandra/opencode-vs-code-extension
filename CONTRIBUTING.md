@@ -9,6 +9,20 @@ npm ci
 npm run watch      # then press F5 in VS Code to launch an Extension Development Host
 ```
 
+### Secret scan before each commit
+
+`.pre-commit-config.yaml` runs [ggshield](https://github.com/GitGuardian/ggshield) on every commit and stops it if the staged changes hold a real-looking API key, token or private key. Set it up once per clone:
+
+```bash
+pip install pre-commit ggshield
+ggshield auth login   # free GitGuardian account
+pre-commit install
+```
+
+On Windows, if PowerShell says `ggshield` or `pre-commit` is not recognized, Python's Scripts folder is not on your PATH: run `py -m ggshield auth login` and `py -m pre_commit install` instead. The installed hook remembers where Python is, so commits are checked either way. The hook scans only staged changes, so `pre-commit run --all-files` does not check the whole repository. To scan every file once, run `ggshield secret scan path -r -y .` (or `py -m ggshield secret scan path -r -y .`); `ggshield secret scan repo .` scans the whole git history.
+
+A blocked commit names the file and line. Move the value out (an environment variable, or VS Code Secret Storage) and commit again. Tests that need a fake key build it at run time, for example `'gh' + 'p_' + r(36)` or `'wkp' + '_8fK2…'`, so no scanner sees a whole token in the file; don't add folder-wide ignores. If ggshield flags a value you are sure is fake, `ggshield secret ignore --last-found` ignores that one value only. GitGuardian also scans what reaches GitHub, so a commit made without the hook is still caught there.
+
 Before opening a pull request, run `npm run lint`, `npm run typecheck` and `npm test`. If you touched an engine, also run `npm run test:e2e`; if you touched the chat view, `npm run test:ui` and look at the screenshots in `test-results/ui/`.
 
 ## Ground rules

@@ -402,6 +402,7 @@ export class ChatController {
       workflow: this.workflow.initial(),
       sessionMarks: this.marks.marks,
       fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
+      changesCardOpen: host.config<boolean>('changes.cardStartsOpen', false) === true,
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
     };
@@ -3242,7 +3243,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }

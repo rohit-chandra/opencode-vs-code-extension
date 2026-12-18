@@ -141,6 +141,8 @@ export interface ViewState {
   sessionMarks: Record<string, SessionMark>;
   /** Where file links in replies open. Ctrl/Cmd-click always opens to the side. */
   fileLinks: FileLinkMode;
+  /** The changed-files card under a turn starts open (`opencodeHub.changes.cardStartsOpen`); otherwise it starts folded to one line. */
+  changesCardOpen: boolean;
   /** The secret check, saved secrets and the agent's requests with them that wait for the user (see `src/shared/vault.ts`). */
   secrets: SecretsView;
   /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */

@@ -291,11 +291,11 @@ The reply has ended and `gh run watch` still runs: a strip says what the turn wa
 #### See what a turn changed
 <sub>Since v0.26 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
 
-"Changed 3 files +42 −7" under the answer, on every engine. Click a file for a VS Code diff of it before and after the turn; point at it for **Keep** or **Undo**. **Undo all** asks first and keeps your own later edits.
+"Changed 16 files +415 −15" under the answer, on every engine, folded to one line with **Keep all** and **Review** (since v0.30). Open it for the files, each with **Keep** and **Undo**; click one for a VS Code diff of it before and after the turn. **Undo all…** asks in the card's last row and keeps your own later edits. A turn you have decided on becomes a quiet "✓ Kept 16 files" line.
 
-<img src="images/features/changes-card.png" alt="Changed 3 files +42 −7 under a reply, with Review, Undo all, and Keep and Undo on a file">
+<img src="images/features/changes-card.png" alt="Changed 16 files +415 −15 · 13 to review, with Keep all and Review, opened: three files kept and dimmed, the others with Keep and Undo, and Undo all at the bottom">
 
-<img src="images/features/changes-undo-all.png" alt="Undo all asking to put back three files, naming them, with Undo all and Cancel">
+<img src="images/features/changes-undo-all.png" alt="The card's last row asking: Undo all 16 files? They go back as they were before this turn. Cancel, Undo all">
 
 </td>
 <td width="50%" valign="top">

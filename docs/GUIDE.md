@@ -573,12 +573,15 @@ When VS Code closes or reloads while a reply is running, OpenHub remembers it. W
 
 ### Review changes
 
-When a turn has changed files, a card under its answer lists them: **Changed 3 files +42 −7**, then each file with its folder and how many lines it gained and lost. Older turns fold the card into that one line; click it to open the list again.
+When a turn has changed files, a card under its answer says so in one line: **Changed 3 files +42 −7**, with **Keep all** and **Review** on the right. Click the line to open the list: each file with its folder and how many lines it gained and lost. Click it again to fold it. Each turn's card stays open or folded as you left it while the session is open. Once you have decided on some files the line adds how many are left ("· 2 to review"). In a narrow panel "to review" goes first, then the word "Changed".
 
 - **Click a file** to open it as a diff in the editor: on the left the file as it was before the turn (read-only), on the right the file on disk, which you can edit. VS Code's own arrows between the two sides take back one block at a time.
-- **Point at a file** for **Keep** (✓) and **Undo** (↶). Keep only marks the file as reviewed: nothing is committed or staged. Undo puts the file back as it was before the turn; a file the turn created goes to the bin.
+- **Keep** (✓) and **Undo** (↶) are on every file of the opened list, and `Tab` reaches them. Keep only marks the file as reviewed: nothing is committed or staged. Undo puts the file back as it was before the turn; a file the turn created goes to the bin. A kept file says "kept" and dims; you can still undo it. A long list scrolls after about ten files.
+- **Keep all** marks every file of the turn you have not decided on as kept, and folds the card.
 - **Review** opens the first file you have not decided on. While a review is open the diff editor's title bar has **Keep This File**, **Undo This File**, **Previous Changed File** and **Next Changed File**, and the status bar says "OpenHub · reviewing 1 of 3" (click it to open the file again). Keep or Undo moves on to the next file, and the review ends when every file has one or the other.
-- **Undo all** asks first and names the files.
+- **Undo all…** is in the last row of the opened card. It asks there first: "Undo all 3 files? They go back as they were before this turn." **Undo all** does it, **Cancel** leaves everything as it is.
+- **When every file is decided** the card becomes a quiet line without a box: "✓ Kept 3 files +42 −7", "Undid 3 files", or "Kept 2 · undid 1". Click it to see the files again or to Undo all.
+- To have the newest turn's card open with its files, as before v0.30, turn on `opencodeHub.changes.cardStartsOpen`.
 - **Session changes** (`/` menu → **Review session changes**, or **OpenHub: Review Session Changes**) lists every file the agent changed in the session, with the turns that touched it and whether you kept it, undid it or still have to look at it. **Whole session**, **Last turn** and **To review** switch the list; **Review N files**, **Keep all** and **Undo all…** work on what is shown.
 
 If you edited a file after the agent did, Undo takes back only the agent's lines and keeps yours. Where you both changed the same lines nothing is written: the diff opens, and you choose there.
@@ -1243,6 +1246,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.budget.perProvider` | `{}` | Optional monthly limits by provider id, e.g. `{ "anthropic": 30 }` |
 | `opencodeHub.tests.offerFix` | `true` | Card in the chat after a failing test run in the terminal (see [Failing tests](#failing-tests)) |
 | `opencodeHub.goal.check` | `""` | Check command `/goal` offers; empty: `npm test` when package.json has a test script |
+| `opencodeHub.changes.cardStartsOpen` | `false` | Changed files card: start open. On: the newest turn's card opens with its files listed. Off: every card is one line until you click it |
 | `opencodeHub.fileLinks.open` | `side` | Where file links in replies open: `here`, `side` or `preview`. Ctrl/Cmd-click always opens to the side |
 | `opencodeHub.editor.quickFix` | `true` | Offer *Fix with OpenHub* in the lightbulb menu |
 | `opencodeHub.systemPrompt` | | Extra instructions for Direct BYOK and Copilot |

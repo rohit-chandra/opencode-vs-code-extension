@@ -4374,7 +4374,7 @@ await test('Keep computer awake: the "/" menu and the header chip', async () => 
   await t.page.close();
 });
 
-await test('review changes: the card under a turn, Keep / Undo / Review, older turns fold, the session sheet', async () => {
+await test('review changes: the card under a turn, folded to one line, Keep / Undo / Review, the session sheet', async () => {
   const t = await open();
   const now = Date.now();
   const files = [
@@ -4386,12 +4386,17 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
   const changes = { turns: [{ turnId: 't0', files, review: {}, at: now }], session: files.map((f) => ({ ...f, turns: ['t0'] })) };
   await t.host({ type: 'state', state: { ...state, changes } });
   await t.page.waitForSelector('.change-card');
+  // Folded: one line with Keep all and Review, no files.
   assert.equal((await t.text('.change-head .change-title')).trim(), 'Changed 3 files');
   assert.equal((await t.text('.change-head .change-counts')).trim(), '+42 −7');
-  assert.deepEqual(await t.page.$$eval('.change-card .change-name', (els) => els.map((e) => e.textContent.trim())), ['vat.ts src/invoices', 'refund.ts src/refunds', 'rounding.test.ts test/refunds']);
+  assert.equal(await t.page.$eval('.change-toggle', (el) => el.getAttribute('aria-expanded')), 'false');
+  assert.equal(await t.page.$('.change-card .change-row'), null);
   // The card is under the turn's answer.
   assert.ok(await t.page.$eval('.change-card', (el) => el.previousElementSibling?.classList.contains('turn')));
-  await t.page.hover('.change-card .change-row');
+  await t.page.click('.change-toggle');
+  await t.page.waitForSelector('.change-card .change-row');
+  assert.deepEqual(await t.page.$$eval('.change-card .change-name', (els) => els.map((e) => e.textContent.trim())), ['vat.ts src/invoices', 'refund.ts src/refunds', 'rounding.test.ts test/refunds']);
+  await sleep(550);
   await t.shot('85-changes-card');
   await t.clearPosted();
   await t.page.click('.change-card .change-row .change-open');
@@ -4402,30 +4407,29 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
     { type: 'reviewChanges', turnId: 't0' },
   ]);
   assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 't0', paths: ['src/invoices/vat.ts'] }]);
-  // Undo all asks first, naming the files.
-  await t.page.click('.change-card .change-head .btn.quiet');
-  await t.page.waitForSelector('.change-card .change-confirm');
-  assert.match(await t.text('.change-confirm'), /Put back 3 files .*vat\.ts, refund\.ts, rounding\.test\.ts.*Your own later edits stay/);
+  // Undo all asks first, in the card's last row.
+  await t.page.click('.change-card .change-undo-all');
+  await t.page.waitForSelector('.change-card .change-foot.confirming');
+  assert.equal(await t.text('.change-foot .change-foot-text'), 'Undo all 3 files? They go back as they were before this turn.');
+  await sleep(550);
   await t.shot('86-changes-undo-all');
-  await t.page.click('.change-confirm .btn.primary');
+  await t.page.click('.change-foot .change-undo-yes');
   assert.deepEqual(await t.posted('undoChanges'), [{ type: 'undoChanges', turnId: 't0' }]);
   // The review marks show on the rows; the open file is marked too.
   await t.host({ type: 'patch', patch: { changes: { ...changes, turns: [{ ...changes.turns[0], review: { 'src/invoices/vat.ts': 'kept' } }], reviewing: { turnId: 't0', path: 'src/refunds/refund.ts', index: 1, total: 3 } } } });
-  assert.equal(await t.text('.change-card .change-row:nth-child(1) .change-mark.kept'), 'Kept');
+  assert.equal(await t.text('.change-card .change-row:nth-child(1) .change-mark.kept'), 'kept');
   assert.equal(await t.text('.change-card .change-row:nth-child(2) .change-mark.open'), 'open');
+  assert.match(await t.text('.change-head .change-left'), /· 2 to review/);
 
-  // A newer turn with changes: the older card folds into one line that opens it again.
+  // A newer turn with changes: it starts folded too, and the older card stays as the user left it.
   const more = [
     { id: 'u2', sessionId: 'ses_1', role: 'user', createdAt: now - 5_000, parts: [{ id: 'u2p', type: 'text', text: 'Also round per line.' }] },
     { id: 'r2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 4_000, completedAt: now - 1_000, model: state.model, parts: [{ id: 'r2p', type: 'text', text: 'Done: VAT is rounded per invoice line now.' }] },
   ];
   const second = { turnId: 'u2', files: [{ path: 'src/invoices/vat.ts', status: 'M', added: 5, removed: 2 }], review: {}, at: now };
   await t.host({ type: 'patch', patch: { messages: [...state.messages, ...more], changes: { turns: [changes.turns[0], second], session: changes.session } } });
-  await t.page.waitForSelector('.change-fold');
-  assert.equal(await t.page.$$eval('.change-card', (els) => els.length), 1);
-  assert.match(await t.text('.change-fold'), /^Changed 3 files\s*\+42 −7$/);
-  await t.page.click('.change-fold');
   await t.page.waitForFunction(() => document.querySelectorAll('.change-card').length === 2);
+  assert.deepEqual(await t.page.$$eval('.change-toggle', (els) => els.map((e) => e.getAttribute('aria-expanded'))), ['true', 'false']);
 
   // The session sheet, from the "/" menu.
   await menuRow(t, 'changes');

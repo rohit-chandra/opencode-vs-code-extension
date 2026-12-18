@@ -75,6 +75,7 @@ const EMPTY: ViewState = {
   workflow: NO_WORKFLOW,
   sessionMarks: {},
   fileLinks: 'side',
+  changesCardOpen: false,
   secrets: NO_SECRETS,
   guard: GUARD_DEFAULT,
 };

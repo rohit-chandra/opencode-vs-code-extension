@@ -47,7 +47,7 @@ function StatusIcon({ f }: { f: FileChange }) {
 
 function Mark({ mark }: { mark: ReviewMark | undefined }) {
   if (!mark) return null;
-  return <span class={`change-mark ${mark}`}>{mark === 'kept' ? 'Kept' : 'Undone'}</span>;
+  return <span class={`change-mark ${mark}`}>{mark === 'kept' ? 'kept' : 'undone'}</span>;
 }
 
 function FileName({ f }: { f: FileChange }) {
@@ -60,7 +60,7 @@ function FileName({ f }: { f: FileChange }) {
   );
 }
 
-/** "Undo 3 files?" before anything is put back. */
+/** "Undo 3 files?" before anything is put back (the session sheet). */
 function ConfirmUndo({ files, onYes, onNo }: { files: FileChange[]; onYes: () => void; onNo: () => void }) {
   const names = files.map((f) => splitPath(f.path).name);
   return (
@@ -81,26 +81,27 @@ function ConfirmUndo({ files, onYes, onNo }: { files: FileChange[]; onYes: () =>
   );
 }
 
-/** A changed file in the card or the sheet: click opens the diff; hover offers Keep and Undo. */
+/** A changed file in the card or the sheet: click opens the diff; Keep and Undo are always there. */
 function FileRow({ f, turnId, mark, open, sub }: { f: FileChange; turnId?: string; mark?: ReviewMark; open: boolean; sub?: string }) {
+  const { name } = splitPath(f.path);
   return (
-    <li class={`row change-row ${open ? 'active' : ''}`}>
+    <li class={`row change-row ${open ? 'active' : ''} ${mark ? `decided ${mark}` : ''}`}>
       <StatusIcon f={f} />
       <button type="button" class="row-main change-open" title={`Open ${f.path} as a diff`} onClick={() => send({ type: 'reviewChanges', turnId, path: f.path })}>
         <FileName f={f} />
         {sub && <span class="row-sub">{sub}</span>}
       </button>
       {open && <span class="change-mark open">open</span>}
-      <Mark mark={mark} />
       {f.binary ? <span class="change-dir">binary</span> : <Counts added={f.added} removed={f.removed} />}
-      <span class="row-actions">
+      <Mark mark={mark} />
+      <span class="row-actions change-row-actions">
         {mark !== 'kept' && (
-          <button type="button" class="icon-btn change-keep" title="Keep" aria-label={`Keep ${f.path}`} onClick={() => send({ type: 'keepChanges', turnId, paths: [f.path] })}>
+          <button type="button" class="icon-btn change-keep" title={`Keep ${name}`} aria-label={`Keep ${f.path}`} onClick={() => send({ type: 'keepChanges', turnId, paths: [f.path] })}>
             <IconCheck size={13} />
           </button>
         )}
         {mark !== 'undone' && (
-          <button type="button" class="icon-btn change-undo" title="Undo: put it back as it was" aria-label={`Undo ${f.path}`} onClick={() => send({ type: 'undoChanges', turnId, paths: [f.path] })}>
+          <button type="button" class="icon-btn change-undo" title={`Undo ${name}: put it back as it was`} aria-label={`Undo ${f.path}`} onClick={() => send({ type: 'undoChanges', turnId, paths: [f.path] })}>
             <IconRewind size={13} />
           </button>
         )}
@@ -109,63 +110,113 @@ function FileRow({ f, turnId, mark, open, sub }: { f: FileChange; turnId?: strin
   );
 }
 
+/** Whether each turn's card is open, by turn: kept while the view lives, so a re-render does not fold it again. */
+const cardOpen = new Map<string, boolean>();
+
+/** "3 files", "1 file" */
+const filesWord = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
+
+/** The quiet line of a turn whose files are all decided: "Kept 16 files", "Undid 16 files", "Kept 12 · undid 4". */
+export function decidedTitle(kept: number, undone: number): string {
+  if (undone === 0) return `Kept ${filesWord(kept)}`;
+  if (kept === 0) return `Undid ${filesWord(undone)}`;
+  return `Kept ${kept} · undid ${undone}`;
+}
+
 /**
- * Under a finished turn's answer: the files it changed. The newest turn with changes shows its
- * files; older ones fold to one line that opens them.
+ * Under a finished turn's answer: the files it changed, folded to one line ("Changed 16 files",
+ * Keep all, Review) that opens the list. Once every file is kept or undone it is a quiet line.
  */
 export function TurnChangesCard({ replyId, userId }: { replyId: string; userId?: string }) {
   const changes = useChanges();
-  const [open, setOpen] = useState<boolean | undefined>(undefined);
+  const [, rerender] = useState(0);
   const [confirming, setConfirming] = useState(false);
   if (changes.turns.length === 0) return null;
   const turnId = userId ?? turnOf(replyId);
   const turn = turnId ? changes.turns.find((t) => t.turnId === turnId) : undefined;
   if (!turn || turn.files.length === 0) return null;
   const newest = changes.turns[changes.turns.length - 1] === turn;
-  const expanded = open ?? newest;
   const sum = totals(turn.files);
   const count = turn.files.length;
-  const title = `Changed ${count} ${count === 1 ? 'file' : 'files'}`;
   const left = turn.files.filter((f) => !turn.review[f.path]);
   const undoable = turn.files.filter((f) => turn.review[f.path] !== 'undone');
-  if (!expanded) {
-    return (
-      <button type="button" class="change-fold" aria-expanded={false} onClick={() => setOpen(true)}>
-        <IconChevron size={12} class="change-fold-chev" />
-        <span>{title}</span>
-        <Counts {...sum} />
-        {left.length === 0 && <span class="change-fold-done">reviewed</span>}
-      </button>
-    );
-  }
+  const kept = turn.files.filter((f) => turn.review[f.path] === 'kept').length;
+  const done = left.length === 0;
+  const expanded = cardOpen.get(turn.turnId) ?? (store.state.changesCardOpen && newest && !done);
+  const setOpen = (v: boolean) => {
+    cardOpen.set(turn.turnId, v);
+    if (!v) setConfirming(false);
+    rerender((n) => n + 1);
+  };
+  const undoAll = () => {
+    setConfirming(false);
+    send({ type: 'undoChanges', turnId: turn.turnId });
+  };
   return (
-    <div class="change-card" data-turn-changes={turn.turnId}>
+    <div class={`change-card ${done ? 'done' : ''} ${expanded ? 'open' : ''}`} data-turn-changes={turn.turnId}>
       <div class="change-head">
-        {!newest && (
-          <button type="button" class="icon-btn change-collapse" aria-label="Fold the list of changed files" aria-expanded={true} onClick={() => setOpen(false)}>
-            <IconChevron size={12} />
-          </button>
-        )}
-        <span class="change-title">{title}</span>
-        <Counts {...sum} />
-        <span class="spacer" />
-        {left.length > 0 && (
-          <button type="button" class="btn small primary" onClick={() => send({ type: 'reviewChanges', turnId: turn.turnId })}>
-            Review
-          </button>
-        )}
-        {undoable.length > 0 && (
-          <button type="button" class="btn small quiet" onClick={() => setConfirming(true)}>
-            Undo all
-          </button>
+        <button type="button" class="change-toggle" aria-expanded={expanded} title={expanded ? 'Fold the list of changed files' : `Show the ${filesWord(count)}`} onClick={() => setOpen(!expanded)}>
+          <IconChevron size={12} class="change-chev" />
+          {done ? (
+            <>
+              <span class={`change-done-icon ${kept ? 'kept' : 'undone'}`} aria-hidden="true">
+                {kept ? <IconCheck size={13} /> : <IconRewind size={13} />}
+              </span>
+              <span class="change-title">{decidedTitle(kept, count - kept)}</span>
+            </>
+          ) : (
+            <span class="change-title">
+              <span class="change-verb">Changed </span>
+              {filesWord(count)}
+            </span>
+          )}
+          <Counts {...sum} />
+          {!done && left.length < count && <span class="change-left">· {left.length} to review</span>}
+        </button>
+        {!done && (
+          <span class="change-head-actions">
+            <button type="button" class="btn small change-keep-all" onClick={() => (setOpen(false), send({ type: 'keepChanges', turnId: turn.turnId, paths: left.map((f) => f.path) }))}>
+              Keep all
+            </button>
+            <button type="button" class="btn small primary change-review" onClick={() => send({ type: 'reviewChanges', turnId: turn.turnId })}>
+              Review
+            </button>
+          </span>
         )}
       </div>
-      {confirming && <ConfirmUndo files={undoable} onNo={() => setConfirming(false)} onYes={() => (setConfirming(false), send({ type: 'undoChanges', turnId: turn.turnId }))} />}
-      <ul class="list change-list">
-        {turn.files.map((f) => (
-          <FileRow key={f.path} f={f} turnId={turn.turnId} mark={turn.review[f.path]} open={changes.reviewing?.turnId === turn.turnId && changes.reviewing.path === f.path} />
-        ))}
-      </ul>
+      {expanded && (
+        <>
+          <ul class="list change-list">
+            {turn.files.map((f) => (
+              <FileRow key={f.path} f={f} turnId={turn.turnId} mark={turn.review[f.path]} open={changes.reviewing?.turnId === turn.turnId && changes.reviewing.path === f.path} />
+            ))}
+          </ul>
+          <div class={`change-foot ${confirming ? 'confirming' : ''}`} role={confirming ? 'alertdialog' : undefined} aria-label={confirming ? 'Undo the changes' : undefined}>
+            {confirming ? (
+              <>
+                <span class="change-foot-text">
+                  {undoable.length === 1 ? `Undo ${splitPath(undoable[0].path).name}? It goes back as it was before this turn.` : `Undo all ${undoable.length} files? They go back as they were before this turn.`}
+                </span>
+                <button type="button" class="btn small" onClick={() => setConfirming(false)}>
+                  Cancel
+                </button>
+                <button type="button" class="btn small danger change-undo-yes" onClick={undoAll}>
+                  {undoable.length === 1 ? 'Undo' : 'Undo all'}
+                </button>
+              </>
+            ) : (
+              <>
+                <span class="change-foot-text muted">Keep only marks a file as reviewed. Nothing is committed.</span>
+                {undoable.length > 0 && (
+                  <button type="button" class="change-undo-all" onClick={() => setConfirming(true)}>
+                    Undo all…
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

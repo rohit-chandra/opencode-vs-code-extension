@@ -20,7 +20,7 @@ import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
-import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useStore, useTick } from './hooks';
+import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useStore, useTick } from './hooks';
 import { IconAwake, IconBranch, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef } from '../../src/shared/types';
@@ -135,6 +135,7 @@ function AccountPrompt({ s, bar }: { s: ViewState; bar?: boolean }) {
 
 export function App() {
   const s = useStore();
+  useFitMenus();
   const [panel, setPanel] = useState<PanelName>('none');
   // The "+" menu of the header (New session, New session in a worktree), where worktrees can be made.
   const [newMenu, setNewMenu] = useState(false);

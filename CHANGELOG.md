@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.28.1
+
+Every popup keeps a way out, however short the chat panel is.
+
+- **The secret card has a close button.** **×** and `Esc` close it like **Edit message**: nothing is sent or saved, the message stays and the token is selected. `Esc` there no longer reaches the message box, where it would stop a running reply. In a short panel the choices scroll and the title and buttons stay in view; before, the buttons scrolled away and there was no way out.
+- **MCP forms** ("jira needs a few details") keep **Send**, **Decline** and **Cancel the call** in view. A long form was taller than the space above the message box, so its buttons were hidden even at a normal panel height.
+- **Questions from the agent** and approvals keep their buttons (**Back**, **Next**, **Skip**, **Deny**) in view, and two cards no longer squeeze each other: each keeps its size and the area scrolls between them.
+- **Menus stay on screen.** The `+` menu, Send later, and the agent and approval menus fit the room they have and scroll, instead of opening past the top of a short panel.
+- **Sessions that need you** and **Side question** keep their buttons in view when their text is long.
+
 ## v0.28.0
 
 Work with agents without handing them your secrets: a check before anything is sent, a way to let an agent use a token it never sees, engines that start without your secret variables, protected files and a guard for dangerous commands. Plus the rest of the ideas from the other chat extensions: a monthly budget, the debugger and failing tests as context, goal mode, and sessions that pick up after a reload. What these protect, and what they don't, is in [SECURITY.md](SECURITY.md#what-openhub-protects-and-what-it-doesnt).

@@ -518,9 +518,9 @@ The prompt it was given, then every step it took with its output, exactly like a
 #### A secret check before sending
 <sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
 
-When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**. The check runs on your computer.
+When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**; **×** or `Esc` closes it without sending. The check runs on your computer.
 
-<img src="images/features/secret-card.png" alt="Your message has a personal access token: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
+<img src="images/features/secret-card.png" alt="Your message has a personal access token, with a close button: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
 
 </td>
 <td width="50%" valign="top">

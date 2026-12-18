@@ -266,3 +266,48 @@ export function useFitAbove(root: { current: HTMLElement | null }): void {
     return () => (ro.disconnect(), window.removeEventListener('resize', fit));
   }, []);
 }
+
+/**
+ * Keeps every small menu (`.menu`, `.popup`) inside the view: in a short panel one that opens above
+ * the message box used to start past the top, where its first rows could not be reached. When a menu
+ * appears, or the view or the menu changes size, its height is capped at the room it has on the side
+ * it opens to, and its list scrolls. The "/" menu and the model picker do this themselves (useFitAbove).
+ */
+export function useFitMenus(): void {
+  useLayoutEffect(() => {
+    const MARGIN = 8;
+    const fit = (el: HTMLElement) => {
+      if (!el.isConnected || el.classList.contains('oh-pop')) return;
+      el.style.maxHeight = '';
+      const r = el.getBoundingClientRect();
+      if (r.height === 0) return;
+      const anchor = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+      const above = anchor ? r.top + r.height / 2 < anchor.top + anchor.height / 2 : r.bottom > innerHeight / 2;
+      const room = Math.floor(above ? r.bottom - MARGIN : innerHeight - MARGIN - r.top);
+      if (r.height <= room) return;
+      el.style.maxHeight = `${Math.max(POP_MIN_HEIGHT, room)}px`;
+      el.style.overflowY = 'auto';
+    };
+    const sizes = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
+    const watched = new Set<HTMLElement>();
+    const scan = () => {
+      for (const el of document.querySelectorAll<HTMLElement>('.menu, .popup')) {
+        if (watched.has(el)) continue;
+        watched.add(el);
+        sizes.observe(el);
+        fit(el);
+      }
+      for (const el of watched) {
+        if (el.isConnected) continue;
+        watched.delete(el);
+        sizes.unobserve(el);
+      }
+    };
+    const added = new MutationObserver(scan);
+    added.observe(document.body, { childList: true, subtree: true });
+    const all = () => watched.forEach(fit);
+    window.addEventListener('resize', all);
+    scan();
+    return () => (added.disconnect(), sizes.disconnect(), window.removeEventListener('resize', all));
+  }, []);
+}

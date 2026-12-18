@@ -416,7 +416,7 @@
   },
   "secret-card": {
     "screenshot": "s-secret-card",
-    "from": 0.263,
+    "from": 0.237,
     "to": 1
   },
   "selection": {

@@ -1038,6 +1038,33 @@ kbd {
   border-radius: var(--oh-radius);
   background: var(--oh-surface);
   padding: 9px 10px;
+  /* A card never grows past the approvals area, so its buttons can't fall below it; the card scrolls inside instead. */
+  max-height: calc(45vh - 4px);
+  overflow-y: auto;
+  flex: none;
+}
+/* The way out of a card (Send, Skip, Deny, Cancel the call) stays in view while the rest scrolls. */
+.request .request-actions {
+  position: sticky;
+  bottom: -9px;
+  z-index: 1;
+  margin-inline: -10px;
+  margin-bottom: -9px;
+  padding: 8px 10px 9px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+}
+.mcp-form .request-actions,
+.question-card .request-actions {
+  border-top: 1px solid var(--oh-border);
+}
+.mcp-form > .mcp-form-head,
+.question-card > .question-top {
+  position: sticky;
+  top: -9px;
+  z-index: 1;
+  margin: -9px -10px 0;
+  padding: 9px 10px 6px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
 }
 .request-title {
   font-weight: 600;
@@ -4675,6 +4702,19 @@ button.agent-node.selected {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 7px;
+  /* In a short panel the banner scrolls: its head and each session's buttons stay in view. */
+  position: sticky;
+  bottom: 0;
+  margin-inline: -10px;
+  margin-bottom: -8px;
+  padding: 0 10px 8px;
+  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
+}
+.att-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
 }
 .att-more {
   display: block;
@@ -4960,6 +5000,14 @@ button.agent-node.selected {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.aside-item:last-child .aside-actions {
+  /* The newest answer's buttons stay in view while it scrolls. */
+  position: sticky;
+  bottom: -10px;
+  margin-bottom: -10px;
+  padding: 6px 0 10px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
 }
 .aside-item {
   display: flex;

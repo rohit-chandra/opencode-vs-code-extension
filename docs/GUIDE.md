@@ -357,7 +357,7 @@ When you press Send, OpenHub looks for tokens, keys and passwords in the message
 - **Mask it.** The token is replaced with `[SECRET: <kind> removed]`. The agent can't use it.
 - **Send anyway.** The model sees the token. It stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
 
-**Edit message** closes the card and selects the token in the message box. With several secrets each gets its own row of choices.
+**Edit message**, the **×** at the top of the card, or `Esc` closes the card without sending or saving anything, and selects the token in the message box so you can delete it. `Esc` here only closes the card: it doesn't stop a reply that is running. With several secrets each gets its own row of choices. In a short panel the choices scroll, and the card's title and buttons stay in view.
 
 Save is greyed, with the reason, when it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
 
@@ -818,6 +818,8 @@ An MCP server can ask you for details in the middle of a tool call (MCP *elicita
 - **Decline**: the call goes on without the details.
 - **Cancel the call**: the tool call ends.
 
+A long form scrolls inside its card; the title and **Send**, **Decline** and **Cancel the call** stay in view.
+
 Only what you type in the form goes to that server, and nothing of it is saved. The form waits as long as you need (the tool call's own time limit is paused meanwhile); **Stop** cancels it.
 
 | Engine | Forms from MCP servers |
@@ -903,6 +905,8 @@ Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval c
 ### Questions from the agent
 
 When a request is vague, or a decision is yours to make, the model can ask before it goes on. Its questions appear above the message box **one at a time**: pick one of the options (several where the question allows it), or **type an answer of your own** in the box under them. **Next** moves on, **Back** changes an earlier answer, and nothing is sent until the last question is answered. **Skip** tells the model to carry on with its own judgement.
+
+In a short panel the options scroll and **Back**, **Next** and **Skip** stay in view. The agent waits for your answer, so these cards have no close button and `Esc` doesn't answer for you: **Skip**, **Deny** or **Cancel the call** is the way out.
 
 Questions are not approvals, so they are shown in Auto mode too.
 

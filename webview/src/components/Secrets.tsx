@@ -7,7 +7,7 @@ import { scanOutbound, scanSecrets, secretsTitle, siteOf } from '../../../src/sh
 import type { OutboundMatch } from '../../../src/shared/secretScan';
 import { VAULT_NAME, agoText } from '../../../src/shared/vault';
 import type { SecretDecision, VaultAsk } from '../../../src/shared/vault';
-import { IconCopy, IconKey, IconShield, IconWarn } from '../icons';
+import { IconClose, IconCopy, IconKey, IconShield, IconWarn } from '../icons';
 import { send } from '../store';
 import { Sheet } from './Panels';
 import '../styles/secrets.css';
@@ -61,11 +61,25 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
   const label = choices.size > 1 ? (danger ? 'Send anyway' : 'Send') : rows[0].choice === 'save' ? 'Save and send' : rows[0].choice === 'mask' ? 'Mask and send' : 'Send anyway';
   const go = () => onSend(matches.map((m, i) => ({ value: m.value, action: rows[i].choice, ...(rows[i].choice === 'save' ? { name: rows[i].name, site: siteOf(rows[i].site) ?? rows[i].site, keep: rows[i].keep } : {}) })));
   const many = matches.length > 1;
+  // Esc closes the card like Edit message, wherever the focus is: before the message box sees it, where Esc would stop a reply.
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onEdit();
+    };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [onEdit]);
   return (
     <div class="secret-card" role="dialog" aria-label={secretsTitle(matches)}>
       <div class="secret-title">
         <IconKey size={15} />
         <span>{secretsTitle(matches)}</span>
+        <button type="button" class="icon-btn secret-close" aria-label="Close" title="Close (Esc): nothing is sent or saved" onClick={onEdit}>
+          <IconClose />
+        </button>
       </div>
       {matches.map((m, i) => (
         <div class={`secret-match ${many ? 'many' : ''}`} key={m.value}>
@@ -79,6 +93,7 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
           <SecretOptions s={s} m={m} row={rows[i]} problem={problems[i]} onChange={(p) => set(i, p)} compact={many} />
         </div>
       ))}
+      <div class="secret-foot">Checked on this computer before anything is sent. Local models skip this check.</div>
       <div class="secret-actions">
         <button type="button" class={`btn ${danger ? 'danger-outline' : 'safe'}`} disabled={problems.some(Boolean)} onClick={go}>
           {label}
@@ -87,7 +102,6 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
           Edit message
         </button>
       </div>
-      <div class="secret-foot">Checked on this computer before anything is sent. Local models skip this check.</div>
     </div>
   );
 }

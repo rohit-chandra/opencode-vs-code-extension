@@ -35,6 +35,7 @@ The dictation add-on is its own extension in `voice/`, built and tested from the
 - The webview and the extension host share only `src/shared`.
 - Every engine maps its backend onto the types in `src/shared/types.ts`. The UI and the usage ledger never look at engine-specific data.
 - Secrets go through `SecretStore`. Nothing sensitive is written to settings or logs.
+- Dictation talks to the separate OpenHub Voice add-on only through VS Code commands. The contract (commands, arguments, events) is `src/shared/voice.ts`; a change there needs the same change in the add-on. OpenHub never lists the add-on as a dependency or installs it unasked (see *Dictation and the OpenHub Voice add-on* in `docs/ARCHITECTURE.md`).
 - A change users will notice carries its own version: run `npm version patch --no-git-tag-version` (or `minor` for a feature) and put the notes under a `## vX.Y.Z - YYYY-MM-DD` heading (the date it ships) at the top of `CHANGELOG.md`. Once it is merged and CI is green, the release happens by itself. Changes users do not see need neither.
 - Tests for an engine should talk to the real CLI or API shape. `test/fixtures/mock-llm.mjs` speaks OpenAI chat completions, Anthropic messages and OpenAI responses, so the real `opencode`, `claude` and `codex` binaries can run against it without an account.
 

@@ -1,0 +1,603 @@
+/* ------------------------------------------------------------------ dictation */
+/* The aurora colours: warm orange to rose to violet. */
+:root {
+  --dict-orange: #ff9a5c;
+  --dict-rose: #ef6f93;
+  --dict-violet: #a27bff;
+  --dict-red: #e5534b;
+}
+
+/* The mic next to Send. */
+.input-row .icon-btn.mic-btn.bad {
+  color: var(--oh-bad);
+}
+.input-row .icon-btn.mic-btn.waiting {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* While recording the mic is one pill: dot, ribbon, time, Stop. */
+.dict-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, #d97757 45%, transparent);
+  background: color-mix(in srgb, #d97757 13%, var(--vscode-input-background, transparent));
+  color: var(--vscode-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.dict-pill:hover {
+  background: color-mix(in srgb, #d97757 20%, var(--vscode-input-background, transparent));
+}
+.dict-pill:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, var(--oh-accent));
+  outline-offset: 1px;
+}
+.dict-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dict-red);
+  animation: dict-dot 1.1s ease-in-out infinite alternate;
+}
+@keyframes dict-dot {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+.dict-ribbon {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.dict-time {
+  min-width: 26px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dict-stop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #d97757;
+}
+.dict-stop > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: #1b1b1b;
+}
+
+/* The message box's edge slowly circles in the same colours (5 s a turn) behind a 1 px border. */
+.input-box.dictating,
+.input-box.dictating:focus-within {
+  border-color: transparent;
+}
+.dict-edge {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  padding: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.dict-edge::before {
+  content: '';
+  position: absolute;
+  inset: -150%;
+  background: conic-gradient(from 0deg, #d97757, var(--dict-orange), var(--dict-rose), var(--dict-violet), #d97757);
+  opacity: 0.8;
+  animation: dict-spin 5s linear infinite;
+}
+@keyframes dict-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.input-box.dictating textarea {
+  caret-color: #d97757;
+}
+.input-box.dictating textarea::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--oh-muted));
+}
+/* The words that may still change, grey after the cursor. */
+.dict-mirror .dict-interim {
+  color: var(--oh-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dict-dot,
+  .dict-edge::before {
+    animation: none;
+  }
+}
+
+/* One line in the box: stopped by itself (amber), something wrong (red), switched model (grey). */
+.dict-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dict-line.warn {
+  color: var(--oh-warn);
+  background: color-mix(in srgb, var(--oh-warn) 9%, transparent);
+}
+.dict-line.error {
+  color: var(--oh-bad);
+  background: color-mix(in srgb, var(--oh-bad) 9%, transparent);
+}
+.dict-line.info {
+  color: var(--oh-muted);
+  background: color-mix(in srgb, var(--oh-muted) 9%, transparent);
+}
+.dict-line > .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.dict-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.dict-hint {
+  color: var(--vscode-foreground);
+  opacity: 0.85;
+}
+.dict-line-x {
+  flex: none;
+  margin: -2px -4px -2px 0;
+}
+.dict-line .link-btn,
+.dict-card .link-btn,
+.dict-sheet .link-btn,
+.dict-download .link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--oh-accent));
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dict-line .link-btn:disabled,
+.dict-sheet .link-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The download, in the box; typing still works. */
+.dict-download {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 2px 0;
+  font-size: 12px;
+  color: var(--oh-muted);
+}
+.dict-dl-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.dict-dl-row > :first-child {
+  flex: 1;
+}
+.dict-dl-pct {
+  font-variant-numeric: tabular-nums;
+}
+.dict-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--oh-muted) 22%, transparent);
+  overflow: hidden;
+}
+.dict-bar > div {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--dict-orange), var(--dict-rose), var(--dict-violet));
+  transition: width 0.3s;
+}
+
+/* The add-on card and the speech model card: like the other popups of the box, with a way out. */
+.dict-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  max-height: 62vh;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, #d97757 50%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, #d97757 5%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
+}
+.dict-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.dict-card-title > span:not(.spinner) {
+  flex: 1;
+  min-width: 0;
+}
+.dict-card-title > .icon {
+  flex: none;
+  color: #d97757;
+}
+.dict-close {
+  flex: none;
+  margin: -3px -4px -3px 0;
+}
+/* Title and buttons stay in view in a short panel; only the text between them scrolls. */
+.dict-card > .dict-card-title,
+.dict-card > .dict-card-actions {
+  position: sticky;
+  z-index: 1;
+  margin-inline: -12px;
+  padding-inline: 12px;
+  background: color-mix(in srgb, #d97757 5%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
+}
+.dict-card > .dict-card-title {
+  top: -10px;
+  margin-top: -10px;
+  padding-block: 10px 6px;
+}
+.dict-card > .dict-card-actions {
+  bottom: -10px;
+  padding-block: 6px 10px;
+  margin-bottom: -10px;
+}
+.dict-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.5;
+}
+.dict-card-body p,
+.dict-card-body ul {
+  margin: 0;
+}
+.dict-card-body ul {
+  padding-left: 18px;
+}
+.dict-card-body li + li {
+  margin-top: 4px;
+}
+.dict-foot,
+.dict-licence {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--oh-muted);
+  line-height: 1.5;
+}
+.dict-licence .dict-notice {
+  display: block;
+}
+.dict-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dict-error {
+  color: var(--oh-bad);
+}
+.dict-ok {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--oh-ok);
+}
+
+/* The welcome screen's line. */
+.dict-offer {
+  margin-top: 14px;
+  padding: 10px 12px;
+  max-width: 340px;
+  border: 1px dashed var(--oh-border);
+  border-radius: 8px;
+  text-align: left;
+}
+.dict-offer-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.dict-offer-title > .icon {
+  color: #d97757;
+}
+.dict-optional {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--oh-muted);
+}
+.dict-offer p {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--oh-muted);
+  line-height: 1.45;
+}
+.dict-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The settings sheet. */
+.dict-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dict-addon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dict-addon-name {
+  flex: 1;
+  font-weight: 600;
+}
+.dict-state {
+  font-size: 12px;
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.dict-state.ok {
+  color: var(--oh-ok);
+}
+.dict-state.warn {
+  color: var(--oh-warn);
+}
+.dict-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.dict-group > legend {
+  padding: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--oh-muted);
+}
+.dict-choice,
+.dict-model {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--oh-border);
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.dict-choice {
+  cursor: pointer;
+}
+.dict-choice.on,
+.dict-model.on {
+  border-color: #d97757;
+  background: color-mix(in srgb, #d97757 8%, transparent);
+}
+.dict-choice .radio-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 1.5px solid var(--oh-muted);
+  border-radius: 50%;
+}
+.dict-choice.on .radio-dot {
+  border-color: #d97757;
+  background: radial-gradient(circle, #d97757 0 3px, transparent 3.5px);
+}
+.dict-choice-text,
+.dict-model-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.dict-model-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dict-choice-name {
+  font-weight: 600;
+}
+.dict-choice-note {
+  font-size: 12px;
+  color: var(--oh-muted);
+}
+.dict-free {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--oh-ok);
+}
+.dict-model-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  font-size: 12px;
+}
+.dict-model-state .dict-dl {
+  color: var(--oh-warn);
+  white-space: nowrap;
+}
+.dict-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.dict-check input {
+  margin: 2px 0 0;
+}
+.dict-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.dict-field > span {
+  color: var(--oh-muted);
+}
+.dict-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.dict-key > span {
+  flex: 1;
+}
+.dict-notice-box {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--oh-warn);
+  background: color-mix(in srgb, var(--oh-warn) 9%, transparent);
+}
+.dict-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.dict-test-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dict-test-result.ok {
+  color: var(--oh-ok);
+}
+.dict-test-result.bad {
+  color: var(--oh-bad);
+}
+.dict-meter {
+  display: inline-block;
+  width: 70px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--oh-muted) 22%, transparent);
+  overflow: hidden;
+}
+.dict-meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--dict-orange), var(--dict-rose), var(--dict-violet));
+}
+.dict-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dict-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.dict-row > span:first-child {
+  flex: none;
+  width: 92px;
+  color: var(--oh-muted);
+}
+.dict-row > select {
+  flex: 1;
+  min-width: 0;
+}
+.dict-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dict-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.dict-leave .dict-hint {
+  flex-basis: 100%;
+  color: var(--oh-muted);
+}
+
+/* While recording in a narrow panel, the row keeps +, /, the pill and Send: the rest waits. */
+@media (max-width: 440px) {
+  .input-row.dictating .later-anchor,
+  .input-row.dictating .context-meter,
+  .input-row.dictating .agents-pill,
+  .input-row.dictating .compare-tag,
+  .input-row.dictating .approvals-anchor {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .input-row.dictating .model-chip,
+  .input-row.dictating .agent-anchor {
+    display: none;
+  }
+  .dict-ribbon {
+    width: 76px;
+  }
+}
+
+/* Agent Smith sits on the message box, over the card's last line: keep that line clear of him. */
+.app.with-avatar .dict-card > :last-child {
+  padding-right: 56px;
+}
+
+.dict-test-msg {
+  flex-basis: 100%;
+  color: var(--oh-muted);
+}

@@ -1313,7 +1313,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
-    ['Customize', 'mcp providers notifications secrets commands'],
+    ['Customize', 'mcp providers notifications dictation secrets commands'],
     ['While agents work', 'goal awake'],
     ['Options', 'protected environment'],
     ['View', 'usage fileLinks'],
@@ -1516,11 +1516,12 @@ await test('composer: one box with everything on its bottom row, and nothing ove
     await t.page.focus('textarea');
     await t.page.keyboard.type('a message, so that Send and Stop are both there');
     await t.page.waitForSelector('.send.stop.beside');
-    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
+    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'mic-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
     assert.equal(row.fits, true, `the row fits at ${width} px`);
     assert.deepEqual(row.out, [], `every control is whole at ${width} px`);
     // Left to right: +, /, the model, the agent; then sub-agents, the context ring, approvals, Send later, Stop and Send.
-    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send', 'send'], `order at ${width} px`);
+    // The mic sits next to Send; at 300 px, with Stop and Send both there, it gives way (the shortcut still works).
+    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', ...(width === 300 ? [] : ['mic-btn']), 'send', 'send'], `order at ${width} px`);
     assert.equal(await t.page.$eval('.input-box', (el) => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     // Nothing sits under the box any more.

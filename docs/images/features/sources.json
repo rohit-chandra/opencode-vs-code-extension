@@ -164,6 +164,26 @@
     "from": 0,
     "to": 0.78
   },
+  "dictation-addon": {
+    "screenshot": "d-02-offer-card-400",
+    "from": 0.42,
+    "to": 1
+  },
+  "dictation-model": {
+    "screenshot": "d-03-model-card",
+    "from": 0.42,
+    "to": 1
+  },
+  "dictation-recording": {
+    "screenshot": "d-06-recording-loud",
+    "from": 0.72,
+    "to": 1
+  },
+  "dictation-settings": {
+    "screenshot": "d-09-settings-local",
+    "from": 0,
+    "to": 0.75
+  },
   "draft-restored": {
     "screenshot": "105-draft-restored-prompt",
     "from": 0.6,

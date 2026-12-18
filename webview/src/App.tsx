@@ -16,6 +16,7 @@ import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { EnvNoticeCard, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
+import { DictationOffer, DictationSheet } from './components/Dictation';
 import { BackgroundPanel, WaitingStrip } from './components/Waiting';
 import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
@@ -374,6 +375,7 @@ export function App() {
               <>
                 <EnvNoticeCard />
                 <Recent s={s} />
+                <DictationOffer s={s} />
               </>
             )}
           </div>
@@ -434,6 +436,7 @@ export function App() {
         {panel === 'changes' && <ChangesPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'secrets' && <SavedSecretsPanel s={s} onClose={() => setPanel('none')} />}
         {panel === 'protected' && <ProtectedPanel s={s} onClose={() => setPanel('none')} />}
+        {panel === 'dictation' && <DictationSheet s={s} onClose={() => setPanel('none')} />}
         <AsideSheet s={s} />
         <BudgetPopupHost s={s} />
 

@@ -35,6 +35,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [The message box](#the-message-box) |  |  |
+|  | [Dictation](#dictation) |  |  |
 |  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
@@ -859,6 +860,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 | The ring | How full the model's context window is; click it for the usage panel |
 | The shield, **Ask** or **Auto** | See [Ask or Auto](#ask-or-auto) |
 | The clock | [Send later](#send-later) |
+| The microphone | [Dictation](#dictation): talk instead of typing (`Ctrl+Shift+Space`, hold to talk). While it listens it is a pill with the time and Stop |
 | The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
@@ -879,13 +881,79 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Context** | Attach file, Mention file |
 | **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
-| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Saved secrets](#saved-secrets), Slash commands (the full list) |
+| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Dictation](#dictation-settings), [Saved secrets](#saved-secrets), Slash commands (the full list) |
 | **While agents work** | [Goal…](#goal-mode), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
 | **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
 
 While the agent works, waits for you or has failed, one dim line above the message box says so. When nothing is going on there is no line.
+
+### Dictation
+
+Talk instead of typing: what you say goes into the message box, at the cursor, as you speak.
+
+![The message box while dictating: Please refactor, then the token check in grey, and a pill with a red dot, an orange-to-violet ribbon, 0:06 and Stop](images/features/dictation-recording.png)
+
+- **Start and stop.** Click the microphone next to Send, or press `Ctrl+Shift+Space` while the chat has the focus (the same keys on Windows, macOS and Linux; VS Code uses them for parameter hints only inside the editor, so the two don't clash). A tap starts, the next tap stops. Holding the keys for a moment (350 ms or more) is push-to-talk: letting go stops. Change the keys in VS Code's Keyboard Shortcuts (**OpenHub: Dictate**).
+- **While it listens** the microphone is one pill: a slowly pulsing red dot, a ribbon that swells with your voice and settles into a thin thread in pauses, the time, and Stop. The message box's edge slowly circles in the same colours, the placeholder says "Listening… speak now", and Agent Smith listens. With your system's *reduce motion* on, the ribbon holds still and nothing circles or pulses.
+- **The text.** Words still being worked out are grey after the cursor; final ones are normal text. What you had typed stays around them. The box is read-only while it listens.
+- **When you stop**: click the pill to keep the text, or press `Esc` to put the box back exactly as it was before you started. Nothing is sent until you press Send, unless **When I stop** is set to **Send it**: then a dictation of three words or more is sent as if you had pressed Send, through the same [secret check](#tokens-and-passwords-in-messages).
+- **Stopped by itself.** After a minute without words, after ten minutes in all, or when the chat is hidden, dictation stops, keeps your text, and one amber line in the box says why ("Dictation stopped after 1 minute with no words. Your text is kept. Click the mic to go on.").
+- **One recording at a time**: while another window records or a microphone test runs, the mic says so instead of starting.
+- **Something wrong** is one red line with the fix: "VS Code is not allowed to use the microphone" with **Open the system's microphone settings** (Windows and macOS), "No microphone found", a key the service refused. On Linux, where there is no one settings page, the line says what to check (muted input, PulseAudio or PipeWire).
+
+#### The OpenHub Voice add-on
+
+VS Code does not let a chat panel use the microphone. And OpenHub runs where your project is: in WSL, over SSH or in a container that is another machine, with no microphone. So recording happens in a small separate extension, **OpenHub Voice** (`rohit-chandra.openhub-voice`), by the same publisher and open source, which VS Code always runs on your own computer. It records only while you dictate. It is a separate item on the Marketplace with its own version (v0.1.0 at the time of OpenHub v0.31.0). Recording from a real microphone has not been verified yet on Windows, macOS or in WSL; please [report](https://github.com/rohit-chandra/openhub/issues) what you see.
+
+![A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel](images/features/dictation-addon.png)
+
+It is **never installed by itself**. OpenHub does not list it as a dependency or in an extension pack, so installing OpenHub does not install it. It is offered twice, and both times you choose:
+
+- On the welcome screen, once: "Talk instead of typing · optional" with **Add dictation…**, **Not now** (it comes back after a week) and **Don't show again** (the mic and the `/` menu still offer it).
+- When you click the mic without it: a card with **Install OpenHub Voice** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), **See it on the Marketplace** and **Cancel**. No reload is needed: the card moves on to the speech model. If the install fails, the card says why.
+
+To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Extensions view. Uninstalling it never touches OpenHub, and OpenHub never puts it back.
+
+#### Speech models
+
+The first time you dictate, a card asks before anything is downloaded: a speech model on this computer, or [your own key](#your-own-key-for-dictation).
+
+![A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence](images/features/dictation-model.png)
+
+| Model | Size | For |
+|---|---|---|
+| Nemotron · English (the default) | 464 MB | English; words appear as you speak |
+| Nemotron · 40 languages | 475 MB | Any other language; pick it, or let it detect the language |
+| Moonshine · light | 30 MB | Older or slower computers; English only |
+
+The download shows in the message box ("Getting the speech model · 62% of 464 MB", with **Cancel**). You can type meanwhile, and dictation starts by itself when it is done. Each model's licence is shown on the card and in the settings, with a link and any notice it asks for. The models run on your computer, so your voice is never sent anywhere and no key or account is needed. When the computer can't keep up with the full model (it decides once, a few seconds into a recording, and only when the light model is there), the add-on switches to the light one by itself and a quiet line says "Switched to Moonshine · light: this computer couldn't keep up"; turn that off in the settings. A language other than English uses the 40-language model; an English-only model asked for another language says so and points to the settings. The first download also includes a 644 KB voice-detection file.
+
+#### Your own key for dictation
+
+Instead of a model on your computer, a speech service: **OpenAI** (`gpt-4o-mini-transcribe`), **Groq** (`whisper-large-v3-turbo`) or any OpenAI-compatible endpoint (`/audio/transcriptions`). A key you already saved in OpenHub for OpenAI or Groq (Direct BYOK) is used; otherwise **Add key…** in the settings keeps one for dictation in VS Code's Secret Storage. Your voice is sent to that service and billed to your key, and text arrives after each pause rather than word by word. If no speech model is on your computer, OpenHub Voice first gets a 644 KB voice-detection file (Silero VAD) from GitHub, once, to tell speech from pauses. The microphone is still recorded by the add-on, so it is needed either way.
+
+#### Dictation settings
+
+`/` menu › Customize › **Dictation**, or **OpenHub: Dictation Settings**:
+
+![The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download](images/features/dictation-settings.png)
+
+- **Where speech becomes text**: on this computer (free) or your own key.
+- **Model**, with its size and **Download** or **Remove**; and **Switch to the light model by itself when this computer can't keep up**.
+- With your own key: the provider, the endpoint (custom), the model, the key.
+- **Test with a short recording**: records a moment and shows how loud it heard you, with any hint the add-on gives ("very quiet", or where macOS keeps the microphone permission).
+- **Language**: *Same as VS Code* (`accessibility.voice.speechLanguage`, else VS Code's display language), *Detect it*, or a language.
+- **When I stop**: keep the text in the box, or send it.
+- **Shortcut** (with **Change…**), **Use the project and branch names as hints** (so names such as `openhub` are spelled right; off by default), **Show the mic button**.
+- **Uninstall add-on**.
+
+#### Privacy and platforms
+
+OpenHub itself sends no audio anywhere and keeps none of it. On this computer, speech becomes text in the add-on, on your machine. With your own key, OpenHub hands the key to the add-on in memory for one recording at a time; it is never written to settings, logs or the chat's state. Dictated text is like typed text: it goes through the secret check when you send it.
+
+The add-on runs on Windows, macOS and Linux, on your own computer also when the project is in WSL, SSH or a container. VS Code for the Web cannot record. The first time, your system may ask whether VS Code may use the microphone.
 
 ### What the agent is doing right now
 
@@ -1228,6 +1296,14 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.notifications.badgeUnseen` | `true` | Count finished sessions you have not opened in the badges, not only those that need an answer |
 | `opencodeHub.keepAwake.mode` | `agents` | Keep the computer from sleeping: `never`, `agents` (sub-agents, or a reply or `!` command running for more than 2 minutes) or `always` (any reply or command). See [Keep the computer awake](#keep-the-computer-awake) |
 | `opencodeHub.keepAwake.hours`, `.screen` | `3`, `false` | Give up after this many hours (1, 3 or 8); keep the screen on too |
+| `opencodeHub.dictation.showButton` | `true` | Show the microphone next to Send (see [Dictation](#dictation)). The shortcut works either way |
+| `opencodeHub.dictation.source` | `local` | Where speech becomes text: `local` (a model on this computer) or `byok` (your own key) |
+| `opencodeHub.dictation.model` | `nemotron-en` | `nemotron-en`, `nemotron-multi` or `moonshine-en` |
+| `opencodeHub.dictation.language` | `""` | A language code (`en`, `hi`, `es-MX`), `auto`, or empty for the same as VS Code |
+| `opencodeHub.dictation.whenStopped` | `keep` | `keep` the text in the box, or `send` it (three words or more) |
+| `opencodeHub.dictation.autoFallback` | `true` | Switch to the light model when the computer can't keep up |
+| `opencodeHub.dictation.useHotwords` | `false` | Give the speech model the project's and branch's names as hints |
+| `opencodeHub.dictation.byok.provider`, `.baseUrl`, `.model` | `openai`, `""`, `""` | The speech service for your own key: `openai`, `groq` or `custom` (with its endpoint); empty model: the provider's default. The key is in Secret Storage |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
@@ -1274,6 +1350,7 @@ A custom provider looks like this:
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
+- Dictation: OpenHub sends no audio anywhere. The OpenHub Voice add-on records on your computer only while you dictate; with a model on your computer the speech becomes text there, and with your own key it goes to the service you chose. That key is handed to the add-on for one recording at a time and never stored outside Secret Storage. The add-on is installed only when you click **Install OpenHub Voice** (see [The OpenHub Voice add-on](#the-openhub-voice-add-on)).
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
@@ -1301,6 +1378,7 @@ A custom provider looks like this:
 - The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
 - **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
+- Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.
 - Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.
 - Spend before v0.28 had no dates: each session's earlier replies count toward the month it was last used.
 - Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.

@@ -19,6 +19,7 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - 🗂️ [Sessions](#sessions)
 - 🔄 [Reloads, states, math and links](#carry-on)
 - ⌨️ [The message box](#message-box)
+- 🎙️ [Dictation](#dictation)
 - 💰 [Spend, debugger, tests and goals](#workflow)
 - 📊 [Usage, MCP and help](#usage)
 - 🎨 [Look and feel](#look)
@@ -978,6 +979,57 @@ While agents work, OpenHub keeps the computer from sleeping (on mains power), an
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
+<a name="dictation"></a>
+
+## 🎙️ Dictation
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### Talk instead of typing
+<sub>Since v0.31 · <a href="GUIDE.md#dictation">In the guide</a></sub>
+
+Click the mic next to Send, or press `Ctrl+Shift+Space` (hold it to talk). Words go in at the cursor, grey while they may still change; the aurora ribbon swells with your voice and the box's edge glows. Click the pill to keep the text, `Esc` to put the box back.
+
+<img src="images/features/dictation-recording.png" alt="The message box while dictating: Please refactor, then the token check in grey, and a pill with a red dot, an orange-to-violet ribbon, 0:06 and Stop">
+
+</td>
+<td width="50%" valign="top">
+
+#### Asked first, never installed by itself
+<sub>Since v0.31 · <a href="GUIDE.md#the-openhub-voice-add-on">In the guide</a></sub>
+
+Recording needs the small OpenHub Voice add-on, which runs on your own computer, also in WSL or SSH. OpenHub offers it and installs it only when you click **Install OpenHub Voice**.
+
+<img src="images/features/dictation-addon.png" alt="A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A free speech model on your computer
+<sub>Since v0.31 · <a href="GUIDE.md#speech-models">In the guide</a></sub>
+
+A one-time download of 464 MB: your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is shown under the button.
+
+<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence">
+
+</td>
+<td width="50%" valign="top">
+
+#### Dictation settings
+<sub>Since v0.31 · <a href="GUIDE.md#dictation-settings">In the guide</a></sub>
+
+Where speech becomes text, the model with Download and Remove, the light model when the computer can't keep up, the language, what happens when you stop, the shortcut and a test recording.
+
+<img src="images/features/dictation-settings.png" alt="The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download">
+
+</td>
+</tr>
+</table>
 
 <a name="workflow"></a>
 

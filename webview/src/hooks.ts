@@ -245,6 +245,11 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
     const mood: Mood = status.kind === 'tool' ? 'working' : status.kind === 'writing' ? 'speaking' : 'thinking';
     return { mood, caption, work: tr.work, status };
   }
+  // Dictating: Agent Smith listens for as long as the recording runs.
+  if (s.dictation?.recording) {
+    tr.lastActive = now;
+    return { mood: 'listening', caption: 'Listening', work: tr.work };
+  }
   if (tr.result && now < tr.until) {
     const caption = tr.result === 'sad' ? 'That did not work' : tr.result === 'excited' ? 'It worked!' : 'Done';
     return { mood: tr.result, caption, work: tr.work };

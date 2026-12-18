@@ -104,6 +104,12 @@ export const base = {
     },
     guardOn: true, stops: [], codexInfoSeen: [], codexSandbox: 'workspace-write',
   },
+  dictation: {
+    addon: 'absent', addonError: undefined,
+    settings: { showButton: true, source: 'local', model: 'nemotron-en', language: '', whenStopped: 'keep', autoFallback: true, useHotwords: false, byok: { provider: 'openai', baseUrl: '', model: '' } },
+    status: undefined, welcome: false, card: undefined, download: undefined, recording: undefined, line: undefined, test: undefined,
+    key: { saved: false, shared: false }, vscodeLanguage: 'en', shortcut: 'Ctrl+Shift+Space',
+  },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -335,6 +335,17 @@
         "title": "Fix with OpenHub",
         "category": "OpenHub",
         "icon": "$(beaker)"
+      },
+      {
+        "command": "opencodeHub.dictate",
+        "title": "Dictate (tap to start or stop, hold to talk)",
+        "category": "OpenHub",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "opencodeHub.dictationSettings",
+        "title": "Dictation Settings",
+        "category": "OpenHub"
       }
     ],
     "menus": {
@@ -540,6 +551,12 @@
         "command": "opencodeHub.zoomReset",
         "key": "ctrl+alt+0",
         "mac": "cmd+alt+0",
+        "when": "focusedView == opencodeHub.chat || activeWebviewPanelId == opencodeHub.chatPanel"
+      },
+      {
+        "command": "opencodeHub.dictate",
+        "key": "ctrl+shift+space",
+        "mac": "ctrl+shift+space",
         "when": "focusedView == opencodeHub.chat || activeWebviewPanelId == opencodeHub.chatPanel"
       }
     ],
@@ -1124,6 +1141,87 @@
           "type": "string",
           "default": "",
           "markdownDescription": "The check command `/goal` offers (it can be changed each time). Empty: `npm test` when package.json has a test script, otherwise nothing."
+        },
+        "opencodeHub.dictation.showButton": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show the microphone next to Send. Dictation needs the separate, optional **OpenHub Voice** add-on, which OpenHub offers but never installs by itself. `Ctrl+Shift+Space` works either way (tap to start or stop, hold to talk)."
+        },
+        "opencodeHub.dictation.source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "byok"
+          ],
+          "enumDescriptions": [
+            "On this computer: a speech model the add-on downloads once. Free, no key, your voice never leaves the machine.",
+            "Your own key: OpenAI, Groq or any compatible endpoint. Your voice is sent to that service and billed to your key."
+          ],
+          "default": "local",
+          "markdownDescription": "Where speech becomes text."
+        },
+        "opencodeHub.dictation.model": {
+          "type": "string",
+          "enum": [
+            "nemotron-en",
+            "nemotron-multi",
+            "moonshine-en"
+          ],
+          "enumDescriptions": [
+            "Nemotron · English (464 MB): best for English, words appear as you speak.",
+            "Nemotron · 40 languages (475 MB).",
+            "Moonshine · light (30 MB): small and fast, for older laptops, English only."
+          ],
+          "default": "nemotron-en",
+          "markdownDescription": "The speech model on this computer. A language other than English uses the 40-language model."
+        },
+        "opencodeHub.dictation.language": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The language you speak, as a code such as `en`, `hi` or `es-MX`, or `auto` to let the model detect it. Empty: the same as VS Code (`accessibility.voice.speechLanguage`, else the display language)."
+        },
+        "opencodeHub.dictation.whenStopped": {
+          "type": "string",
+          "enum": [
+            "keep",
+            "send"
+          ],
+          "enumDescriptions": [
+            "Keep the text in the message box.",
+            "Send it (only when it has three words or more; it still goes through the secret check)."
+          ],
+          "default": "keep",
+          "markdownDescription": "What happens when you stop dictating."
+        },
+        "opencodeHub.dictation.autoFallback": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Switch to the light model by itself when this computer can't keep up."
+        },
+        "opencodeHub.dictation.useHotwords": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Give the speech model the project's and branch's names as hints, so it spells them right."
+        },
+        "opencodeHub.dictation.byok.provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "groq",
+            "custom"
+          ],
+          "default": "openai",
+          "markdownDescription": "The speech service for *Your own key*. A key already saved in OpenHub for OpenAI or Groq is used; otherwise add one in the chat's Dictation settings (kept in VS Code's Secret Storage)."
+        },
+        "opencodeHub.dictation.byok.baseUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Endpoint of a custom, OpenAI-compatible speech service (for example `http://localhost:8000/v1`). Empty: the provider's own."
+        },
+        "opencodeHub.dictation.byok.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Speech model of the service. Empty: `gpt-4o-mini-transcribe` for OpenAI, `whisper-large-v3-turbo` for Groq."
         }
       }
     },

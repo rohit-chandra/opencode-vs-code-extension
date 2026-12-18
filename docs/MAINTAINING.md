@@ -6,7 +6,7 @@ For the person who owns the repository: publishing to the stores, keeping the pi
 
 Releases are automatic. There is nothing to tag or draft.
 
-1. A change that users will see raises `version` (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z` heading at the top of `CHANGELOG.md`. Claude does this as part of the change, in a session and in the pull requests of the issue agent.
+1. A change that users will see raises `version` (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z - YYYY-MM-DD` heading at the top of `CHANGELOG.md`, dated the day it ships. Claude does this as part of the change, in a session and in the pull requests of the issue agent.
 2. The change reaches `main` (a push, or a merged pull request) and CI runs.
 3. When CI is green and that version has no release yet, the **Release** workflow creates the tag `vX.Y.Z` on that commit, builds `openhub-X.Y.Z.vsix`, creates the GitHub release with the changelog section as its notes, attaches the file, its checksum and a copy named `openhub.vsix` (the name the README's Download button fetches from `releases/latest/download/`), and publishes to the stores that are set up (below).
 
@@ -37,6 +37,7 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | `readme/hero.png`, `install.png`, `guide.png` | Drawn banners. The two screenshots in the hero are pasted in at 1200 × 800 (the wide editor tab) and 400 × 650 (the agent map) |
 | `docs/images/features/*.png` (the [feature gallery](FEATURES.md)) | UI test screenshots taken with a 0.55 s wait before each shot (so no panel is caught mid-fade), cropped to the part that shows the feature and framed like the tour's cards (720 px wide, 1600 for an editor tab such as `compare-side-by-side` and `plan-document`, 24 px corners, shadow, 40 px margin, 256 colours). `docs/images/features/sources.json` says which screenshot each picture comes from and which slice of its height (`from`, `to`) is kept. A new feature gets a cell in `FEATURES.md` with a picture |
 | The v0.28 cells of the feature gallery | The UI suites in `test/ui/suites/`: `secrets.mjs` (`s-*`), `guard.mjs` (`g-*`), `workflow.mjs` (`w-*`) and `sessions.mjs` (`r-*`), framed the same way; `sources.json` names the screenshot and slice of each. `popups.mjs` (`p-*`) checks popups in a short panel and feeds no picture |
+| The v0.29 cells of the feature gallery (`status-states`, `waiting-strip`, `waiting-details`, `waiting-history`) | `test/ui/suites/waiting.mjs` (`w-0*`: `w-02-running-command-dark`, `w-03-waiting-strip-dark`, `w-04-details-dark`, `w-06-history-waiting-dark`), framed the same way; `sources.json` has the slices |
 | `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
 | `commands.png`, `excited.png`, `sad.png` and the other 800 px wide pictures in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`, …) |
 | `moods.png` | `18-moods-buddy` from the UI tests, which is `test/ui/gallery.html`. Take it again until no mood is caught mid-move |

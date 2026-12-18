@@ -1,11 +1,23 @@
 # Changelog
 
-## v0.28.2
+## v0.29.0 - 2026-12-18
+
+The line under the last message says what is actually happening, and a turn that is only waiting for something in the background says so instead of "Thinking…".
+
+- **One status line, seven states.** *Thinking* only while the model's thinking streams. *Working* when the turn is open and nothing else is known. *Running* with the command (`Running npm test`; other tools keep *Editing with* and *Looking with*). *Waiting for 1 background task*. *Waiting for agents · 1 of 3 done*. A retry in the engine's own words. *No word from Claude Code for 40s* after 30 seconds of silence. Each has its own icon, and a timer that counts from when that state began, not from the start of the turn. Only what is being computed spins: waiting shows an hourglass, silence a clock.
+- **A waiting strip.** When the model's reply has ended and the turn stays open for a background command, a Monitor or agents, a strip under the last message says what it waits for, for how long, the command, its last line of output and when it came, and "Claude carries on when it finishes. Nothing needed from you." **Details** lists everything running in the background: each command with its recent output and **Open full output**, each agent with its current step and **Open in agent map**.
+- **Stop this task** (Claude Code) ends one background command or Monitor and leaves the rest of the turn alone. It needs Claude Code's kept process (`opencodeHub.claudeCode.keepProcess`, on by default); without it, and for agents, there is no such button and **Stop** ends the turn with everything it runs.
+- **The message box says what it does meanwhile.** Its placeholder reads "Queue a message for when it's done…", and a line by **Stop** says "Stop ends the turn and its background task".
+- **History and the tab.** A waiting session gets a grey hourglass and "Waiting for 1 background task · gh run watch", listed under **Working** after the busy sessions. It never counts as *Needs you*: no badge, no banner, no notification, no chime. The chat's editor tab reads "OpenHub · waiting".
+- **Agent Smith waits with it.** He stands calm, as at rest, and keeps looking up at the strip instead of following the pointer; he does not stroll meanwhile. The "?" wave still means only "waiting for your approval or answer".
+- **Which engines.** Claude Code reports background commands, Monitors and background agents, their output and the end of the reply. opencode, Codex, Copilot and Direct BYOK report no background commands, so "Waiting for a background task" never shows there; "Waiting for agents" shows on any engine, whenever a turn is kept open for sub-agents that still run.
+
+## v0.28.2 - 2026-12-18
 
 - **`Esc` closes the secret card from the moment it shows.** Pressed in the first instant after the card appeared, `Esc` could still reach the message box and stop a running reply, and the card stayed open. The card now listens for `Esc` before it is drawn.
 - **The side-by-side compare tab always shows the comparison.** The tab could miss the run that the extension sends it as soon as it opens and stay on "Waiting for the comparison…". It now listens before it tells the extension it is ready.
 
-## v0.28.1
+## v0.28.1 - 2026-12-18
 
 Every popup keeps a way out, however short the chat panel is.
 
@@ -15,7 +27,7 @@ Every popup keeps a way out, however short the chat panel is.
 - **Menus stay on screen.** The `+` menu, Send later, and the agent and approval menus fit the room they have and scroll, instead of opening past the top of a short panel.
 - **Sessions that need you** and **Side question** keep their buttons in view when their text is long.
 
-## v0.28.0
+## v0.28.0 - 2026-12-17
 
 Work with agents without handing them your secrets: a check before anything is sent, a way to let an agent use a token it never sees, engines that start without your secret variables, protected files and a guard for dangerous commands. Plus the rest of the ideas from the other chat extensions: a monthly budget, the debugger and failing tests as context, goal mode, and sessions that pick up after a reload. What these protect, and what they don't, is in [SECURITY.md](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 
@@ -71,7 +83,7 @@ Work with agents without handing them your secrets: a check before anything is s
 | Pick up after a reload | Continue (your own server still running is followed again) | Continue | Continue | Try again only | Try again only |
 | Asked a question, History tabs, math, file links, link paste | Yes | Yes | Yes | Yes | Yes |
 
-## v0.27.0
+## v0.27.0 - 2026-12-17
 
 The rest of the ideas from the other chat extensions: compare two models (or two agents) on one message, sessions that work in a git worktree of their own, plans you comment on as a document, forms for MCP servers that ask for details, more context from the + menu, a suggested next task, and a message box that keeps what you typed.
 
@@ -111,7 +123,7 @@ The rest of the ideas from the other chat extensions: compare two models (or two
 - **Drafts survive a reload**: what you typed but did not send is kept per session and comes back after the view reloads or VS Code restarts, with "Draft restored from before the reload" and **Clear**.
 - **Prompts no longer take the keyboard.** A permission prompt or a question that arrives while you type leaves the cursor in the message box. Enter or Space on a prompt button in the first moment after it appeared is ignored, so a key meant for something else cannot answer it. **Alt+1**, **Alt+2** and **Alt+3** answer the first permission prompt (Allow once, Always allow, Deny), and answering hands the keyboard back to the message box.
 
-## v0.26.0
+## v0.26.0 - 2026-12-16
 
 Two things from the other chat extensions: review what the agent changed, file by file, as VS Code diffs; and steer the agent while it works.
 
@@ -133,7 +145,7 @@ Two things from the other chat extensions: review what the agent changed, file b
 - **Stop and send** on OpenCode 1 and Codex, which cannot take a message during a reply: after a card that asks first (**Don't ask again** per engine), the reply is stopped and the message sent straight after. The rest of the queue then goes on as usual.
 - A message sent during a reply no longer shows "It will be sent when this reply is done": the Queued list shows it.
 
-## v0.25.0
+## v0.25.0 - 2026-12-16
 
 Three things from the other chat extensions: run a command from the message box, ask a side question without adding it to the session, and keep the computer awake while agents work.
 
@@ -159,7 +171,7 @@ Three things from the other chat extensions: run a command from the message box,
 - It uses the system's own tool: `caffeinate` on macOS, `systemd-inhibit` on Linux, `SetThreadExecutionState` through PowerShell on Windows and from WSL (where it keeps Windows awake). Over SSH it keeps the remote machine awake. It lets go as soon as the work ends, at the time limit, or when VS Code closes.
 - Settings: `opencodeHub.keepAwake.mode`, `opencodeHub.keepAwake.hours`, `opencodeHub.keepAwake.screen`.
 
-## v0.24.0
+## v0.24.0 - 2026-12-16
 
 Know when a session needs you, wherever you are.
 
@@ -176,19 +188,19 @@ Know when a session needs you, wherever you are.
 
 - **A request from another session no longer shows in the open chat**, and one from a session you switched away from is no longer lost: each session's approvals and questions stay with it until they are answered, and a sub-agent's request still shows in the session that started it.
 
-## v0.23.2
+## v0.23.2 - 2026-12-16
 
 - Changed: the model button is shorter and reads model first: "Sonnet 5.5 · Copilot  Med" instead of "opencode · GitHub Copilot / Claude Sonnet 5.5  Med". Claude models drop the word "Claude", GitHub Copilot reads "Copilot", and Claude Code and Codex show the model alone. The engine is named only where the provider alone would be ambiguous ("Copilot (opencode)" against the Copilot engine). The hover card still has the engine, the provider, how you are signed in and the full model name.
 - Fixed: with a long draft in the message box, the model picker and the "/" menu opened partly off the top of the view, so their first rows (the engine switch, the newest models) could not be seen. They now fit in the room above the message box, and their list scrolls when it is short of room.
 - Fixed: while a reply was running, the "/" menu jumped back to its first row whenever you scrolled it, so its lower rows could not be reached. Scrolling it by hand now holds; the arrow keys still bring their row into view.
 
-## v0.23.1
+## v0.23.1 - 2026-12-15
 
 ### Fixed
 
 - **The engine's name on the model button is no longer cut to "Clau…"** when the model's name is short ("Claude Code / Opus 5.5"). The name kept a minimum width wider than "Opus 5.5" and took the room from the engine's name; it is now only as wide as the name, and in a narrow side bar the engine's name still gives way before the model's.
 
-## v0.23.0
+## v0.23.0 - 2026-12-15
 
 Which provider you are on, at a glance, and a conversation that reads in one line from the left.
 
@@ -203,7 +215,7 @@ Which provider you are on, at a glance, and a conversation that reads in one lin
 - **A line with the date** ("Mon, Dec 14", with the year when it is not this year) stands at the top of a session and over the first message of each new day, so a conversation picked up the next morning shows where the day changed.
 - **"Switched to Opus 5.5"** stands over the first message answered by another model when you change the model within a session; when only the provider changed, it names the provider too ("Switched to Opus 5.5 · GitHub Copilot").
 
-## v0.22.1
+## v0.22.1 - 2026-12-15
 
 ### Fixed
 
@@ -215,7 +227,7 @@ Which provider you are on, at a glance, and a conversation that reads in one lin
 
 - **Attach file** in the `+` menu now says how to drop files: hold `Shift`. VS Code keeps a drag away from an extension's view until `Shift` is held, so the chat cannot show its "Drop to attach" frame before that, and no extension can lift the rule.
 
-## v0.22.0
+## v0.22.0 - 2026-12-14
 
 A reply that reads as one answer, whatever the engine: one footer per turn, the turn's work in one line, and sessions that name themselves.
 
@@ -241,13 +253,13 @@ A reply that reads as one answer, whatever the engine: one footer per turn, the 
 
 - **His switch is the first row of the `/` menu.** He is on by default, as before; the switch remembers your choice.
 
-## v0.21.2
+## v0.21.2 - 2026-12-14
 
 ### Changed
 
 - **The first message to Claude Code starts sooner too.** OpenHub now starts the Claude Code process when you begin writing a message, in a new chat or in one whose process has stopped, so the CLI and its MCP servers start while you type. Nothing is sent to the model until you send. Measured with two MCP servers that take 1.5 seconds to start and a test model that answers at once: the first message showed its first text after about 40 milliseconds when it was sent a few seconds after the first key, where it took 1.7 seconds before. A message sent sooner than the servers need waits for the rest of that time. The log line for such a reply says `process started while you wrote`. A slash command starts nothing, and neither does anything with `opencodeHub.claudeCode.keepProcess` off.
 
-## v0.21.1
+## v0.21.1 - 2026-12-14
 
 This is the first release that carries everything listed under v0.21.0 below (faster follow-up messages with Claude Code, the quieter chat, Agent Smith on the message box): v0.21.0 was not released on its own.
 
@@ -255,7 +267,7 @@ This is the first release that carries everything listed under v0.21.0 below (fa
 
 - Cost estimates: the list prices that ship with the extension were refreshed. 4 new models (huggingface/CohereLabs/c4ai-command-a-03-2025, huggingface/CohereLabs/c4ai-command-r-plus-08-2024, huggingface/CohereLabs/c4ai-command-r7b-12-2024, huggingface/deepseek-ai/DeepSeek-V4.1-Flash-1214), 7 changed prices. Copilot's prices were refreshed from GitHub's published list.
 
-## v0.21.0
+## v0.21.0 - 2026-12-14
 
 Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Code's own extension, and Agent Smith moves onto the message box.
 
@@ -285,7 +297,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **You can carry him.** Pick him up with the mouse and take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the box below. He stays where you put him.
 - **To hide him,** use the Agent Smith switch in the `/` menu, or `/avatar off`.
 
-## v0.20.2
+## v0.20.2 - 2026-12-13
 
 ### Changed
 
@@ -295,12 +307,12 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - **The weekly price refresh had not picked up anything since 19 November.** It read the model catalogue through the opencode CLI, which kept answering with the list of 19 November, so every run found "no change". It now reads models.dev directly, the catalogue opencode itself is fed from.
 
-## v0.20.1
+## v0.20.1 - 2026-12-13
 
 - **New name on the Marketplace: "OpenHub: opencode, Claude Code & Codex"** (it was "OpenHub — BYOK AI Chat"), so people searching for those agents find it. The extension itself is still called OpenHub everywhere inside VS Code.
 - **A new icon.** OpenHub now has its own logo: an open ring that runs through the engine colours, with a prompt inside. Agent Smith stays in the chat and in the side bar.
 
-## v0.20.0
+## v0.20.0 - 2026-12-13
 
 - **OpenHub gets its own extension ID: `rohit-chandra.openhub`** (it was `rohit-chandra.opencode-hub`), ahead of the listing on the Visual Studio Marketplace, where the ID is permanent. Install it with `code --install-extension rohit-chandra.openhub` once it is listed, or from the `.vsix` as before.
 - **Your sessions come along.** On first start the new version copies the local sessions of Claude Code, Codex, Copilot and Direct BYOK from the old ID's folder. opencode sessions live in opencode itself and are not affected. Settings (`opencodeHub.*`) and keyboard shortcuts carry over too.
@@ -308,23 +320,23 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Uninstall the old version.** VS Code treats the new ID as a different extension, so installing it does not replace the old one, and the two clash. OpenHub notices the old one and offers **Uninstall old version**.
 - The repository moved to <https://github.com/rohit-chandra/openhub>. Links in the Marketplace page, the README and `/feedback` point there.
 
-## v0.19.1
+## v0.19.1 - 2026-12-13
 
 - **One-click download.** Every release now also carries the extension as `openhub.vsix`, a name that never changes, so the **Download** button in the README always fetches the newest version directly instead of opening the release page.
 
-## v0.19.0
+## v0.19.0 - 2026-12-13
 
 - **OpenCode Hub is now OpenHub.** The extension works with opencode, Claude Code, Codex, Copilot and any model with your own key, so the name no longer puts one of them first. The new name is in the side bar, the Command Palette (*OpenHub: …*), the Output channel, the lightbulb (**Fix with OpenHub**) and the docs. The download is now called `openhub-<version>.vsix`.
 - **The companion has a new name too: Agent Smith** (it was Oki). `/avatar` and its settings work as before.
 - **Agent Smith works like a developer.** While a tool runs it puts on dark glasses and types at a laptop: `>_` floats up for commands, `</>` for edits, and it holds a magnifying glass for look-ups. The hard hat, hammer and pencil are gone. The rest of the time it keeps its eyes.
 - **Nothing to redo after updating.** Your sessions, sign-ins, API keys, settings (`opencodeHub.*`) and keyboard shortcuts carry over, because the extension's ID (`rohit-chandra.opencode-hub`) and its setting names are unchanged. Install the new `.vsix` over the old one.
 
-## v0.18.1
+## v0.18.1 - 2026-12-12
 
 - **Less under each reply.** Copy and bookmark are icons now, and each says what it is when you point at it. The model name and the token counts (in, cached, out), the number of model calls and the cost are no longer written under every reply: they are behind a third icon, **i**, which shows them while you point at it. The session's total stays next to the composer.
 - **A short message stays on one line.** A message of a word or two ("hi") was broken in the middle of the word, one letter per line. The bubble is now as wide as its text, up to 92% of the column, as before.
 
-## v0.18.0
+## v0.18.0 - 2026-12-11
 
 ### Added
 
@@ -336,7 +348,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - The engine filter of the history ("All engines" or the current engine) is now a small list in the search row instead of a second row of buttons.
 
-## v0.17.0
+## v0.17.0 - 2026-12-11
 
 ### Added
 
@@ -353,13 +365,13 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - opencode on Windows and opencode inside WSL keep separate stores. Sessions made while the Windows opencode was answering in a WSL window (before 0.16.3) are in the Windows store; `opencode export <id>` in a Windows terminal and `opencode import <file>` in WSL move one across.
 - For contributors: `test/e2e/sessionSync.test.ts` checks, with the real CLIs, that every engine's history is the CLI's own, in both directions, and that another user's or another project's sessions never appear; `test/unit/privacy.test.ts` fails when a network request appears outside the code that talks to the chosen engine.
 
-## v0.16.3
+## v0.16.3 - 2026-12-10
 
 ### Fixed
 
 - **In WSL, the opencode (or Claude Code, or Codex) installed inside WSL is the one that starts.** Windows' folders are on WSL's PATH as well, and when the editor's PATH lacked the Linux install folder (`~/.opencode/bin`, a Node version manager), the Windows program found there was started instead. Windows folders are now looked at last. This is the likely reason a Windows opencode answered in a WSL window although opencode was installed in WSL.
 
-## v0.16.2
+## v0.16.2 - 2026-12-10
 
 ### Fixed
 
@@ -369,7 +381,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - With that pairing, opencode's own tools (reading, editing, running commands) still work from the Windows side of the folder. Installing opencode inside WSL (`npm i -g opencode-ai`) makes it work on the project where it lives; the Output log says so when the Windows opencode is started from WSL.
 
-## v0.16.1
+## v0.16.1 - 2026-12-10
 
 ### Fixed
 
@@ -385,7 +397,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Model lists start with the newest models**, for every engine and provider. The newest version of each line (Claude, GPT, Gemini, …) comes first, then the one before it, down to the oldest; within a version the larger model comes before the smaller. The order is read from the version in each model's id, so a model released later sorts itself. Claude Code keeps its own order (your account's current models first), and its earlier versions now follow newest first instead of family by family. Which model is selected does not change.
 - **The message actions button is on the right**, on the top right corner of your message, and says "Message actions" when you point at it. The menu has the same four actions, each with its description.
 
-## v0.16.0
+## v0.16.0 - 2026-12-10
 
 ### Added
 
@@ -393,7 +405,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Diagrams in replies.** A `mermaid` code block is drawn as a diagram in the theme's colours. **Code** switches to its source and back, **Expand** shows it at full size, **Copy** copies the source. A block that is still being written, or that does not parse, is shown as code. The drawing library is part of the extension (nothing is fetched from the network) and is loaded only when a reply has a diagram; it adds about 1.6 MB to the download.
 - **Bookmarks.** Hover a reply and click **Bookmark** to keep it within reach. A bookmark button with the count appears at the top of the chat; it, or `/bookmarks`, lists the session's bookmarked replies, and picking one takes you to it. Bookmarks are kept on your machine with the session.
 
-## v0.15.0
+## v0.15.0 - 2026-12-10
 
 ### Added
 
@@ -411,7 +423,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Claude Code:** restore points are recorded from this version on. Messages in conversations from before it have none, and the menu says so. Claude Code keeps restore points for about 30 days.
 - The actions wait while a reply is being written.
 
-## v0.14.0
+## v0.14.0 - 2026-12-07
 
 ### Added
 
@@ -420,7 +432,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
   - **opencode (1 and 2):** the transcript is read from the session the agent ran in when you open it, and again as the agent goes on.
   - **Codex:** Codex does not report its agents' steps, so the transcript shows what is known (the prompt, the calls by name where there are any, the report) and says so.
 
-## v0.13.0
+## v0.13.0 - 2026-12-07
 
 ### Added
 
@@ -429,7 +441,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **The full prompt, with a copy button.** The text the model wrote for an agent is now its own "Prompt" section (it was called "Task"), which can be folded away and copied.
 - Claude Code agents launched in the background are marked "background".
 
-## v0.12.0
+## v0.12.0 - 2026-12-06
 
 ### Changed
 
@@ -438,7 +450,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **The view glides after the text** instead of jumping a line or a whole chunk at a time.
 - Long conversations lay out faster while a reply streams: the message list is drawn in groups.
 
-## v0.11.1
+## v0.11.1 - 2026-12-05
 
 ### Changed
 
@@ -453,7 +465,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **A slow first start of opencode is waited for**: two minutes instead of 45 seconds, with a note after ten seconds that it is taking longer than usual.
 - **The accent reaches the places that kept the theme's blue**: the chosen item in the `/` menu, in other menus and in the *All engines* switch, the focus outline of the search box, fields and checkboxes, and spinners.
 
-## v0.11.0
+## v0.11.0 - 2026-12-04
 
 ### Added
 
@@ -467,7 +479,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Copilot's effort level is explained instead of missing.** VS Code applies the effort level and context size you chose for a model in its own chat model picker to every request for that model, including ours, and lets no other extension read or change them. The model's details and `/effort` now say so.
 - A long-context price is applied per model call, when that call's prompt is over the threshold, never to the sum of a reply.
 
-## v0.10.0
+## v0.10.0 - 2026-12-04
 
 ### Changed
 
@@ -478,7 +490,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **opencode's own models are yellow.** Their teal was too close to OpenAI's green to tell apart at a glance. Claude stays orange and OpenAI green.
 - **The companion takes the accent**: orange with Claude, green with OpenAI, yellow with opencode, in both the buddy and the dots style. With `opencodeHub.chat.providerColors` off it is teal as before.
 
-## v0.9.0
+## v0.9.0 - 2026-12-04
 
 ### Added
 
@@ -491,19 +503,19 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - **Claude Code: such a reply counted only part of its tokens.** Claude Code reports the reply in several pieces, one for each time an agent's report wakes the model again, and only the last piece was kept. They are added up now.
 - **OpenCode 2: a `subagent` call looked finished while its agent was still working**, with a note written for the model as its output. It is shown as running until the agent is done, with the agent's report as its output.
 
-## v0.8.2
+## v0.8.2 - 2026-12-01
 
 ### Fixed
 
 - **The "Drop to attach" overlay no longer gets stuck over the chat.** It could stay on screen after a drag ended without a drop (cancelled, moved out of the view, or interrupted by the file picker), covering the conversation even in a new session. It now goes away when the pointer leaves the chat, when the drag stops, and on any click or Escape, and it only appears when files are being dragged.
 
-## v0.8.1
+## v0.8.1 - 2026-11-30
 
 ### Security
 
 - **DOMPurify 3.5.0.** The library that cleans model output before the chat shows it (replies and `/preview` drawings) is updated to its current security release.
 
-## v0.8.0
+## v0.8.0 - 2026-11-30
 
 ### Added
 
@@ -522,7 +534,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - OpenCode 2 has no share links, so `/share` is not offered there.
 - On OpenCode 2, undo hides the last exchange and rolls its file changes back until your next message; `/redo` brings it back until then.
 
-## v0.7.0
+## v0.7.0 - 2026-11-23
 
 ### Added
 
@@ -546,20 +558,20 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - A model you add by name in Claude Code is listed right after your account's models, with its real name when it is a Claude version.
 - When a reply is in progress, the message that says so also points at Send later.
 
-## v0.6.2
+## v0.6.2 - 2026-11-20
 
 ### Added
 
 - **New models show up by themselves.** Every model list comes from the engine (the Claude Code and Codex CLIs for your account, opencode's catalogue, a BYOK provider's own list, VS Code's model API), so a newly released model needs no update of the extension. The chat now also asks again while VS Code stays open: when you open the model picker, when the chat comes back into view after a while, and after a reply. A model the provider has retired leaves the list, and if it was the selected one another is selected. A provider that cannot be reached keeps the list it had.
 - **Cost estimates keep up with new models.** The list prices that ship with the extension are refreshed every week and released automatically when something changed.
 
-## v0.6.1
+## v0.6.1 - 2026-11-19
 
 ### Changed
 
 - **The model list is there the moment you pick an engine.** Listing models means starting a CLI and asking your account (Claude Code, Codex), booting opencode's server, or calling a BYOK endpoint, which takes from a fraction of a second to several seconds. The chat now keeps the last list of each engine and shows it, with your selected model, agent and effort level, as soon as the engine is selected or VS Code starts; the fresh list is fetched in the background as before and replaces it when it arrives. Only the first use of an engine in a workspace still waits, and the picker says **Loading models…** while it does. The saved copy holds what the picker shows (names and capabilities), never keys or tokens, and no engine is contacted before you pick it.
 
-## v0.6.0
+## v0.6.0 - 2026-11-19
 
 ### Added
 
@@ -572,7 +584,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - Direct BYOK: when a model refuses an effort level, the message is sent again without it and the chat says so once, instead of failing.
 
-## v0.5.1
+## v0.5.1 - 2026-11-19
 
 ### Fixed
 
@@ -585,7 +597,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - **Every Claude model can be picked in Claude Code.** After the list the CLI reports for your account come the model families it left out (Fable, Opus, Sonnet, Haiku) and **Opus Plan Mode**. **Add a model by name…** in the model picker (Claude Code and Codex) adds any other model the CLI accepts, such as an earlier version.
 
-## v0.5.0
+## v0.5.0 - 2026-11-19
 
 ### Added
 
@@ -622,7 +634,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - `npm run stats` prints installs and downloads from the Marketplace, Open VSX and GitHub releases.
 - A Claude agent workflow (`.github/workflows/claude.yml`) fixes issues labelled `claude-fix` and opens a pull request; issue forms, a pull request template, `SECURITY.md` and `CLAUDE.md` were added.
 
-## v0.4.0
+## v0.4.0 - 2026-11-19
 
 ### Added
 
@@ -646,7 +658,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - The token count moved from the top bar's usage icon to the session pill under the message box.
 - In a typical side bar width, the Ask label and the session cost collapse into their tooltips so the model name keeps its room. Auto always stays labelled.
 
-## v0.3.0
+## v0.3.0 - 2026-11-19
 
 ### Added
 
@@ -661,7 +673,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 - In subscription mode, `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` (Claude Code) and `CODEX_API_KEY` (Codex) are hidden from the CLI, so a key set in your shell for other tools can no longer silently switch you to per-token billing.
 - Messages are not sent while Claude Code or Codex is signed out; the chat asks you to sign in instead of failing.
 
-## v0.2.0
+## v0.2.0 - 2026-11-18
 
 ### Added
 
@@ -688,7 +700,7 @@ Faster follow-up messages with Claude Code, a quieter chat modelled on Claude Co
 
 - A turn that an engine splits into several messages (a tool call, then the answer) is now judged as one turn by the companion.
 
-## v0.1.0
+## v0.1.0 - 2026-11-18
 
 First release.
 

@@ -13,12 +13,16 @@ if (!['Added', 'Changed', 'Fixed'].includes(kind) || !text) {
   process.exit(1);
 }
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
-const heading = `## v${version}`;
+// Headings carry the day the version shipped: "## v1.2.3 - 2026-12-18" (local date).
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+const heading = `## v${version} - ${today}`;
+const isHeading = (l) => l === `## v${version}` || l.startsWith(`## v${version} - `);
 const eol = readFileSync('CHANGELOG.md', 'utf8').includes('\r\n') ? '\r\n' : '\n';
 const lines = readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
 const bullet = `- ${text}`;
 
-let at = lines.indexOf(heading);
+let at = lines.findIndex(isHeading);
 if (at < 0) {
   // A new section, above the newest one.
   const first = lines.findIndex((l) => l.startsWith('## '));
@@ -42,4 +46,4 @@ if (at < 0) {
   }
 }
 writeFileSync('CHANGELOG.md', lines.join(eol));
-console.log(`CHANGELOG.md: added under ${heading} / ${kind}`);
+console.log(`CHANGELOG.md: added under ${at < 0 ? heading : lines[lines.findIndex(isHeading)]} / ${kind}`);

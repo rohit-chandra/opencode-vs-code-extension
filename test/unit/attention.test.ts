@@ -77,12 +77,55 @@ describe('AttentionTracker', () => {
     t.apply('opencode', status('a', 'busy'), 1);
     t.apply('opencode', { type: 'message.updated', message: { id: 'm', sessionId: 'a', role: 'assistant', createdAt: 1, parts: [agent('running')] } }, 2);
     expect(t.apply('opencode', status('a', 'idle'), 3)).toBeUndefined();
-    expect(t.items(titles)[0]).toMatchObject({ kind: 'working' });
+    // Still a turn in progress, but one that only waits for its agents: "waiting", which is not "needs you".
+    expect(t.items(titles)[0]).toMatchObject({ kind: 'waiting', event: undefined, text: 'Waiting for agents · 0 of 1 done', since: 3 });
+    expect(counted(t.items(titles), DEFAULT_NOTIFY)).toEqual([]);
     expect(t.apply('opencode', { type: 'part.updated', sessionId: 'a', messageId: 'm', part: agent('completed') }, 4)).toEqual({ engine: 'opencode', sessionId: 'a', event: 'finished' });
     // Stop ends it whatever the agents do.
     t.apply('opencode', status('b', 'busy'), 5);
     t.apply('opencode', { type: 'message.updated', message: { id: 'n', sessionId: 'b', role: 'assistant', createdAt: 5, parts: [agent('running')] } }, 6);
     expect(t.apply('opencode', { type: 'session.status', sessionId: 'b', activity: 'idle', final: true }, 7)?.event).toBe('finished');
+  });
+
+  it('a turn that waits for a background task is "waiting": no signal, no count, sorted after the busy sessions', () => {
+    const t = new AttentionTracker();
+    const task = { id: 't1', kind: 'command' as const, label: 'Watch CI', command: 'gh run watch 77 --exit-status', startedAt: 10 };
+    const bg = (sessionId: string, tasks: (typeof task)[], replyEndedAt?: number): EngineEvent => ({ type: 'background.changed', sessionId, tasks, ...(replyEndedAt !== undefined ? { replyEndedAt } : {}) });
+    t.apply('claude-code', status('a', 'busy'), 1);
+    t.apply('claude-code', status('b', 'busy'), 2);
+    // Started in the background while the model still answers: the session works.
+    expect(t.apply('claude-code', bg('a', [task]), 10)).toBeUndefined();
+    expect(t.items(titles).map((i) => [i.sessionId, i.kind])).toEqual([['b', 'working'], ['a', 'working']]);
+    // The reply has ended and the command still runs: waiting. Never a signal.
+    expect(t.apply('claude-code', bg('a', [task], 20), 20)).toBeUndefined();
+    const items = t.items(titles);
+    expect(items.map((i) => [i.sessionId, i.kind])).toEqual([['b', 'working'], ['a', 'waiting']]);
+    expect(items[1]).toMatchObject({ event: undefined, text: 'Waiting for 1 background task · gh run watch', since: 20 });
+    expect(counted(items, DEFAULT_NOTIFY)).toEqual([]);
+    expect(counted(items, { ...DEFAULT_NOTIFY, badgeUnseen: true, levels: { approval: 'desktop', question: 'desktop', finished: 'desktop', failed: 'desktop' } })).toEqual([]);
+    expect(t.isBusy('claude-code', 'a')).toBe(true);
+    // Its report woke the model: working again.
+    t.apply('claude-code', bg('a', [task]), 30);
+    expect(t.items(titles).find((i) => i.sessionId === 'a')!.kind).toBe('working');
+    // An approval during the wait is the user's turn all the same.
+    t.apply('claude-code', bg('a', [task], 40), 40);
+    expect(t.apply('claude-code', { type: 'permission.asked', request: perm('p', 'a', 'bash', 'npm test') }, 41)?.event).toBe('approval');
+    expect(t.items(titles)[0]).toMatchObject({ sessionId: 'a', kind: 'needs' });
+    t.resolve('p');
+    expect(t.items(titles).find((i) => i.sessionId === 'a')!.kind).toBe('waiting');
+    // The task finished and the turn ended: finished like any other, and the next turn starts clean.
+    t.apply('claude-code', bg('a', []), 50);
+    expect(t.apply('claude-code', status('a', 'idle'), 51)).toEqual({ engine: 'claude-code', sessionId: 'a', event: 'finished' });
+    t.apply('claude-code', status('a', 'busy'), 60);
+    expect(t.items(titles).find((i) => i.sessionId === 'a')!.kind).toBe('working');
+    // A sub-agent's own session never makes its parent wait.
+    t.apply('claude-code', { type: 'session.updated', session: { id: 'kid', engine: 'claude-code', title: 'k', createdAt: 1, updatedAt: 1, parentId: 'b' } as SessionInfo }, 61);
+    t.apply('claude-code', bg('kid', [task], 62), 62);
+    expect(t.items(titles).find((i) => i.sessionId === 'b')!.kind).toBe('working');
+    // The engine stopped: nothing waits any more.
+    t.apply('claude-code', bg('b', [task], 70), 70);
+    t.engineStopped('claude-code');
+    expect(t.items(titles).some((i) => i.kind === 'waiting')).toBe(false);
   });
 
   it('an unannounced session goes to the owner the chat names', () => {

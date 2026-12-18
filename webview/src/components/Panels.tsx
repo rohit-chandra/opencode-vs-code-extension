@@ -19,7 +19,7 @@ import type { EngineId, SessionInfo } from '../../../src/shared/types';
 import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
 import '../styles/sessions.css';
 
-export type PanelName = 'none' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected';
+export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,7 +75,7 @@ export function SessionsPanel({ s, onClose }: { s: ViewState; onClose: () => voi
   // A session that needs you or works but is not listed (yet) still gets its row.
   const known = new Set(all.map((x) => `${x.engine}|${x.id}`));
   const unlisted: SessionInfo[] = s.attention
-    .filter((i) => (i.kind === 'needs' || i.kind === 'working') && (scope === 'all' || i.engine === s.engine) && !known.has(attentionKey(i)))
+    .filter((i) => (i.kind === 'needs' || i.kind === 'working' || i.kind === 'waiting') && (scope === 'all' || i.engine === s.engine) && !known.has(attentionKey(i)))
     .map((i) => ({ id: i.sessionId, engine: i.engine, title: i.title, createdAt: i.since, updatedAt: i.since }));
   const pool = [...all, ...unlisted];
   const counts = tabCounts(pool, states, marks);

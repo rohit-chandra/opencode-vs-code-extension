@@ -28,12 +28,12 @@ function loadAvatarBundle(): Promise<void> {
  * `accent`: the colour of the model's maker, which the companion takes; undefined keeps its own teal.
  * `onHandle`: told when the character is there to be moved about (and with `undefined` when it is gone).
  */
-export function Avatar({ mood, work, style, poke, accent, onHandle }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string; onHandle?: (handle: AvatarHandle | undefined) => void }) {
+export function Avatar({ mood, work, style, poke, accent, gaze, onHandle }: { mood: Mood; work: WorkKind; style: AvatarStyle; poke: number; accent?: string; /** Where he keeps looking instead of following the pointer; undefined lets him follow it again. */ gaze?: { x: number; y: number }; onHandle?: (handle: AvatarHandle | undefined) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const handle = useRef<AvatarHandle | undefined>(undefined);
   // The bundle loads asynchronously; keep the latest props so the avatar starts in the right state.
-  const latest = useRef({ mood, style, work, accent });
-  latest.current = { mood, style, work, accent };
+  const latest = useRef({ mood, style, work, accent, gaze });
+  latest.current = { mood, style, work, accent, gaze };
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +47,8 @@ export function Avatar({ mood, work, style, poke, accent, onHandle }: { mood: Mo
           handle.current = window.OkiAvatar.mount(canvas.current, { style: latest.current.style, mood: latest.current.mood, light });
           handle.current.setWork(latest.current.work);
           handle.current.setAccent(latest.current.accent);
+          // Optional: an older avatar bundle has no held gaze and simply follows the pointer.
+          if (latest.current.gaze) handle.current.setGaze?.(latest.current.gaze.x, latest.current.gaze.y);
           onHandle?.(handle.current);
           send({ type: 'avatarReady', renderer: handle.current.renderer });
         })
@@ -73,6 +75,7 @@ export function Avatar({ mood, work, style, poke, accent, onHandle }: { mood: Mo
   useEffect(() => handle.current?.setWork(work), [work]);
   useEffect(() => handle.current?.setStyle(style), [style]);
   useEffect(() => handle.current?.setAccent(accent), [accent]);
+  useEffect(() => (gaze ? handle.current?.setGaze?.(gaze.x, gaze.y) : handle.current?.clearGaze?.()), [gaze?.x, gaze?.y]);
   useEffect(() => {
     if (poke) handle.current?.react('poke');
   }, [poke]);

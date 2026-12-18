@@ -201,6 +201,7 @@ export class ClaudeProcess {
         if (this.exit) return;
         this.exit = { code };
         feed(out.end());
+        for (const done of [...this.asks.values()]) done(undefined);
         const cur = this.current;
         if (cur) {
           if (cur.settle) clearTimeout(cur.settle);
@@ -241,7 +242,8 @@ export class ClaudeProcess {
   private onEvent(ev: Record<string, unknown>): void {
     this.readyMs ??= Date.now() - this.startedAt;
     if (ev.type === 'control_request') return void this.onControlRequest(ev);
-    if (ev.type === 'control_response' || ev.type === 'keep_alive') return;
+    if (ev.type === 'control_response') return this.onControlResponse(ev);
+    if (ev.type === 'keep_alive') return;
     if (typeof ev.session_id === 'string' && (ev.type === 'result' || (ev.type === 'system' && ev.subtype === 'init'))) this.cliSessionId = ev.session_id;
     if (ev.type === 'system' && ev.subtype === 'init') this.lastInit = ev;
     if (ev.type === 'result' && typeof ev.total_cost_usd === 'number' && ev.total_cost_usd >= 0) this.lastCost = ev.total_cost_usd;
@@ -329,6 +331,37 @@ export class ClaudeProcess {
       signal.addEventListener('abort', onAbort, { once: true });
       this.write(line);
     });
+  }
+
+  private asks = new Map<string, (response: Record<string, unknown> | undefined) => void>();
+  private asked_ = 0;
+
+  /**
+   * Ask the CLI something of its own (`control_request`): `get_task_output` and `stop_task` for
+   * a background task. Resolves with the answer's payload, or undefined when the CLI refused,
+   * did not answer in time, or has gone.
+   */
+  request(request: Record<string, unknown>, timeoutMs = 5000): Promise<Record<string, unknown> | undefined> {
+    if (this.exit || this.child.stdin.destroyed) return Promise.resolve(undefined);
+    const id = `ochub_req_${++this.asked_}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => done(undefined), timeoutMs);
+      timer.unref?.();
+      const done = (response: Record<string, unknown> | undefined) => {
+        clearTimeout(timer);
+        this.asks.delete(id);
+        resolve(response);
+      };
+      this.asks.set(id, done);
+      this.write({ type: 'control_request', request_id: id, request });
+    });
+  }
+
+  private onControlResponse(ev: Record<string, unknown>): void {
+    const r = ev.response && typeof ev.response === 'object' ? (ev.response as { subtype?: unknown; request_id?: unknown; response?: unknown }) : undefined;
+    const done = typeof r?.request_id === 'string' ? this.asks.get(r.request_id) : undefined;
+    if (!done) return;
+    done(r!.subtype === 'success' ? (r!.response && typeof r!.response === 'object' ? (r!.response as Record<string, unknown>) : {}) : undefined);
   }
 
   /**

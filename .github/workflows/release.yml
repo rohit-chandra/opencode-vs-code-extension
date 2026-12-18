@@ -140,8 +140,8 @@ jobs:
         env:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          # The section headed "## vX.Y.Z" (older sections were headed "## X.Y.Z").
-          awk -v a="## v$VERSION" -v b="## $VERSION" '$0 == a || $0 == b {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md > notes.md
+          # The section headed "## vX.Y.Z - YYYY-MM-DD" (older ones: "## vX.Y.Z" or "## X.Y.Z").
+          awk -v a="## v$VERSION" -v b="## $VERSION" '$0 == a || $0 == b || index($0, a " - ") == 1 {found=1; next} found && /^## / {exit} found {print}' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md || echo "Release v$VERSION" > notes.md
       - name: Create the GitHub release
         if: steps.plan.outputs.build == 'true'

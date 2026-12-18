@@ -30,6 +30,8 @@ const EMPTY: ViewState = {
   messages: [],
   activity: 'idle',
   activityDetail: undefined,
+  background: { tasks: [] },
+  agentsWaitingSince: undefined,
   providers: [],
   model: undefined,
   effort: undefined,
@@ -98,6 +100,8 @@ class Store {
   state: ViewState = EMPTY;
   /** Timestamp of the last streamed text chunk; drives the avatar's "speaking" mood. */
   lastDelta = 0;
+  /** When anything was last heard of the open session (an event, or a change of its activity): "No word from … for 40s" counts from here. */
+  lastEvent = Date.now();
   /**
    * Whether the latest change to the messages came from the stream (an engine event) rather than
    * from a whole state or a patch. Text that shows up with the stream is revealed at an even
@@ -160,6 +164,7 @@ class Store {
       case 'state':
         this.state = msg.state;
         this.streamed = false;
+        this.lastEvent = Date.now();
         break;
       case 'patch': {
         // The host sends cleared fields as null (JSON drops undefined): clear them here.
@@ -167,11 +172,14 @@ class Store {
         for (const k of Object.keys(patch)) if (patch[k] === null) patch[k] = undefined;
         this.state = { ...this.state, ...(patch as Partial<ViewState>) };
         if ('messages' in patch) this.streamed = false;
+        // Signs of life of the open session; other patches (another session's badge, a setting) are not.
+        if ('messages' in patch || 'activity' in patch || 'background' in patch || 'sessionId' in patch || 'permissions' in patch || 'questions' in patch) this.lastEvent = Date.now();
         break;
       }
       case 'event':
       case 'events': {
         if (!this.state.sessionId) return;
+        this.lastEvent = Date.now();
         let messages = this.state.messages;
         for (const event of msg.type === 'event' ? [msg.event] : msg.events) {
           if (event.type === 'part.delta' || event.type === 'part.updated') this.lastDelta = Date.now();

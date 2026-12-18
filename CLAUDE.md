@@ -62,8 +62,8 @@ Releases are automatic: when CI is green on `main` and `version` in `package.jso
 So a user-visible change carries its own version:
 
 - Raise the version with `npm version patch --no-git-tag-version` (a fix or a small change) or `minor` (a new feature). That edits `package.json` and `package-lock.json`.
-- Put the notes under a `## vX.Y.Z` heading at the top of `CHANGELOG.md`, with the `v`. If the topmost section is a version that is not released yet (no tag), add to it instead of raising the version again.
-- A unit test fails when the topmost changelog heading and `package.json` disagree.
+- Put the notes under a `## vX.Y.Z - YYYY-MM-DD` heading at the top of `CHANGELOG.md`, with the `v` and the date it ships (the day it is merged to `main`, US Eastern), for example `## v0.29.0 - 2026-12-18`. If the topmost section is a version that is not released yet (no tag), add to it instead of raising the version again, and set its date to the day it now ships.
+- Unit tests fail when the topmost changelog heading and `package.json` disagree, when a heading has no date or an impossible one, or when a date is later than the date of a newer version above it.
 
 ## Docs follow every change
 

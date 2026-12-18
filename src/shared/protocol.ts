@@ -11,6 +11,7 @@ import type { PlanDoc } from './plan';
 import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
 import type { SecretDecision, SecretsView } from './vault';
+import type { BackgroundState } from './turnStatus';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -65,6 +66,10 @@ export interface ViewState {
   messages: ChatMessage[];
   activity: SessionActivity;
   activityDetail: string | undefined;
+  /** What the open session's turn left running in the background, where the engine reports it (see `src/shared/turnStatus.ts`). */
+  background: BackgroundState;
+  /** Since when the open turn has been kept open only for its agents (the engine called it idle already). */
+  agentsWaitingSince: number | undefined;
   providers: ProviderInfo[];
   model: ModelRef | undefined;
   /** Thinking effort chosen for the model (one of its `efforts`); undefined means the model's default. */
@@ -208,6 +213,9 @@ export type WebviewToHost =
   /** Ask for the unsent text kept for `key`, after the view (re)loads. */
   | { type: 'draftLoad'; key: string }
   | { type: 'abort' }
+  /** The waiting strip's Details: stop one background task (engines that can), or open everything it has printed. */
+  | { type: 'backgroundStop'; taskId: string }
+  | { type: 'backgroundOutput'; taskId: string }
   /** A `!` command's card: stop it, hand its output to the agent with the next message, or open its full log. */
   | { type: 'shellStop'; id: string }
   | { type: 'shellSend'; id: string }

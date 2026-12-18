@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
+import { panelTitle } from '../shared/attention';
 import { clearedAsNull } from '../shared/protocol';
 import type { HostToWebview, WebviewToHost } from '../shared/protocol';
 import type { ChatController } from './controller';
@@ -21,7 +22,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
   private planView: vscode.Webview | undefined;
   private queue: HostToWebview[] = [];
   /** Sessions that need the user, for the badge and the editor tab's title (see `setAttention`). */
-  private attention = { count: 0, needs: 0, tooltip: undefined as string | undefined };
+  private attention = { count: 0, needs: 0, tooltip: undefined as string | undefined, waiting: 0 };
   controller: ChatController | undefined;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly log: vscode.LogOutputChannel) {}
@@ -128,16 +129,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Webv
    * `count` sessions to look at, `needs` of them waiting for an answer: a number on the chat's
    * icon, and the editor tab says so in its title and icon.
    */
-  setAttention(count: number, needs: number, tooltip: string | undefined): void {
-    this.attention = { count, needs, tooltip };
+  /** `waiting`: how many sessions' turns are open only for background work (a command, agents). */
+  setAttention(count: number, needs: number, tooltip: string | undefined, waiting = 0): void {
+    this.attention = { count, needs, tooltip, waiting };
     this.applyAttention();
   }
 
   private applyAttention(): void {
-    const { count, needs, tooltip } = this.attention;
+    const { count, needs, tooltip, waiting } = this.attention;
     if (this.view) this.view.badge = count ? { value: count, tooltip: tooltip ?? `${count} sessions to look at` } : undefined;
     if (this.panel) {
-      this.panel.title = needs ? `OpenHub · ${needs === 1 ? '1 needs you' : `${needs} need you`}` : 'OpenHub';
+      // "waiting" is not "needs you": no badge and no attention icon, only the word in the tab's title.
+      this.panel.title = panelTitle(needs, waiting);
       this.panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', needs ? 'icon-attention.png' : 'icon.png');
     }
   }

@@ -245,3 +245,11 @@ export const IconMerge = svg(
     <path d="M4.5 5v6M4.5 5c0 3 3 5.5 5.5 5.5" />
   </>,
 );
+
+/** An hourglass: a turn that only waits for something running in the background. */
+export const IconHourglass = svg(
+  <>
+    <path d="M4.5 2.5h7M4.5 13.5h7" />
+    <path d="M5.2 2.5c0 3 2.8 3.6 2.8 5.5s-2.8 2.5-2.8 5.5M10.8 2.5c0 3-2.8 3.6-2.8 5.5s2.8 2.5 2.8 5.5" />
+  </>,
+);

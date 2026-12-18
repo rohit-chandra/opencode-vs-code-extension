@@ -179,7 +179,8 @@ export default async function ({ test, open, sleep, assert, fixtures }) {
     for (const [theme, width, review, expect] of [
       ['dark', 480, kept(PATHS.slice(0, 3)), 'Changed 16 files +415 −15 · 13 to review Keep all Review'],
       ['dark', 400, kept(PATHS.slice(0, 3)), 'Changed 16 files +415 −15 Keep all Review'],
-      ['light', 300, kept(PATHS.slice(0, 3)), '16 files +415 −15 Keep all Review'],
+      ['light', 340, kept(PATHS.slice(0, 3)), '16 files +415 −15 Keep all Review'],
+      ['light', 300, kept(PATHS.slice(0, 3)), '16 files Keep all Review'],
       ['dark', 260, {}, '16 files Keep all Review'],
     ]) {
       const t = await open(theme, width, 640);

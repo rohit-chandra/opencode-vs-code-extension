@@ -5258,8 +5258,10 @@ button.agent-node.selected {
     padding-inline: 6px;
   }
 }
-/* Narrower still: the line counts go too (they are on every file when the list is open). */
-@container (max-width: 240px) {
+/* Narrower still: the line counts go too (they are on every file when the list is open).
+   270 px, not less: in a 300 px panel the card is about 260 px wide, and with CI's fonts
+   "16 files +415 −15 Keep all Review" did not fit there. */
+@container (max-width: 270px) {
   .change-card:not(.done) .change-head .change-counts {
     display: none;
   }

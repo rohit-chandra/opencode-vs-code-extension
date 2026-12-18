@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -1046,6 +1046,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Draw visual answers in the chat. A reply's `html-preview` code block (what `/preview <request>` asks the model for) is shown as a report, chart, diagram or mock-up instead of markup, and HTML and SVG code blocks get a **Preview** button. Previews take HTML, CSS, tables, inline SVG and `<details>` sections; scripts, forms, links and anything loaded from the network are removed."
+        },
+        "opencodeHub.changes.cardStartsOpen": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Changed files card: start open. The card under a turn that changed files starts folded to one line (Changed 16 files, Keep all, Review); click the line to see the files. Turn this on to have the newest turn's card open with every file listed."
         },
         "opencodeHub.fileLinks.open": {
           "type": "string",

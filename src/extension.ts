@@ -673,7 +673,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
-      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
+      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
       if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();

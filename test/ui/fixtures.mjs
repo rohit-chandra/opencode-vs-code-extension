@@ -89,6 +89,7 @@ export const base = {
   workflow: { budget: { monthly: 0, warnAt: [70, 85], countSubscriptions: false, askAtLimit: true, perProvider: {} }, spend: undefined, budgetCard: undefined, debug: undefined, lastTests: undefined, testCard: undefined, goal: undefined, goalDefaults: { check: 'npm test', maxRounds: 5, maxCost: 2 } },
   sessionMarks: {},
   fileLinks: 'side',
+  changesCardOpen: false,
   secrets: { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [] },
   guard: {
     envClean: true, notices: {}, hint: undefined, allowed: [], protectedOn: true,

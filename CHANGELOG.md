@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.30.0 - 2026-12-18
+
+The card of changed files under a turn takes one line instead of a screenful.
+
+- **Folded to one line.** "Changed 16 files +415 −15" with **Keep all** and **Review** on the right. Click the line to see the files; click it again to fold them. Each turn's card stays as you left it while the session is open. Before, the newest turn's card opened with every file listed (16 files took about 450 px of the chat).
+- **Keep all on the card.** It marks every file of the turn you have not decided on as reviewed, as the session sheet's **Keep all** does. Nothing is committed. Once you have decided on some files the line says how many are left: "· 13 to review".
+- **Keep and Undo are always there** on every file of the opened list, not only when you point at it, and they can be reached with `Tab`. A kept file says "kept" and dims; Undo stays for it. A long list scrolls after about ten files. The session sheet's rows work the same way.
+- **Undo all… moves to the card's last row**, under the files, next to "Keep only marks a file as reviewed. Nothing is committed." It asks right there: "Undo all 16 files? They go back as they were before this turn." **Cancel** / **Undo all**. As before, your own later edits stay.
+- **A decided turn is a quiet line.** When every file is kept the card loses its box and reads "✓ Kept 16 files +415 −15", dimmed; undone files read "Undid 16 files", a mix "Kept 12 · undid 4". It still opens, to look again or to Undo all.
+- **Narrow panels.** The line never overflows: "· N to review" goes first, then "Changed" ("16 files"), and in a very narrow panel the line counts.
+- **`opencodeHub.changes.cardStartsOpen`** ("Changed files card: start open", off by default) opens the newest turn's card with its files, as before.
+
 ## v0.29.0 - 2026-12-18
 
 The line under the last message says what is actually happening, and a turn that is only waiting for something in the background says so instead of "Thinking…".

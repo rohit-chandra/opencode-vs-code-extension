@@ -80,9 +80,9 @@
     "to": 0.6
   },
   "changes-card": {
-    "screenshot": "85-changes-card",
-    "from": 0.4,
-    "to": 1
+    "screenshot": "c-03-partly-kept-dark",
+    "from": 0.28,
+    "to": 0.78
   },
   "changes-sheet": {
     "screenshot": "87-changes-sheet",
@@ -90,9 +90,9 @@
     "to": 0.58
   },
   "changes-undo-all": {
-    "screenshot": "86-changes-undo-all",
-    "from": 0.48,
-    "to": 0.77
+    "screenshot": "c-05-undo-confirm-dark",
+    "from": 0.603,
+    "to": 0.79
   },
   "claude-models": {
     "screenshot": "18-claude-models",

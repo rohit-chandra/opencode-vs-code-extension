@@ -19,6 +19,8 @@ ggshield auth login   # free GitGuardian account
 pre-commit install
 ```
 
+On Windows, if PowerShell says `ggshield` or `pre-commit` is not recognized, Python's Scripts folder is not on your PATH: run `py -m ggshield auth login` and `py -m pre_commit install` instead. The installed hook remembers where Python is, so commits are checked either way. To check the whole repository once, run `pre-commit run --all-files` (or `py -m pre_commit run --all-files`).
+
 A blocked commit names the file and line. Move the value out (an environment variable, or VS Code Secret Storage) and commit again. Tests that need a fake key build it at run time, for example `'gh' + 'p_' + r(36)` or `'wkp' + '_8fK2…'`, so no scanner sees a whole token in the file; don't add folder-wide ignores. If ggshield flags a value you are sure is fake, `ggshield secret ignore --last-found` ignores that one value only. GitGuardian also scans what reaches GitHub, so a commit made without the hook is still caught there.
 
 Before opening a pull request, run `npm run lint`, `npm run typecheck` and `npm test`. If you touched an engine, also run `npm run test:e2e`; if you touched the chat view, `npm run test:ui` and look at the screenshots in `test-results/ui/`.

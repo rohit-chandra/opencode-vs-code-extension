@@ -243,7 +243,8 @@ describe.skipIf(!hasGit)('Worktree sessions and Compare models (ChatController +
     writeFileSync(path.join(a.worktree!.path, 'src', 'vat.ts'), 'export const rate = 0.2;\nexport const vat = (x) => Math.round(x * rate * 100) / 100;\n');
     writeFileSync(path.join(b.worktree!.path, 'src', 'other.ts'), 'b\n');
     await runP;
-    const done = (await host.until((s) => s.compare.runs.find((r) => r.id === run.id)!.sides.every((x) => x.status === 'done' && !!x.files), 30_000, 'both agents and their changes')).compare.runs.find((r) => r.id === run.id)!;
+    // Counting each worktree's changes runs git several times: slow on the Windows runners.
+    const done = (await host.until((s) => s.compare.runs.find((r) => r.id === run.id)!.sides.every((x) => x.status === 'done' && !!x.files), 60_000, 'both agents and their changes')).compare.runs.find((r) => r.id === run.id)!;
     expect(done.sides.map((x) => [x.files, x.added, x.removed])).toEqual([
       [1, 1, 1],
       [1, 1, 0],

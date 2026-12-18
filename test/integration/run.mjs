@@ -60,6 +60,11 @@ writeFileSync(
     small_model: 'mock/mock-small',
     autoupdate: false,
     share: 'disabled',
+    // No snapshots (opencode's own undo history). At its first start opencode installs ~1,000 package
+    // files into .opencode/node_modules in the background; a snapshot taken while that runs can keep
+    // the next turn waiting for over a minute on a CI runner. These tests are about OpenHub inside VS
+    // Code; opencode's snapshots and rewind are covered by the e2e suites.
+    snapshot: false,
     provider: { mock: { npm: '@ai-sdk/openai-compatible', name: 'Mock Provider', options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'sk-mock' }, models: { 'mock-small': { name: 'Mock Small' }, 'mock-large': { name: 'Mock Large' } } } },
     mcp: { mockmcp: { type: 'local', command: [process.execPath, path.join(root, 'test/fixtures/mock-mcp.mjs')], enabled: true } },
   }),

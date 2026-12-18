@@ -4,6 +4,7 @@ import { NO_WORKFLOW } from '../../src/shared/workflow';
 import { GUARD_DEFAULT } from '../../src/shared/guard';
 import type { ChatMessage } from '../../src/shared/types';
 import { NO_SECRETS } from '../../src/shared/vault';
+import { NO_DICTATION } from '../../src/shared/voice';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -78,6 +79,7 @@ const EMPTY: ViewState = {
   changesCardOpen: false,
   secrets: NO_SECRETS,
   guard: GUARD_DEFAULT,
+  dictation: NO_DICTATION,
 };
 
 /** A side question as the sheet shows it. */

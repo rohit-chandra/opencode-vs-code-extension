@@ -19,7 +19,7 @@ import type { EngineId, SessionInfo } from '../../../src/shared/types';
 import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
 import '../styles/sessions.css';
 
-export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected';
+export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);

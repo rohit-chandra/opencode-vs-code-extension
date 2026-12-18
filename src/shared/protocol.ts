@@ -12,6 +12,7 @@ import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
 import type { SecretDecision, SecretsView } from './vault';
 import type { BackgroundState } from './turnStatus';
+import type { DictationAction, DictationView, VoiceEvent } from './voice';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -104,7 +105,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -147,6 +148,8 @@ export interface ViewState {
   secrets: SecretsView;
   /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */
   guard: GuardState;
+  /** Dictation through the OpenHub Voice add-on: whether it is there, the settings, a recording (see `src/shared/voice.ts`). */
+  dictation: DictationView;
 }
 
 export type HostToWebview =
@@ -169,10 +172,16 @@ export type HostToWebview =
   /** A short sound with a notification, when the user turned it on. */
   | { type: 'chime' }
   /** The side-by-side tab of a comparison (only that tab gets it). */
-  | { type: 'compareTab'; run: CompareRun };
+  | { type: 'compareTab'; run: CompareRun }
+  /** What the OpenHub Voice add-on heard of the recording in progress: levels, partial and final text, how it stopped. */
+  | { type: 'voice'; event: VoiceEvent }
+  /** The dictation shortcut, from VS Code's keybinding (the webview also sees the key itself while it has the focus). */
+  | { type: 'dictateKey' };
 
 export type WebviewToHost =
   | { type: 'ready' }
+  /** Dictation: the mic, the add-on offer, the speech model, the settings sheet. */
+  | { type: 'dictation'; action: DictationAction }
   /** Spend and budget, debugger and test context, goal mode. */
   | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */

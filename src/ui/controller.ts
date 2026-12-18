@@ -15,6 +15,8 @@ import { SessionNamer } from '../core/sessionNamer';
 import { NextTasks } from './nextTask';
 import { MoreContext } from './moreContext';
 import { Workflow } from './workflow';
+import { Dictation } from './dictation';
+import type { VoiceBridge } from './dictation';
 import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
@@ -182,6 +184,8 @@ export interface ControllerHost {
   budgetAlert(text: string): void;
   /** The clean environment, protected files and the command guard, shared with the engines (`src/core/safety.ts`). */
   safety?: Safety;
+  /** The OpenHub Voice add-on, through its commands (see `src/ui/dictation.ts`). */
+  voice: VoiceBridge;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -264,6 +268,8 @@ export class ChatController {
   readonly moreContext: MoreContext;
   /** Monthly spend and budget, debugger and test context, goal mode (see `workflow.ts`). */
   readonly workflow: Workflow;
+  /** Dictation through the OpenHub Voice add-on (see `dictation.ts`). */
+  readonly dictation: Dictation;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -331,6 +337,13 @@ export class ChatController {
       abort: () => this.abort(),
       openUsage: () => this.showPanel('usage'),
       folderOf: (engine, sessionId) => (sessionId ? this.worktrees.dirOf(engine, sessionId) : undefined) ?? host.cwd(),
+    });
+    this.dictation = new Dictation({
+      host,
+      state: () => this.state,
+      set: (dictation) => this.set({ dictation: { ...this.state.dictation, ...dictation } }),
+      notify: (level, text) => this.notify(level, text),
+      openSheet: () => this.openPanel('dictation'),
     });
     this.marks = new SessionMarks({
       log: host.log,
@@ -405,6 +418,7 @@ export class ChatController {
       changesCardOpen: host.config<boolean>('changes.cardStartsOpen', false) === true,
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
+      dictation: this.dictation.initial(),
     };
     this.state.secrets = this.secretsView();
     let had = this.vault.size > 0;
@@ -590,6 +604,8 @@ export class ChatController {
   async activate(): Promise<void> {
     const run = ++this.activation;
     if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
+    // Is the OpenHub Voice add-on there? Asks VS Code only; nothing is installed.
+    if (run === 1) void this.dictation.check().then(() => this.dictation.configChanged());
     // Turns a reload cut off and replies that asked something need the user from the start.
     if (run === 1 && Object.keys(this.marks.marks).length) this.attentionChanged();
     const engine = this.engine;
@@ -655,6 +671,7 @@ export class ChatController {
     for (const a of this.asides.values()) a.abort();
     this.comparer.dispose();
     this.workflow.dispose();
+    this.dictation.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
@@ -1405,6 +1422,7 @@ export class ChatController {
   /** The chat was shown or hidden, or the window gained or lost the focus. */
   presenceChanged(): void {
     this.checkSeen();
+    this.dictation.presenceChanged(this.host.presence().visible);
   }
 
   /** A finished session that stays on screen for a moment counts as seen. */
@@ -3248,7 +3266,13 @@ export class ChatController {
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected'): void {
+  /** The dictation shortcut from VS Code's keybinding (or the command palette): the webview decides tap or hold. */
+  dictateKey(): void {
+    this.host.post({ type: 'dictateKey' });
+  }
+
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'): void {
+    if (name === 'dictation') void this.dictation.check();
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -3799,6 +3823,8 @@ export class ChatController {
     switch (msg.type) {
       case 'workflow':
         return this.workflow.handle(msg.action);
+      case 'dictation':
+        return this.dictation.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':
@@ -4084,6 +4110,7 @@ export class ChatController {
 
   webviewDisposed(): void {
     this.webviewReady = false;
+    this.dictation.presenceChanged(false);
     this.avatarRenderer = undefined;
   }
 

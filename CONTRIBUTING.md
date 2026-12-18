@@ -25,12 +25,17 @@ A blocked commit names the file and line. Move the value out (an environment var
 
 Before opening a pull request, run `npm run lint`, `npm run typecheck` and `npm test`. If you touched an engine, also run `npm run test:e2e`; if you touched the chat view, `npm run test:ui` and look at the screenshots in `test-results/ui/`.
 
+### OpenHub Voice (`voice/`)
+
+The dictation add-on is its own extension in `voice/`, built and tested from the repository root: `npm ci --prefix voice` once for its native modules, then `npm run build:voice`, and `npm run test:voice:e2e` with `VOICE_MODELS` pointing at unpacked models (see `voice/README.md`, *Development*). Its unit tests run in `npm test`. Only `voice/src/extension.ts` may import `vscode`, and only `voice/src/download.ts` and `voice/src/byok.ts` may make network requests (a test checks both). A change users of the add-on see raises `voice/package.json`'s version and adds a dated heading to `voice/CHANGELOG.md`, not OpenHub's.
+
 ## Ground rules
 
 - `src/core`, `src/engines/{opencode,direct,cli}`, `src/mcp`, `src/shared` and `src/ui/controller.ts` must not import `vscode`. They get what they need through `EngineContext` and `ControllerHost`, which is what lets the end-to-end tests run without an editor. ESLint enforces this.
 - The webview and the extension host share only `src/shared`.
 - Every engine maps its backend onto the types in `src/shared/types.ts`. The UI and the usage ledger never look at engine-specific data.
 - Secrets go through `SecretStore`. Nothing sensitive is written to settings or logs.
+- Dictation talks to the separate OpenHub Voice add-on only through VS Code commands. The contract (commands, arguments, events) is `src/shared/voice.ts`; a change there needs the same change in the add-on. OpenHub never lists the add-on as a dependency or installs it unasked (see *Dictation and the OpenHub Voice add-on* in `docs/ARCHITECTURE.md`).
 - A change users will notice carries its own version: run `npm version patch --no-git-tag-version` (or `minor` for a feature) and put the notes under a `## vX.Y.Z - YYYY-MM-DD` heading (the date it ships) at the top of `CHANGELOG.md`. Once it is merged and CI is green, the release happens by itself. Changes users do not see need neither.
 - Tests for an engine should talk to the real CLI or API shape. `test/fixtures/mock-llm.mjs` speaks OpenAI chat completions, Anthropic messages and OpenAI responses, so the real `opencode`, `claude` and `codex` binaries can run against it without an account.
 

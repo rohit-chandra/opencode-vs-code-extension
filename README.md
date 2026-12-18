@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.31** | 🎙️ **Dictation**: talk instead of typing. A mic next to Send (or `Ctrl+Shift+Space`, hold to talk) puts your words in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model (464 MB, nothing sent anywhere) or with your own OpenAI or Groq key, through the optional **OpenHub Voice** add-on that OpenHub offers and never installs by itself |
 | **v0.30** | 🗂️ **The changed-files card folds to one line**: "Changed 16 files +415 −15" with **Keep all** and **Review**; click it for the files, each with **Keep** and **Undo** always in view, and **Undo all…** asking in the card's last row. A turn you have decided on becomes a quiet "✓ Kept 16 files" line. `opencodeHub.changes.cardStartsOpen` keeps the old open card |
 | **v0.29** | ⏳ **A turn says what it is doing**: *Thinking* only while the model thinks, *Running* with the command, and when the reply has ended but a background command or agents still run, a strip says "Waiting for 1 background task" with the command, its last output and **Details** (with **Stop this task** on Claude Code). Each state has its own timer. History marks such sessions *Waiting*, never *Needs you* |
 | **v0.28** | 🔐 **Secrets stay out of the model**: a check before every send masks tokens or saves them so an agent can use them through `openhub_request` without seeing them. 🧹 **Engines start without your secret variables**, 🚫 **protected files** (`.env`, keys) and a 🛑 **guard for dangerous commands**. 💰 **Monthly spend and a budget**. 🐞 The debugger and failing tests as context, and 🎯 **`/goal`** to work until a check passes. 🔄 Sessions pick up after a reload, History tabs with star / hold / done, and LaTeX math |
 | **v0.27** | ⚖️ **Compare models**: send the next message to two models (any engines) and see both answers side by side, or let two agents work in worktrees of their own and keep the better change. 🌿 **Worktree sessions** with Merge, Open PR and Discard. 📝 **Plans as documents** you comment on line by line. 🧾 **Forms for MCP servers** that need details. ➕ Terminal output, GitHub issues and PRs and PDFs as context, a **Suggested next** task, and drafts that survive a reload |
-| **v0.26** | 🔍 **Review what the agent changed**: "Changed 3 files +42 −7" under each turn, every file opens as a VS Code diff, and you keep or undo it file by file, for every engine. 🧭 **Steer the agent while it works**: queued messages can be edited, reordered and removed, and **Steer now** (`Ctrl+Enter`) hands one over mid-reply on Claude Code, OpenCode 2, Direct BYOK and Copilot |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -304,6 +304,7 @@ Step-by-step instructions for each engine are in the guide: **[Connect an engine
 - **Tokens in your messages are caught before they are sent**, engines start without your secret variables, and agents' file tools are kept from `.env` and keys. These help a lot but are not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - **Sessions stay on your computer**, in each CLI's own store or your VS Code profile.
 - **Keys go to VS Code Secret Storage** (your OS keychain), never to settings files.
+- **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote.
 - **Untrusted folders start no engine.**
 

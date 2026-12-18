@@ -15,6 +15,7 @@ npm run build         # bundles into dist/
 npm run test:e2e      # real opencode / claude / codex CLIs against a local mock model server; suites skip when a CLI is missing
 npm run test:ui       # the real webview bundle in headless Chrome; needs `npm run build` first and a Chrome install (UI_ONLY=agents runs the tests whose name contains that)
 npm run test:integration   # inside a real VS Code (Linux: xvfb-run -a ...)
+npm run test:voice:e2e     # OpenHub Voice end to end; needs `npm ci --prefix voice` and VOICE_MODELS (voice/README.md)
 ```
 
 Run lint, typecheck and unit tests before every commit. Run `test:e2e` after touching an engine, `test:ui` after touching `webview/`.
@@ -32,6 +33,7 @@ Run lint, typecheck and unit tests before every commit. Run `test:e2e` after tou
 | `src/shared/` | Types, protocol and pure helpers shared with the webview |
 | `webview/src/` | The chat UI and the companion |
 | `test/` | `unit`, `e2e`, `ui`, `integration`, plus fixtures (mock model server, mock MCP server) |
+| `voice/` | OpenHub Voice, the separate dictation add-on (`extensionKind: ui`), its own version, changelog and release (`release-voice.yml`). See `voice/README.md` |
 
 ## Rules that are easy to break
 

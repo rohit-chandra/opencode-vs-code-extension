@@ -10,6 +10,7 @@ import type { DebugSnapshot } from '../../src/core/debugContext';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
+import { FakeVoice } from './fakeVoice';
 import type { TestContext } from './context';
 
 /**
@@ -33,6 +34,8 @@ export class FakeHost implements ControllerHost {
   confirms: boolean[] = [];
   filesToPick: string[] = [];
   files: { path: string; relative: string }[] = [];
+  /** A pretend OpenHub Voice add-on: not installed unless a test installs it. */
+  voice = new FakeVoice();
 
   constructor(private readonly ctx: TestContext) {}
 

@@ -25,6 +25,10 @@ A blocked commit names the file and line. Move the value out (an environment var
 
 Before opening a pull request, run `npm run lint`, `npm run typecheck` and `npm test`. If you touched an engine, also run `npm run test:e2e`; if you touched the chat view, `npm run test:ui` and look at the screenshots in `test-results/ui/`.
 
+### OpenHub Voice (`voice/`)
+
+The dictation add-on is its own extension in `voice/`, built and tested from the repository root: `npm ci --prefix voice` once for its native modules, then `npm run build:voice`, and `npm run test:voice:e2e` with `VOICE_MODELS` pointing at unpacked models (see `voice/README.md`, *Development*). Its unit tests run in `npm test`. Only `voice/src/extension.ts` may import `vscode`, and only `voice/src/download.ts` and `voice/src/byok.ts` may make network requests (a test checks both). A change users of the add-on see raises `voice/package.json`'s version and adds a dated heading to `voice/CHANGELOG.md`, not OpenHub's.
+
 ## Ground rules
 
 - `src/core`, `src/engines/{opencode,direct,cli}`, `src/mcp`, `src/shared` and `src/ui/controller.ts` must not import `vscode`. They get what they need through `EngineContext` and `ControllerHost`, which is what lets the end-to-end tests run without an editor. ESLint enforces this.

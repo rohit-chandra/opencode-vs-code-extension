@@ -1,0 +1,71 @@
+{
+  "name": "openhub-voice",
+  "displayName": "OpenHub Voice",
+  "description": "Microphone and on-device speech-to-text for OpenHub's dictation. Installed only when you choose it in OpenHub.",
+  "version": "0.1.0",
+  "publisher": "rohit-chandra",
+  "license": "MIT",
+  "private": true,
+  "pricing": "Free",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rohit-chandra/openhub.git",
+    "directory": "voice"
+  },
+  "bugs": {
+    "url": "https://github.com/rohit-chandra/openhub/issues"
+  },
+  "homepage": "https://github.com/rohit-chandra/openhub/tree/main/voice#readme",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0f1220",
+    "theme": "dark"
+  },
+  "keywords": [
+    "openhub",
+    "dictation",
+    "speech to text",
+    "voice",
+    "microphone",
+    "offline"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.98.0"
+  },
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onCommand:openhubVoice.status",
+    "onCommand:openhubVoice.downloadModel",
+    "onCommand:openhubVoice.cancelDownload",
+    "onCommand:openhubVoice.removeModel",
+    "onCommand:openhubVoice.start",
+    "onCommand:openhubVoice.stop",
+    "onCommand:openhubVoice.test"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "openhubVoice.removeAllModels",
+        "title": "Remove all speech models",
+        "category": "OpenHub Voice"
+      }
+    ]
+  },
+  "dependencies": {
+    "node-cpal": "1.0.0",
+    "sherpa-onnx-node": "2.0.4",
+    "unbzip2-stream": "1.4.3"
+  }
+}

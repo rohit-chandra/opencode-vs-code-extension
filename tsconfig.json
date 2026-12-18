@@ -15,5 +15,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/unit/**/*.ts", "test/e2e/**/*.ts", "test/helpers/**/*.ts", "test/integration/**/*.ts", "vitest.config.mts", "vitest.e2e.config.mts"]
+  "include": ["src/**/*.ts", "test/unit/**/*.ts", "test/e2e/**/*.ts", "test/helpers/**/*.ts", "test/integration/**/*.ts", "vitest.config.mts", "vitest.e2e.config.mts", "voice/src/**/*.ts", "voice/test/**/*.ts", "voice/vitest.e2e.config.mts"]
 }

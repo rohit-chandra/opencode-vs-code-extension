@@ -1,0 +1,177 @@
+name: Release OpenHub Voice
+
+# OpenHub Voice (voice/) is a separate extension with its own version and its own releases,
+# tagged voice-vX.Y.Z. Like OpenHub's Release workflow: when CI is green on main and "version" in
+# voice/package.json has no release yet, this builds one VSIX per platform, creates the GitHub
+# release voice-vX.Y.Z from voice/CHANGELOG.md and publishes the VSIXs to the stores.
+# A push that does not change voice/package.json's version releases nothing.
+#
+#   Run workflow (on main)   build and attach what a failed run left missing, or publish an
+#                            existing release to a store that was set up later
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_again:
+        description: Publish again (send a release that already exists to the stores)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-voice
+  cancel-in-progress: false
+
+env:
+  # Native code: one VSIX per platform, each with only its own libraries.
+  TARGETS: win32-x64 win32-arm64 darwin-x64 darwin-arm64 linux-x64 linux-arm64
+
+jobs:
+  release:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Decide what to do
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_AGAIN: ${{ inputs.publish_again }}
+        run: |
+          version="$(node -p "require('./voice/package.json').version")"
+          tag="voice-v$version"
+          sha="$(git rev-parse HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          say() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; }
+          exists=false
+          count=0
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            exists=true
+            count="$(jq '[.assets[].name | select(endswith(".vsix"))] | length' "$RUNNER_TEMP/release.json")"
+          fi
+          echo "release_exists=$exists" >> "$GITHUB_OUTPUT"
+          if [ "$count" -ge 6 ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            if [ "$PUBLISH_AGAIN" = "true" ]; then
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              say "$tag is already released. Publishing its VSIXs to the stores again."
+            else
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              say "Nothing to release for OpenHub Voice: $tag is already out."
+            fi
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            say "Releasing OpenHub Voice $tag from ${sha:0:7}."
+          fi
+      - run: npm ci
+        if: steps.plan.outputs.build == 'true'
+      - name: Tests (only when CI did not just run them for this commit)
+        if: steps.plan.outputs.build == 'true' && github.event_name != 'workflow_run'
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+      - name: Package the six platforms
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          mkdir -p voice-release
+          for t in $TARGETS; do
+            node voice/scripts/package.mjs --target "$t" --out voice-release
+          done
+          (cd voice-release && sha256sum *.vsix > SHA256SUMS.txt && ls -l)
+          test "$(ls voice-release/*.vsix | wc -l)" = 6
+      - name: Release notes from the changelog
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          awk -v a="## v$VERSION" '$0 == a || index($0, a " - ") == 1 {found=1; next} found && /^## / {exit} found {print}' voice/CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || echo "OpenHub Voice v$VERSION" > notes.md
+      - name: Create the GitHub release
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          RELEASE_EXISTS: ${{ steps.plan.outputs.release_exists }}
+        run: |
+          if [ "$RELEASE_EXISTS" = "true" ]; then
+            gh release upload "$TAG" voice-release/* --clobber
+          else
+            # Not marked "latest": the latest release of this repository stays OpenHub's, so the
+            # README's releases/latest/download/openhub.vsix link keeps working.
+            gh release create "$TAG" voice-release/* --target "$SHA" --title "OpenHub Voice v$VERSION" --notes-file notes.md --latest=false
+          fi
+          echo "Released: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch the VSIXs of the existing release
+        if: steps.plan.outputs.build != 'true' && steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh release download "$TAG" --pattern '*.vsix' --dir voice-release
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          name: voice-vsix
+          path: voice-release/*.vsix
+          if-no-files-found: error
+
+  publish:
+    # The same store set-up as OpenHub's Release workflow (see docs/MAINTAINING.md):
+    #   Visual Studio Marketplace  repository variable MARKETPLACE_TRUSTED_PUBLISHING = true, or secret VSCE_PAT
+    #   Open VSX                   secret OVSX_PAT
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      TRUSTED_PUBLISHING: ${{ vars.MARKETPLACE_TRUSTED_PUBLISHING }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: voice-vsix
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Publish to the Visual Studio Marketplace (Trusted Publishing)
+        if: env.TRUSTED_PUBLISHING == 'true'
+        run: npx --yes @vscode/vsce publish --oidc --skip-duplicate --packagePath openhub-voice-*.vsix
+      - name: Publish to the Visual Studio Marketplace (personal access token)
+        if: env.TRUSTED_PUBLISHING != 'true' && env.VSCE_PAT != ''
+        run: npx --yes @vscode/vsce publish --skip-duplicate --packagePath openhub-voice-*.vsix
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: |
+          for f in openhub-voice-*.vsix; do
+            npx --yes ovsx publish "$f" --skip-duplicate -p "$OVSX_PAT"
+          done
+      - name: Say what was skipped
+        if: env.TRUSTED_PUBLISHING != 'true' && env.VSCE_PAT == ''
+        run: echo "::notice::OpenHub Voice was not published to the Visual Studio Marketplace, because neither Trusted Publishing nor VSCE_PAT is set up. See docs/MAINTAINING.md."

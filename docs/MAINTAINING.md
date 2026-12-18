@@ -19,6 +19,16 @@ A push that does not change the version releases nothing. To see what happened, 
 | A release run failed half-way | **Actions → Release → Run workflow** on `main` builds and attaches whatever is missing |
 | You created a tag or a release by hand | It still works as long as the tag is `v` plus the `version` on that commit; otherwise the run fails and says which of the two to change |
 
+### OpenHub Voice, the dictation add-on
+
+`voice/` is a second extension with its own version (`voice/package.json`) and changelog (`voice/CHANGELOG.md`, same `## vX.Y.Z - YYYY-MM-DD` headings). It releases the same way, through its own workflow **Release OpenHub Voice** (`release-voice.yml`): when CI is green on `main` and that version has no release yet, it builds six VSIXs (`win32-x64`, `win32-arm64`, `darwin-x64`, `darwin-arm64`, `linux-x64`, `linux-arm64`, each with only its own native libraries) on one Linux runner, creates the GitHub release `voice-vX.Y.Z` (not marked *latest*, so the README's Download button keeps fetching OpenHub) and publishes them to the stores with the same secrets as OpenHub. Raising OpenHub's version does not release the add-on, and the other way round. OpenHub's own Release workflow ignores `voice-v*` tags.
+
+Before the first release of the add-on:
+
+1. Marketplace, Trusted Publishing: a policy names one workflow file, so add a second policy on the publisher page with **Workflow** `release-voice.yml` (the other fields as for `release.yml`, below). With `VSCE_PAT` instead, nothing more is needed.
+2. If the Marketplace refuses the first upload because `rohit-chandra.openhub-voice` does not exist yet, upload the six VSIXs from the GitHub release once by hand (**New extension → Visual Studio Code**, then **Update** with the other platforms).
+3. Try the microphone once on Windows, macOS and from a WSL window: dictation from a real microphone was never run before the first release (see `voice/README.md`).
+
 ### Prices that update themselves
 
 Cost estimates use the list prices in `src/core/prices.json`. The **Model prices** workflow regenerates that file every Monday from [models.dev](https://github.com/anomalyco/models.dev), the open model catalogue opencode uses, read from a fresh clone of its repository. When a price changed or a model was added it commits the file to `main` as a patch version with a changelog line and starts CI; the release follows as above. A week without changes does nothing. To pause it, disable the workflow under **Actions → Model prices**; to run it now, **Run workflow** there. By hand: `git clone --depth 1 https://github.com/anomalyco/models.dev ../models.dev`, then `npm run prices -- ../models.dev`. Tests must not name a model from that table (use `listedModels`): the refresh drops retired models, and its own check would then fail and stop it.

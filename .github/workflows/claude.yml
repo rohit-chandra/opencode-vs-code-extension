@@ -128,9 +128,10 @@ jobs:
               Run `npm run build` too if you touched `webview/`.
             - Releases are automatic once your pull request is merged, so the change carries its
               version: run `npm version patch --no-git-tag-version`, and put a line about the
-              change under a new `## vX.Y.Z` heading (that version, with the `v`) at the top of
-              CHANGELOG.md. If the topmost heading is already a newer version than the latest
-              release, add your line there and leave the version alone.
+              change under a new `## vX.Y.Z - YYYY-MM-DD` heading (that version, with the `v`, and
+              today's date) at the top of CHANGELOG.md. If the topmost heading is already a newer
+              version than the latest release, add your line there, leave the version alone and
+              set that heading's date to today.
             - Do not edit anything under `.github/`, and do not publish or tag anything.
             - Commit with a message that starts with "Fix #${{ github.event.issue.number }}: ".
 

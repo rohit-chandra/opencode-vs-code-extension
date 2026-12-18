@@ -1287,7 +1287,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together and [CONT
 
 Releases are automatic; nobody tags or drafts one by hand.
 
-1. A change that users will notice raises the version (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z` heading at the top of [CHANGELOG.md](../CHANGELOG.md). A unit test fails when the two disagree.
+1. A change that users will notice raises the version (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z - YYYY-MM-DD` heading, dated the day it ships, at the top of [CHANGELOG.md](../CHANGELOG.md). A unit test fails when the two disagree or a heading has no date.
 2. When CI is green on `main` and that version has no release yet, the **Release** workflow creates the tag, builds the `.vsix`, writes the GitHub release from the changelog section, attaches the file and its checksum, and publishes to the Visual Studio Marketplace and Open VSX when they are set up. A push that keeps the version releases nothing.
 3. Every Monday the **Model prices** workflow regenerates the list prices behind the cost estimates and, when something changed, commits a patch version that is released the same way.
 

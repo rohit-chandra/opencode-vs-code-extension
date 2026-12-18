@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { CompareAction, CompareRun, CompareSide } from '../../../src/shared/compare';
 import { compareVerdict, costLabel, distinctSentences, durationLabel, firstLines } from '../../../src/shared/compare';
 import type { ViewState } from '../../../src/shared/protocol';
@@ -233,7 +233,9 @@ export function WorktreeDoneCard({ wt, title }: { wt: WorktreeInfo; title: strin
 export function CompareTabView() {
   const [run, setRun] = useState<CompareRun | undefined>(undefined);
   const [marked, setMarked] = useState(false);
-  useEffect(() => {
+  // A layout effect, so the listener is there before main.tsx posts `ready`: the host answers `ready` with the run at once,
+  // and a plain effect (after paint) could miss it, leaving the tab on "Waiting for the comparison…".
+  useLayoutEffect(() => {
     const on = (e: MessageEvent) => {
       const m = e.data as { type?: string; run?: CompareRun };
       if (m?.type === 'compareTab' && m.run) setRun(m.run);

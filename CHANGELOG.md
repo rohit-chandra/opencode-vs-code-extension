@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.28.2
+
+- **`Esc` closes the secret card from the moment it shows.** Pressed in the first instant after the card appeared, `Esc` could still reach the message box and stop a running reply, and the card stayed open. The card now listens for `Esc` before it is drawn.
+
 ## v0.28.1
 
 Every popup keeps a way out, however short the chat panel is.

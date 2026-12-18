@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewState } from '../../../src/shared/protocol';
 import { isBuiltin, parseSlash } from '../../../src/core/slashCommands';
@@ -62,7 +62,9 @@ export function SecretCard({ s, matches, onSend, onEdit }: { s: ViewState; match
   const go = () => onSend(matches.map((m, i) => ({ value: m.value, action: rows[i].choice, ...(rows[i].choice === 'save' ? { name: rows[i].name, site: siteOf(rows[i].site) ?? rows[i].site, keep: rows[i].keep } : {}) })));
   const many = matches.length > 1;
   // Esc closes the card like Edit message, wherever the focus is: before the message box sees it, where Esc would stop a reply.
-  useEffect(() => {
+  // A layout effect, so the listener is there from the first frame the card shows (a plain effect runs after paint, and an Esc
+  // in that gap reached the message box).
+  useLayoutEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing) return;
       e.preventDefault();

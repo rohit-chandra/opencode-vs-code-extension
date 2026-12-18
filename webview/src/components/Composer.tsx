@@ -71,7 +71,7 @@ type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | un
  * (/), the model, the agent, and on the right the context ring, approvals, Send later and Send.
  * `openModels` is bumped by the host's `/model`.
  */
-export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
+export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; /** The open turn only waits: for a background task (`background`) or for its agents (`agents`). */ waiting?: string; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
   const activeLabel = af ? `${af.name.split('/').pop()}${af.selection ? `:${af.selection.startLine}-${af.selection.endLine}` : ''}` : '';
@@ -556,7 +556,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           ref={input}
           rows={1}
           value={text}
-          placeholder={!s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : 'Ask OpenHub'}
+          placeholder={!s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -574,6 +574,11 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           onFocus={() => clearTimeout(blurTimer.current)}
           onBlur={() => (blurTimer.current = setTimeout(() => setPopup(undefined), 120))}
         />
+        {waiting && (
+          <div class="stop-hint" id="stop-hint">
+            Stop ends the turn and its {waiting === 'agents' ? 'agents' : 'background task'}
+          </div>
+        )}
         <div class="input-row">
           <span class="menu-anchor">
             <button type="button" class={`icon-btn plus-btn ${menu === 'plus' ? 'on' : ''}`} title="Add context" aria-label="Add context" aria-haspopup="menu" aria-expanded={menu === 'plus'} onClick={() => toggleMenu('plus')}>
@@ -807,7 +812,7 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             {menu === 'later' && <WhenMenu busy={busy} onPick={later} />}
           </span>
           {busy && (
-            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title="Stop (Esc)" aria-label="Stop" onClick={() => send({ type: 'abort' })}>
+            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title={waiting ? `Stop (Esc): ends the turn and its ${waiting === 'agents' ? 'agents' : 'background task'}` : 'Stop (Esc)'} aria-label="Stop" aria-describedby={waiting ? 'stop-hint' : undefined} onClick={() => send({ type: 'abort' })}>
               <IconStop />
             </button>
           )}

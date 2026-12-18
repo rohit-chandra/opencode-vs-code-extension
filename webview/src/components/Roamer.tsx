@@ -53,7 +53,7 @@ function savedSpot(): number {
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean }) {
+export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number } }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -264,11 +264,12 @@ export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work
   }, []);
   // Strolls only while nothing is going on: not while the user types, a reply runs or he sleeps.
   useEffect(() => {
-    idle.current = mood === 'idle' && !hidden;
+    // Nor while he keeps his eyes on something: he stands and waits with the turn.
+    idle.current = mood === 'idle' && !hidden && !gaze;
     if (idle.current) stroll();
     else halt();
     return () => clearTimeout(timer.current);
-  }, [mood, hidden]);
+  }, [mood, hidden, !!gaze]);
   useEffect(
     () => () => {
       cancelAnimationFrame(raf.current);
@@ -281,6 +282,7 @@ export function Roamer({ mood, work, style, accent, hidden }: { mood: Mood; work
     <div class="roamer-layer" ref={layer} style={hidden ? { visibility: 'hidden' } : undefined}>
       <div class="roamer" ref={el} data-state="stand" data-mood={mood}>
         <Avatar
+          gaze={gaze}
           mood={mood}
           work={work}
           style={style}

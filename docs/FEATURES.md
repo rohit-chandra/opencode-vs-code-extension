@@ -243,7 +243,38 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 <img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand and Copy">
 
 </td>
-<td></td>
+<td width="50%" valign="top">
+
+#### The line says what is happening
+<sub>Since v0.29 · <a href="GUIDE.md#what-the-agent-is-doing-right-now">In the guide</a></sub>
+
+*Thinking* only while the model thinks. Otherwise *Working*, *Running* with the command, *Waiting for agents*, a retry in the engine's words, or *No word from Claude Code for 40s*. Each state has its own icon and a timer that starts when the state does.
+
+<img src="images/features/status-states.png" alt="The line above the message box: Running npm test, 1m 05s, with a spinner">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Waiting for a background task
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+
+The reply has ended and `gh run watch` still runs: a strip says what the turn waits for, for how long, the command's last output, and that nothing is needed from you. Agent Smith looks up at it and waits too. Claude Code reports this; other engines never show it.
+
+<img src="images/features/waiting-strip.png" alt="A strip under the reply: Waiting for 1 background task, 4m 18s, gh run watch, its last output, and Claude carries on when it finishes">
+
+</td>
+<td width="50%" valign="top">
+
+#### Everything in the background, and stopping one task
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+
+**Details** lists each background command with its recent output and **Open full output**, and each agent with its current step. **Stop this task** (Claude Code) ends one command and leaves the turn running.
+
+<img src="images/features/waiting-details.png" alt="Running in the background: Watch the CI run with its output, a Monitor, and an agent with Open in agent map">
+
+</td>
 </tr>
 </table>
 
@@ -748,6 +779,19 @@ Bookmark a reply to keep it within reach; **Bookmarks** in the `/` menu takes yo
 <img src="images/features/bookmarks.png" alt="Bookmarks in this session, with one saved reply">
 
 </td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Waiting is not "needs you"
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
+
+A session whose turn only waits for a background command gets a grey hourglass in History, under **Working** after the busy ones. No badge, no banner, no notification: there is nothing for you to do.
+
+<img src="images/features/waiting-history.png" alt="History: Rename the ledger columns is working, Ship the VAT fix has an hourglass and Waiting for 1 background task, gh run watch">
+
+</td>
+<td></td>
 </tr>
 </table>
 

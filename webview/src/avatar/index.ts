@@ -47,6 +47,14 @@ export interface AvatarHandle {
   setCarried(on: boolean): void;
   /** Floating down after being let go: the antenna spins like a small propeller. Turning it off plays the landing squash. */
   setFalling(on: boolean): void;
+  /**
+   * Hold the gaze on a point instead of following the pointer: `x` and `y` from -1 (left, up)
+   * to 1 (right, down), as the pointer is measured. He stands where he is while it is held
+   * (no strolling). Used while a turn waits for background work: calm, looking at the waiting strip.
+   */
+  setGaze(x: number, y: number): void;
+  /** Follow the pointer again. */
+  clearGaze(): void;
   dispose(): void;
   readonly renderer: 'webgl' | '2d';
 }
@@ -115,6 +123,8 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     energy: 0,
     pointerX: 0,
     pointerY: 0,
+    /** A gaze held on a point (see `setGaze`); the pointer is not followed while it is set. */
+    gaze: undefined as { x: number; y: number } | undefined,
     moodSince: performance.now(),
     reaction: undefined as Reaction | undefined,
     reactionAt: 0,
@@ -188,7 +198,7 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     return true;
   };
   const setWalk = (dir: -1 | 0 | 1): void => {
-    const next = dir && s.mood === 'idle' && !s.carried && !s.falling ? dir : 0;
+    const next = dir && s.mood === 'idle' && !s.carried && !s.falling && !s.gaze ? dir : 0;
     s.walk = next;
     canvas.dataset.walk = next === 0 ? 'off' : next < 0 ? 'left' : 'right';
     s.wake();
@@ -208,16 +218,35 @@ function sharedState(canvas: HTMLCanvasElement, options: Options) {
     s.wake();
     return landed;
   };
+  const setGaze = (x: number, y: number): void => {
+    const next = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+    if (s.gaze && s.gaze.x === next.x && s.gaze.y === next.y) return;
+    s.gaze = next;
+    canvas.dataset.gaze = `${next.x},${next.y}`;
+    // Eyes on something: he stays put.
+    setWalk(0);
+    nudge();
+  };
+  const clearGaze = (): void => {
+    if (!s.gaze) return;
+    s.gaze = undefined;
+    canvas.dataset.gaze = 'pointer';
+    nudge();
+  };
   setWalk(0);
   canvas.dataset.carried = 'false';
   canvas.dataset.falling = 'false';
-  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling };
+  canvas.dataset.gaze = 'pointer';
+  return { s, cleanup, nudge, setMood, setWalk, setCarried, setFalling, setGaze, clearGaze };
 }
 
 type Shared = ReturnType<typeof sharedState>['s'];
 
 /** True while he is doing something that should run at the full frame rate. */
 const moving = (s: Shared): boolean => s.walk !== 0 || s.carried || s.falling;
+/** Where he looks: the held gaze when there is one, else the pointer. */
+const lookX = (s: Shared): number => (s.gaze ? s.gaze.x : s.pointerX);
+const lookY = (s: Shared): number => (s.gaze ? s.gaze.y : s.pointerY);
 
 /** How long the falling-asleep pose takes to settle; after that a sleeping companion draws nothing. */
 const ASLEEP_AFTER = 2;
@@ -561,8 +590,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
     if (s.style === 'buddy') {
       /* ----- pose targets for the current mood ----- */
-      let tYaw = s.pointerX * 0.5;
-      let tPitch = s.pointerY * 0.22;
+      let tYaw = lookX(s) * 0.5;
+      let tPitch = lookY(s) * 0.22;
       let tRoll = 0;
       let squash = still ? 0 : Math.sin(t * 2) * 0.018; // breathing
       let lift = 0;
@@ -579,7 +608,7 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       const kind = s.work;
 
       // Occasional glance to the side while nothing is happening.
-      if (mood === 'idle' && !still && !moving(s)) {
+      if (mood === 'idle' && !still && !moving(s) && !s.gaze) {
         if (t > nextLook) {
           lookTarget = lookTarget === 0 ? rand(-0.5, 0.5) : 0;
           nextLook = t + (lookTarget === 0 ? rand(3.5, 7) : rand(0.8, 1.6));
@@ -824,15 +853,16 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
 
       /* ----- face: redraw only when something on it changes ----- */
       const blink = still ? 1 : blinkAt(t);
-      const gazeX = clamp(s.pointerX - yaw * 0.5, -1, 1);
+      const gazeX = clamp(lookX(s) - yaw * 0.5, -1, 1);
+      const gazeY = lookY(s);
       // Wide eyes while he is carried, stars in them on the way down.
       const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : s.reaction === 'poke' ? 'happy' : s.reaction === 'fail' ? 'sad' : mood;
       const animated = look !== 'idle' && look !== 'listening' && look !== 'happy';
-      const key2 = `${look}|${blink < 1 ? blink.toFixed(1) : 1}|${gazeX.toFixed(1)}|${s.pointerY.toFixed(1)}`;
+      const key2 = `${look}|${blink < 1 ? blink.toFixed(1) : 1}|${gazeX.toFixed(1)}|${gazeY.toFixed(1)}`;
       if (key2 !== faceKey || (animated && !still && t - faceAt > 0.05)) {
         faceKey = key2;
         faceAt = t;
-        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: look, t, gazeX, gazeY: s.pointerY, energy: s.energy, blink });
+        drawFace(faceCtx, faceCanvas.width, faceCanvas.height, { mood: look, t, gazeX, gazeY, energy: s.energy, blink });
         faceTexture.needsUpdate = true;
       }
     } else {
@@ -900,8 +930,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
         d.position.set(lerp(d.position.x, x, k), lerp(d.position.y, y, k), lerp(d.position.z, z, k));
         d.scale.set(lerp(d.scale.x, sc, k), lerp(d.scale.y, sc * scY, k), lerp(d.scale.z, sc, k));
       }
-      dots.rotation.y = s.pointerX * 0.35;
-      dots.rotation.x = s.pointerY * 0.2;
+      dots.rotation.y = lookX(s) * 0.35;
+      dots.rotation.x = lookY(s) * 0.2;
       dotMat.emissiveIntensity = s.mood === 'sad' || s.mood === 'sleepy' ? 0.2 : 0.55;
       if (!still && s.mood === 'excited' && since < 2 && t > emitAt) {
         emitAt = t + 0.08;
@@ -925,6 +955,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       emitAt = 0;
     },
     setWalk: shared.setWalk,
+    setGaze: shared.setGaze,
+    clearGaze: shared.clearGaze,
     setCarried: shared.setCarried,
     setFalling(on) {
       if (shared.setFalling(on) && !s.reduced) impulse(-1.5); // landing squash
@@ -1072,8 +1104,8 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     g.ellipse(0, r * (1 - stretch) * 0.97, r * 1.08 * (1 + land * 0.08), r * (mood === 'sad' ? 0.9 : 0.97) * stretch, 0, 0, Math.PI * 2);
     g.fill();
     const look: Mood = s.falling ? 'excited' : s.carried ? 'waiting' : mood;
-    drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || s.pointerX, gazeY: s.pointerY, energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
-    g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + s.pointerX * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
+    drawFace(fg, face.width, face.height, { mood: look, t, gazeX: s.walk || lookX(s), gazeY: lookY(s), energy: s.energy, blink: s.reduced ? 1 : blinkAt(t) });
+    g.drawImage(face, -r * 0.98 + (s.walk * 2 * walkK + lookX(s) * (1 - walkK)) * r * 0.06, -r * 0.72, r * 1.96, r * 1.3);
     g.restore();
     return rest;
   };
@@ -1084,6 +1116,8 @@ function mount2d(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
       shared.setMood(mood);
     },
     setWalk: shared.setWalk,
+    setGaze: shared.setGaze,
+    clearGaze: shared.clearGaze,
     setCarried: shared.setCarried,
     setFalling(on) {
       if (shared.setFalling(on) && !s.reduced) land = 1; // landing squash

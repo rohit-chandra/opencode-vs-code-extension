@@ -35,6 +35,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [The message box](#the-message-box) |  |  |
+|  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
 |  | [Steps of a reply](#steps-of-a-reply) |  |  |
@@ -469,7 +470,7 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 The History panel has tabs: **All · Needs you · Working · On hold · Done**, each with its count.
 
 - **Needs you**: sessions waiting for an approval or an answer, replies that ended by asking you something, and replies a reload cut off. Each row says why in colour: amber "Waiting for approval", blue "Asked you a question" or "Stopped when VS Code reloaded".
-- **Working**: a reply is running.
+- **Working**: a reply is running (spinner), or its turn is open only for a background command or its agents (grey hourglass, "Waiting for 1 background task · gh run watch"). The waiting ones come after the busy ones. See [When a turn waits for something in the background](#when-a-turn-waits-for-something-in-the-background).
 - **On hold**: sessions you put aside. They stay out of Needs you, the badges and the banner until you take them back (the card in the chat still shows when you open one).
 - **Done**: sessions you marked done. Sending a new message in one brings it back.
 - **All**: everything, with sessions that need you and those at work first.
@@ -519,13 +520,14 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 |---|---|
 | Amber dot | Needs you: it asks for approval, asks a question or shows a plan |
 | Spinner | Working |
+| Grey hourglass | Waiting: the reply has ended and the turn is open only for a background command or its agents. Nothing is needed from you, so it never counts as *Needs you* |
 | Green check | Finished while you were elsewhere, not opened yet |
 | Red cross | Stopped with an error (a failed request, a usage limit, a crashed engine), not opened yet |
 | Blue "?" flag | The last reply asked you something |
 
 - **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks; the tabs narrow it down (see [States and priority](#states-and-priority)). The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
 - **The banner over the message box** names the other sessions that need you. **View** opens one. For a short, ordinary command it also offers **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. **Always allow** is never offered outside the session. The ✕ hides the banner until another session needs you.
-- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you"; a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
+- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you" (or "OpenHub · waiting" while none needs you and a turn only waits for background work); a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
 - **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen; a desktop notification while you are in another app. Notifications only have **Show**: approving needs the chat. Several within about a second become one notification. A session you are looking at never sends one.
 
 Two more reasons put a session under Needs you:
@@ -880,7 +882,47 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
 
-While the agent works, waits for you or has failed, one dim line above the message box says so: *Thinking…*, *Running bash…*, *Waiting for your approval*, *That did not work*. When nothing is going on there is no line.
+While the agent works, waits for you or has failed, one dim line above the message box says so. When nothing is going on there is no line.
+
+### What the agent is doing right now
+
+The line names what is actually happening, with an icon for the kind of state and a timer that counts **from when that state began**, not from the start of the turn.
+
+| The line says | When | Icon |
+|---|---|---|
+| *Thinking · 12s* | The model's thinking is streaming | Spinner |
+| *Working · 8s* | The turn is open and nothing else is known: the model has not answered yet, or is between steps | Spinner |
+| *Running* `npm test` *· 1m 05s* | A command of the reply is running. Other tools keep their verbs: *Editing with edit*, *Looking with grep* | Spinner |
+| *Writing…* | The reply's text is streaming | Spinner |
+| *Waiting for 1 background task* `gh run watch` *· 4m 12s* | The model's reply has ended, and a command, a Monitor or an agent it started in the background has not finished (see below) | Hourglass, standing still |
+| *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
+| *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
+| *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
+| *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
+| *That did not work* | The turn ended with an error | |
+
+Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
+
+#### When a turn waits for something in the background
+
+An agent can start a command and carry on without waiting for it: Claude Code's Bash tool with `run_in_background` (`gh run watch`, a dev server, a long test run), a **Monitor** that watches a log, or an agent launched in the background. The model then ends its reply, and Claude Code wakes it again when the command reports. In between, nothing is thinking. The turn is still open (so the answer that follows belongs to it), and a **waiting strip** under the last message takes the place of the status line:
+
+![A strip under the last reply: Waiting for 1 background task, 4m 18s, the command gh run watch, its last line of output and "Claude carries on when it finishes. Nothing needed from you."](images/features/waiting-strip.png)
+
+- **What it says:** what the turn waits for and for how long (from the end of the reply), the command, "Last output 20s ago:" with the last line it printed, and that nothing is needed from you. Other engines' agents are called "The agent".
+- **Details** lists everything running in the background. A command shows its last lines of output, how long it has run, and **Open full output** (the file Claude Code writes the output to, opened in an editor; for a Monitor, the end of the output Claude Code still has). An agent shows its current step and **Open in agent map**.
+- **Stop this task** ends that one command or Monitor; the turn and its other tasks go on (when it was the last thing the turn waited for, the turn ends). Claude Code only, and only with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). An agent has no such button.
+- **Stop** (`Esc`) ends the turn *and* everything it runs in the background. A line by the button says so while the turn waits.
+- **The message box** reads "Queue a message for when it's done…": what you send now is [queued](#queue-and-steering) and goes out when the turn has ended.
+- **History** marks the session with a grey hourglass and lists it under **Working**, after the busy ones. It never counts as *Needs you*: no badge, no banner, no notification and no chime. An approval or a question asked during the wait still does. The chat's editor tab reads "OpenHub · waiting" while no session needs you.
+- **Agent Smith** stands calm and keeps looking up at the strip.
+
+| Engine | Waiting for a background task | Waiting for agents |
+|---|---|---|
+| Claude Code | Yes: background commands, Monitors and background agents, from the CLI's own events. Output and **Stop this task** need the kept process; with `keepProcess` off the tasks are listed without output and without that button | Yes |
+| opencode (1 and 2), Codex, Copilot, Direct BYOK | Never shown: these engines report no background commands, and OpenHub does not guess | Yes, whenever the turn is kept open for sub-agents that still run (see [Sub-agents](#sub-agents)) |
+
+When the output was last seen to change is right to within about four seconds: OpenHub asks Claude Code for it that often while a command runs.
 
 ### Ask or Auto
 
@@ -1038,12 +1080,14 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 |---|---|---|
 | Nothing is happening | Breathes, blinks and looks around. After a while he strolls along the box | |
 | You are typing | Leans in with raised brows | |
-| The model has not answered yet | Looks up with a hand on his chin, thought bubbles rise | *Thinking…* |
+| The model is thinking | Looks up with a hand on his chin, thought bubbles rise | *Thinking* |
+| The turn is open and nothing else is known | The same thoughtful look | *Working* |
 | Text is streaming | Mouth moves in time with the incoming text | *Writing…* |
-| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
+| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running* `npm test`, *Editing with edit*, *Looking with grep* |
+| The turn waits for a background command or its agents | Stands calm, as when nothing is happening, and keeps looking up and to the left at the waiting strip instead of following the pointer. He does not stroll | *Waiting for 1 background task*, *Waiting for agents* (in the strip) |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
-| The agent needs your approval | Waves at you under a question mark | *Waiting for your approval* |
+| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | *Waiting for your approval* |
 | The agent asked you a question | The same wave | *Waiting for your answer* |
 | The turn ended and tools succeeded | Jumps, spins and throws confetti | |
 | The turn ended without tools | Smiles with closed eyes | |
@@ -1128,7 +1172,7 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 - **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message showed its first text after 1.7 seconds, each later one after about 15 milliseconds (with a test model that answers at once). **Stop** interrupts the reply without ending the process.
 - **The first message of a chat** has its process started while you write it: as soon as you type the first character of a message (not of a slash command), OpenHub starts the process for that chat, so the CLI and its MCP servers are usually up by the time you send. Nothing goes to the model before you send. If you send sooner than the start-up takes, the message waits for the rest. A process started for a message you never send stops after 10 minutes like any idle one.
 - **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. The next message after any of these waits like a first message.
-- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`.
+- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Background commands are then listed while a turn waits for them, but without their output and without **Stop this task**: a process that has been handed its one message takes no further requests.
 - **Codex** starts a process for every message. Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol.
 - **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start.
 

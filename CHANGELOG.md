@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.29.0 - 2026-12-18
+
+The line under the last message says what is actually happening, and a turn that is only waiting for something in the background says so instead of "Thinking…".
+
+- **One status line, seven states.** *Thinking* only while the model's thinking streams. *Working* when the turn is open and nothing else is known. *Running* with the command (`Running npm test`; other tools keep *Editing with* and *Looking with*). *Waiting for 1 background task*. *Waiting for agents · 1 of 3 done*. A retry in the engine's own words. *No word from Claude Code for 40s* after 30 seconds of silence. Each has its own icon, and a timer that counts from when that state began, not from the start of the turn. Only what is being computed spins: waiting shows an hourglass, silence a clock.
+- **A waiting strip.** When the model's reply has ended and the turn stays open for a background command, a Monitor or agents, a strip under the last message says what it waits for, for how long, the command, its last line of output and when it came, and "Claude carries on when it finishes. Nothing needed from you." **Details** lists everything running in the background: each command with its recent output and **Open full output**, each agent with its current step and **Open in agent map**.
+- **Stop this task** (Claude Code) ends one background command or Monitor and leaves the rest of the turn alone. It needs Claude Code's kept process (`opencodeHub.claudeCode.keepProcess`, on by default); without it, and for agents, there is no such button and **Stop** ends the turn with everything it runs.
+- **The message box says what it does meanwhile.** Its placeholder reads "Queue a message for when it's done…", and a line by **Stop** says "Stop ends the turn and its background task".
+- **History and the tab.** A waiting session gets a grey hourglass and "Waiting for 1 background task · gh run watch", listed under **Working** after the busy sessions. It never counts as *Needs you*: no badge, no banner, no notification, no chime. The chat's editor tab reads "OpenHub · waiting".
+- **Agent Smith waits with it.** He stands calm, as at rest, and keeps looking up at the strip instead of following the pointer; he does not stroll meanwhile. The "?" wave still means only "waiting for your approval or answer".
+- **Which engines.** Claude Code reports background commands, Monitors and background agents, their output and the end of the reply. opencode, Codex, Copilot and Direct BYOK report no background commands, so "Waiting for a background task" never shows there; "Waiting for agents" shows on any engine, whenever a turn is kept open for sub-agents that still run.
+
 ## v0.28.2 - 2026-12-18
 
 - **`Esc` closes the secret card from the moment it shows.** Pressed in the first instant after the card appeared, `Esc` could still reach the message box and stop a running reply, and the card stayed open. The card now listens for `Esc` before it is drawn.

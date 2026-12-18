@@ -1,0 +1,217 @@
+/* -------------------------------------- a turn that waits for background work */
+
+/* The status line's parts: an icon that says which state, the words, a command, the time. */
+.status-line .status-icon {
+  flex: none;
+  opacity: 0.85;
+}
+.status-line > .status-code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--oh-muted) 14%, transparent);
+}
+.status-line > .status-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.status-line > .status-text {
+  flex: 0 1 auto;
+}
+
+/* The strip under the last message, in place of the status line. Grey and still: nothing spins. */
+.waiting-strip {
+  flex: none;
+  /* A readable column on a wide view, like the replies above it. */
+  width: calc(100% - 24px);
+  max-width: 880px;
+  margin: 4px auto 2px;
+  padding: 7px 10px 8px;
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oh-muted) 7%, transparent);
+  color: var(--oh-muted);
+  font-size: 0.92em;
+  min-width: 0;
+}
+.wait-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wait-head .spacer {
+  flex: 1;
+}
+.wait-icon {
+  flex: none;
+  animation: wait-fade 2.8s ease-in-out infinite;
+}
+.wait-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+.wait-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.wait-details {
+  flex: none;
+}
+.wait-cmd {
+  margin-top: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wait-cmd code,
+.bg-cmd {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+}
+.wait-last {
+  margin-top: 3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wait-line {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  color: var(--vscode-foreground);
+  opacity: 0.85;
+}
+.wait-note {
+  margin-top: 4px;
+}
+/* A slow fade, so the strip reads as alive without pretending to work. */
+@keyframes wait-fade {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait-icon {
+    animation: none;
+  }
+}
+
+/* Details: one card per background task. */
+.bg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bg-task {
+  border: 1px solid var(--oh-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.bg-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bg-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.bg-time,
+.bg-when {
+  flex: none;
+  color: var(--oh-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92em;
+}
+.bg-cmd {
+  display: block;
+  margin-top: 4px;
+  color: var(--oh-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bg-output {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  max-height: 150px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background, color-mix(in srgb, var(--oh-muted) 12%, transparent));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.9em;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bg-quiet,
+.bg-step {
+  margin: 6px 0 0;
+  color: var(--oh-muted);
+}
+.bg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.bg-actions .spacer {
+  flex: 1;
+}
+.bg-foot {
+  margin: 10px 2px 0;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+
+/* The message box while the turn waits. */
+.stop-hint {
+  align-self: flex-end;
+  margin: -2px 4px -3px 0;
+  color: var(--oh-muted);
+  font-size: 0.85em;
+  text-align: right;
+}
+
+/* History and the welcome list: an hourglass, grey, standing still. Never the amber dot. */
+.att-mark.waiting {
+  color: var(--oh-muted);
+  vertical-align: -2px;
+}
+.row-flag.waiting {
+  color: var(--oh-muted);
+}
+
+/* Agent Smith stands on the message box and looks up at the strip: he gets his room under it,
+   as under the banner and the queue, and the replies above need none of their own meanwhile. */
+.with-avatar .waiting-strip {
+  margin-bottom: 46px;
+}
+.with-avatar .messages-wrap:has(~ .waiting-strip) .messages-list {
+  padding-bottom: 16px;
+}

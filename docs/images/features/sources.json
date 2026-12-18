@@ -464,6 +464,11 @@
     "from": 0.48,
     "to": 1
   },
+  "status-states": {
+    "screenshot": "w-02-running-command-dark",
+    "from": 0.55,
+    "to": 1
+  },
   "steered": {
     "screenshot": "83-steered-dark",
     "from": 0.52,
@@ -523,6 +528,21 @@
     "screenshot": "23-usage-per-reply-dark",
     "from": 0,
     "to": 0.45
+  },
+  "waiting-details": {
+    "screenshot": "w-04-details-dark",
+    "from": 0,
+    "to": 0.84
+  },
+  "waiting-history": {
+    "screenshot": "w-06-history-waiting-dark",
+    "from": 0,
+    "to": 0.5
+  },
+  "waiting-strip": {
+    "screenshot": "w-03-waiting-strip-dark",
+    "from": 0.12,
+    "to": 1
   },
   "welcome": {
     "screenshot": "01-empty-dark",

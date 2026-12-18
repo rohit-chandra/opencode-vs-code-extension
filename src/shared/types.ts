@@ -11,6 +11,7 @@ import type { CommandDanger } from './commandGuard';
 import type { Pricing } from './pricing';
 import type { ShellRun } from './shell';
 import type { FormRequest } from './elicitation';
+import type { BackgroundTask } from './turnStatus';
 
 export type EngineId = 'opencode' | 'direct' | 'claude-code' | 'codex' | 'vscode-lm';
 
@@ -490,7 +491,13 @@ export type EngineEvent =
   | { type: 'catalog.changed' }
   | { type: 'error'; sessionId?: string; message: string }
   /** Messages handed over with `steer` that the turn ended before reading: the chat sends them next instead. */
-  | { type: 'steer.returned'; sessionId: string; ids: string[] };
+  | { type: 'steer.returned'; sessionId: string; ids: string[] }
+  /**
+   * What the session's turn has left running in the background (the whole list each time), and
+   * when the model's reply ended with it still running. Only from engines whose backend reports
+   * this (Claude Code); an empty list when the last of it has finished.
+   */
+  | { type: 'background.changed'; sessionId: string; tasks: BackgroundTask[]; replyEndedAt?: number };
 
 export interface PromptInput {
   text: string;

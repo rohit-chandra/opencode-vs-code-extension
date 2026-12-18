@@ -1,5 +1,6 @@
 import type { FormReply } from '../shared/elicitation';
 import type { PlanReply } from '../shared/plan';
+import type { BackgroundState } from '../shared/turnStatus';
 import type {
   AgentInfo,
   AuthMode,
@@ -127,6 +128,17 @@ export interface Engine {
    * which folder it was in.
    */
   listAllSessions?(): Promise<SessionInfo[]>;
+  /**
+   * What a session's open turn has running in the background right now, for engines whose
+   * backend reports it (they also say every change with `background.changed`). Engines that
+   * get no such signal leave these three out: the chat then never says a turn waits for a
+   * background task, which is the truth as far as it can know.
+   */
+  background?(sessionId: string): BackgroundState;
+  /** Stop one background task and leave the turn and its other tasks running. False when it could not be stopped. Only for a task reported with `canStop`. */
+  stopBackgroundTask?(sessionId: string, taskId: string): Promise<boolean>;
+  /** Everything the engine still has of what a background task printed, when there is no file to open (`BackgroundTask.outputPath`). */
+  backgroundOutput?(sessionId: string, taskId: string): Promise<string | undefined>;
   /**
    * The messages of a session of another project (one that `listAllSessions` returned), to
    * read. Nothing is opened, resumed or changed: continuing it happens in its own folder.

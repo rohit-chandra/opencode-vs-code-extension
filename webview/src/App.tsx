@@ -16,12 +16,14 @@ import { Requests } from './components/Requests';
 import { SavedSecretsPanel, VaultAsks } from './components/Secrets';
 import { EnvNoticeCard, OPEN_PROTECTED, ProtectedPanel } from './components/Guard';
 import { Roamer } from './components/Roamer';
+import { BackgroundPanel, WaitingStrip } from './components/Waiting';
+import { isWaitingKind, statusElapsed } from '../../src/shared/turnStatus';
 import { Scheduled } from './components/Scheduled';
 import { Queue } from './components/Queue';
 import { BudgetPopupHost, WorkflowCards } from './components/Workflow';
 import { shortAge } from './format';
-import { deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useStore, useTick } from './hooks';
-import { IconAwake, IconBranch, IconChevron, IconClose, IconHistory, IconKey, IconPlus, IconUser, IconWarn } from './icons';
+import { WAITING_GAZE, deriveMood, moodDeadline, statusLine, useAgents, useFileDrag, useFitMenus, useStore, useTick } from './hooks';
+import { IconAgent, IconAwake, IconBranch, IconChevron, IconClock, IconClose, IconHistory, IconHourglass, IconKey, IconPlus, IconUser, IconWarn } from './icons';
 import type { ViewState } from '../../src/shared/protocol';
 import type { ModelRef } from '../../src/shared/types';
 import { setPreviews } from './markdown';
@@ -160,6 +162,9 @@ export function App() {
   const { mood, work } = info;
   // What is going on, said in one line above the message box, and only while there is something to say.
   const status = statusLine(info, s);
+  const now = Date.now();
+  // The turn only waits for a background command or its agents: a strip says so in place of the bare line.
+  const waitingFor = info.status && isWaitingKind(info.status.kind) ? info.status : undefined;
   // Timed moods (celebrating, listening, dozing off) end on their own: re-render exactly then.
   useEffect(() => {
     const wait = moodDeadline();
@@ -383,12 +388,40 @@ export function App() {
         )}
         {!empty && needsAccount(s) && <AccountPrompt s={s} bar />}
 
-        {status && (
-          <div class={`status-line ${mood === 'sad' ? 'bad' : ''}`} aria-live="polite">
-            {busy && mood !== 'waiting' && <span class="spinner" />}
-            <span class="status-text">{status}</span>
-          </div>
+        {waitingFor ? (
+          <WaitingStrip s={s} status={waitingFor} agents={agents} now={now} onDetails={() => (setDetail(undefined), setPanel('background'))} />
+        ) : (
+          status && (
+            <div class={`status-line ${mood === 'sad' ? 'bad' : ''}`} data-kind={info.status?.kind}>
+              {/* One icon per state: only what is being computed spins. */}
+              {info.status ? (
+                info.status.icon === 'spinner' ? (
+                  <span class="spinner status-icon" />
+                ) : info.status.icon === 'clock' ? (
+                  <IconClock size={13} class="status-icon" />
+                ) : info.status.icon === 'agents' ? (
+                  <IconAgent size={13} class="status-icon" />
+                ) : (
+                  <IconHourglass size={13} class="status-icon" />
+                )
+              ) : (
+                busy && mood !== 'waiting' && <span class="spinner" />
+              )}
+              <span class="status-text" aria-live="polite">
+                {info.status ? info.status.text : status}
+              </span>
+              {info.status?.code && <code class="status-code">{info.status.code}</code>}
+              {/* Counts from when this state began. It changes every second, so it is not read out. */}
+              {info.status && statusElapsed(info.status, now) && (
+                <span class="status-time" aria-hidden="true">
+                  · {statusElapsed(info.status, now)}
+                </span>
+              )}
+            </div>
+          )
         )}
+
+        {panel === 'background' && <BackgroundPanel s={s} agents={agents} now={now} onClose={() => setPanel('none')} />}
 
         {panel === 'sessions' && <SessionsPanel s={s} onClose={() => setPanel('none')} />}
         {detail && <ModelDetailsSheet s={s} model={detail} onClose={() => setDetail(undefined)} onBack={() => (setDetail(undefined), setOpenModels((n) => n + 1))} />}
@@ -415,13 +448,13 @@ export function App() {
         {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} />}
+      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <VaultAsks s={s} />
       {panel === 'none' && !detail && <AttentionBanner s={s} />}
       <Scheduled s={s} />
       <Queue s={s} />
-      <Composer s={s} agents={agents} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
+      <Composer s={s} agents={agents} waiting={waitingFor?.kind} openModels={openModels} onOpenPanel={(p) => (setDetail(undefined), setPanel((now) => (p === 'agents' && now === 'agents' ? 'none' : p)))} onModelDetails={(ref) => (setPanel('none'), setDetail(ref))} />
     </div>
   );
 }

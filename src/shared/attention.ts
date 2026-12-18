@@ -1,3 +1,5 @@
+import { NO_BACKGROUND, isWaiting, waitingText } from './turnStatus';
+import type { BackgroundState } from './turnStatus';
 import type { EngineEvent, EngineId, Part, PermissionRequest, QuestionRequest } from './types';
 
 /**
@@ -8,8 +10,15 @@ import type { EngineEvent, EngineId, Part, PermissionRequest, QuestionRequest } 
  * banner over the message box, the badges) and into notifications. Pure: no VS Code, no Node.
  */
 
-/** `needs`: waits for an answer. `working`: a reply is running. `done` / `failed`: finished while not on screen. */
-export type AttentionKind = 'needs' | 'working' | 'done' | 'failed';
+/**
+ * `needs`: waits for an answer. `working`: a reply is running. `waiting`: the turn is open only
+ * for a background command or agents (nothing for the user to do: it never counts as `needs`,
+ * and gets no badge, banner, notification or chime). `done` / `failed`: finished while not on screen.
+ */
+export type AttentionKind = 'needs' | 'working' | 'waiting' | 'done' | 'failed';
+
+/** The order of the list: what needs the user, what works, what only waits, what has finished. */
+export const ATTENTION_RANK: Record<AttentionKind, number> = { needs: 0, working: 1, waiting: 2, failed: 3, done: 3 };
 
 /** The events a notification can be set up for. */
 export type AttentionEvent = 'approval' | 'question' | 'finished' | 'failed';
@@ -90,6 +99,12 @@ interface Entry {
   agents: Set<string>;
   /** The engine called the session idle while agents still worked: the turn ends when the last one reports. */
   idleWithAgents: boolean;
+  /** Since when (`idleWithAgents`). */
+  idleSince: number;
+  /** How many agents the running turn has started. */
+  agentsStarted: Set<string>;
+  /** What the turn left running in the background, where the engine reports it. */
+  background: BackgroundState;
 }
 
 /** Saved between reloads: finished sessions the user has not looked at yet. */
@@ -148,7 +163,7 @@ export class AttentionTracker {
     const k = key(engine, sessionId);
     let e = this.entries.get(k);
     if (!e) {
-      e = { engine, sessionId, busy: false, busySince: 0, permissions: [], questions: [], waitingSince: 0, agents: new Set(), idleWithAgents: false };
+      e = { engine, sessionId, busy: false, busySince: 0, permissions: [], questions: [], waitingSince: 0, agents: new Set(), idleWithAgents: false, idleSince: 0, agentsStarted: new Set(), background: NO_BACKGROUND };
       this.entries.set(k, e);
     }
     return e;
@@ -201,12 +216,15 @@ export class AttentionTracker {
             e.busySince = now;
             e.error = undefined;
             e.ended = undefined;
+            e.agentsStarted.clear();
+            e.background = NO_BACKGROUND;
           }
           return undefined;
         }
         if (!e.busy) return undefined;
         // Agents of the turn still at work: the turn goes on until they have reported.
         if (e.agents.size && !event.final) {
+          if (!e.idleWithAgents) e.idleSince = now;
           e.idleWithAgents = true;
           return undefined;
         }
@@ -225,6 +243,13 @@ export class AttentionTracker {
         const e = this.entries.get(key(engine, root(event.sessionId)));
         if (!e || !this.agent(e, event.part)) return undefined;
         return this.agentsDone(e, now);
+      }
+      case 'background.changed': {
+        // What a turn waits for is never a reason to call the user: this returns no signal, whatever changed.
+        if (this.isChild(engine, event.sessionId)) return undefined;
+        const e = this.entries.get(key(engine, event.sessionId));
+        if (e) e.background = { tasks: event.tasks, ...(event.replyEndedAt !== undefined ? { replyEndedAt: event.replyEndedAt } : {}) };
+        return undefined;
       }
       case 'error': {
         if (!event.sessionId) return undefined;
@@ -261,6 +286,8 @@ export class AttentionTracker {
     e.busy = false;
     e.idleWithAgents = false;
     e.agents.clear();
+    e.agentsStarted.clear();
+    e.background = NO_BACKGROUND;
     const error = e.error;
     e.error = undefined;
     e.ended = { at: now, error, seen: false };
@@ -270,6 +297,7 @@ export class AttentionTracker {
   /** Follow a sub-agent's tool call. Returns whether the part was one. */
   private agent(e: Entry, part: Part): boolean {
     if (part.type !== 'tool' || !part.sub) return false;
+    e.agentsStarted.add(part.callId ?? part.id);
     if (part.sub.status === 'running') e.agents.add(part.callId ?? part.id);
     else e.agents.delete(part.callId ?? part.id);
     return true;
@@ -328,10 +356,12 @@ export class AttentionTracker {
       e.permissions = [];
       e.questions = [];
       e.busy = false;
+      e.idleWithAgents = false;
+      e.background = NO_BACKGROUND;
     }
   }
 
-  /** Everything that needs a mark, most urgent first: waiting (oldest first), working, then finished (newest first). */
+  /** Everything that needs a mark, most urgent first: needs the user (oldest first), working, only waiting for background work, then finished (newest first). */
   items(titleOf: (engine: EngineId, sessionId: string) => string | undefined): AttentionItem[] {
     const out: AttentionItem[] = [];
     for (const e of this.entries.values()) {
@@ -350,13 +380,16 @@ export class AttentionTracker {
           since: e.waitingSince,
           ...(command ? { quick: { requestId: p.id, command } } : {}),
         });
+      } else if (e.busy && isWaiting(e.background, e.idleWithAgents)) {
+        // Still a turn in progress, but one that only waits: its own mark, and never the user's turn.
+        out.push({ ...base, kind: 'waiting', event: undefined, text: waitingText(e.background, { running: e.agents.size, total: e.agentsStarted.size }), since: e.background.replyEndedAt ?? (e.idleWithAgents ? e.idleSince : e.busySince) });
       } else if (e.busy) {
         out.push({ ...base, kind: 'working', event: undefined, text: 'Working', since: e.busySince });
       } else if (e.ended && !e.ended.seen) {
         out.push({ ...base, kind: e.ended.error ? 'failed' : 'done', event: e.ended.error ? 'failed' : 'finished', text: e.ended.error ? `Stopped: ${e.ended.error}` : 'Finished, not opened yet', since: e.ended.at });
       }
     }
-    const rank: Record<AttentionKind, number> = { needs: 0, working: 1, failed: 2, done: 2 };
+    const rank = ATTENTION_RANK;
     return out.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.kind === 'needs' ? a.since - b.since : b.since - a.since));
   }
 
@@ -379,8 +412,18 @@ export class AttentionTracker {
 /** The items a setting lets through to badges, the banner and notifications. */
 export function counted(items: AttentionItem[], settings: NotifySettings): AttentionItem[] {
   return items.filter((i) => {
-    if (i.kind === 'working' || !i.event) return false;
+    if (i.kind === 'working' || i.kind === 'waiting' || !i.event) return false;
     if (!atLeast(settings.levels[i.event], 'openhub')) return false;
     return i.kind === 'needs' || settings.badgeUnseen;
   });
+}
+
+/**
+ * The editor tab's title. A session that needs the user comes first; while none does, a turn
+ * that is open only for background work says "· waiting" (VS Code gives an editor tab no
+ * tooltip of its own, so what it waits for is said in the chat and in History).
+ */
+export function panelTitle(needs: number, waiting: number): string {
+  if (needs > 0) return `OpenHub · ${needs === 1 ? '1 needs you' : `${needs} need you`}`;
+  return waiting > 0 ? 'OpenHub · waiting' : 'OpenHub';
 }

@@ -32,6 +32,8 @@ export const base = {
   messages: [],
   activity: 'idle',
   activityDetail: undefined,
+  background: { tasks: [] },
+  agentsWaitingSince: undefined,
   providers: [
     { id: 'anthropic', name: 'Anthropic', connected: true, signIn: 'Subscription sign-in', account: 'you@example.com', models: [{ providerId: 'anthropic', modelId: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', contextWindow: 1000000 }, { providerId: 'anthropic', modelId: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', contextWindow: 200000 }] },
     { id: 'openrouter', name: 'OpenRouter', connected: true, models: [{ providerId: 'openrouter', modelId: 'qwen/qwen3-coder', name: 'Qwen3 Coder', contextWindow: 262144 }] },

@@ -262,7 +262,8 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm3', sessionId: sid, role: 'user', createdAt: Date.now(), parts: [{ id: 'u', type: 'text', text: 'And the tests?' }] } } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm4', sessionId: sid, role: 'assistant', createdAt: Date.now() + 1, parts: [] } } });
   await t.page.waitForSelector('[data-message-id="m4"] .typing');
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
+  // Nothing has come from the model yet: the turn is open, which is all that is known ("Working", not "Thinking").
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Working');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'thinking');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'pt', type: 'text', text: 'Run ' } } });
   for (const delta of ['`npm', ' test`', ' to', ' check', ' them.']) {
@@ -275,7 +276,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.shot('03-streaming-dark');
   // A running tool switches the companion to its working mood.
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'bash', callId: 'c9', status: 'running', title: 'npm test' } } });
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.work), 'build');
   // Stop button and Esc both abort.
@@ -297,7 +298,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm5', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'tl', type: 'tool', tool: 'grep', callId: 'c10', status: 'running' }] } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'search');
-  assert.equal(await statusText(t), 'Looking with grep…');
+  assert.equal(await statusText(t), 'Looking with grep');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'running' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'edit');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'error', error: 'old_string not found' } } });
@@ -312,7 +313,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   // when it first shows up, then the answer in a second message. Still counts as a success.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm6', sessionId: sid, role: 'user', createdAt: Date.now() + 6, parts: [{ id: 'u6', type: 'text', text: 'Try again' }] } } });
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Working');
   await t.host({ type: 'events', events: [
     { type: 'message.updated', message: { id: 'm7', sessionId: sid, role: 'assistant', createdAt: Date.now() + 7, completedAt: Date.now() + 8, parts: [{ id: 't7', type: 'tool', tool: 'mockmcp_add', callId: 'c12', status: 'completed', output: '42' }] } },
     { type: 'message.updated', message: { id: 'm8', sessionId: sid, role: 'assistant', createdAt: Date.now() + 9, completedAt: Date.now() + 10, parts: [{ id: 't8', type: 'text', text: 'The answer is 42.' }] } },
@@ -1778,7 +1779,7 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   assert.equal(await t.text('.welcome h1'), 'OpenHub');
   await t.host({ type: 'patch', patch: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy' } });
   await t.page.waitForSelector('.status-line');
-  assert.match(await t.text('.status-line'), /Thinking…/);
+  assert.match(await t.text('.status-line'), /Working/);
   assert.equal(await t.page.$eval('.messages-list', (el) => getComputedStyle(el).paddingBottom), '16px');
   await t.shot('13-no-avatar-dark');
   assert.deepEqual(t.consoleErrors, []);

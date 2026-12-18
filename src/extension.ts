@@ -359,7 +359,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       return repoSlug(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url);
     },
     presence: () => ({ visible: view.visible, focused: vscode.window.state.focused }),
-    showAttention: (items) => surfaces.show(items),
+    showAttention: (items, waiting) => surfaces.show(items, waiting),
     alert: (a) => surfaces.alert(a),
     openDiff: (left, right, title) => review.openDiff(left, right, title),
     deleteFile: (file) => review.deleteFile(file),

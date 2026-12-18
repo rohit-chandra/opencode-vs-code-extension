@@ -5,7 +5,7 @@ import type { AttentionEvent, AttentionItem, NotifyLevel } from '../../../src/sh
 import { ENGINE_LABELS } from '../../../src/shared/types';
 import { notHeld } from '../../../src/shared/sessionStates';
 import { relativeTime } from '../format';
-import { IconChevron, IconClose } from '../icons';
+import { IconChevron, IconClose, IconHourglass } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
 
@@ -25,11 +25,18 @@ export function historyCount(s: ViewState): number {
 
 const open = (i: AttentionItem) => send({ type: 'switchSession', sessionId: i.sessionId, engine: i.engine });
 
-/** A session's state at a glance: amber dot (needs you), spinner (working), check (done), cross (failed). Shape tells them apart, not only colour. */
+/** A session's state at a glance: amber dot (needs you), spinner (working), hourglass (waiting for background work), check (done), cross (failed). Shape tells them apart, not only colour. */
 export function AttentionMark({ item }: { item: AttentionItem | undefined }) {
   if (!item) return <span class="att-mark none" aria-hidden="true" />;
   if (item.kind === 'needs') return <span class="att-mark needs" role="img" aria-label="Needs you" title="Needs you" />;
   if (item.kind === 'working') return <span class="att-mark working spinner" role="img" aria-label="Working" title="Working" />;
+  // Waiting for a background task or agents: an hourglass, grey and still. Not "needs you".
+  if (item.kind === 'waiting')
+    return (
+      <span class="att-mark waiting" role="img" aria-label="Waiting" title={item.text}>
+        <IconHourglass size={12} />
+      </span>
+    );
   if (item.kind === 'failed')
     return (
       <svg class="att-mark failed" width="12" height="12" viewBox="0 0 12 12" role="img" aria-label="Stopped, not seen yet">

@@ -1,0 +1,10 @@
+# Checks every commit for secrets (API keys, tokens, private keys) before it is made.
+# Setup once per clone: pip install pre-commit ggshield, ggshield auth login, pre-commit install
+# See "Secret scan before each commit" in CONTRIBUTING.md.
+repos:
+  - repo: https://github.com/gitguardian/ggshield
+    rev: v1.57.0
+    hooks:
+      - id: ggshield
+        language_version: python3
+        stages: [pre-commit]

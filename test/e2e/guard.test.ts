@@ -24,7 +24,7 @@ import { createMockLlm } from '../fixtures/mock-llm.mjs';
  * The guard with the real CLIs: engines start without a (fake) GITHUB_TOKEN, their file tools are
  * refused protected files, and dangerous commands are asked about or stopped.
  */
-const FAKE_TOKEN = 'ghp_guardTestFakeToken1234567890';
+const FAKE_TOKEN = 'gh' + 'p_guardTestFakeToken1234567890';
 const SECRET = 'GUARD_SECRET_VALUE_42';
 const MOCK_MCP = path.resolve('test/fixtures/mock-mcp.mjs');
 

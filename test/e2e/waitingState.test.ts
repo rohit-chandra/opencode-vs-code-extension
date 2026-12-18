@@ -206,8 +206,11 @@ describe('a turn that waits for background work (ChatController, engine events)'
     host.posted = [];
     controller.agentReportMs = 80;
     const agent = (callId: string, status: 'running' | 'completed'): ToolPart => ({ id: `wa_${callId}`, type: 'tool', tool: 'task', callId, status, input: { description: callId }, sub: { status, description: callId } });
-    const reply: ChatMessage = { id: 'wa_reply', sessionId, role: 'assistant', createdAt: Date.now(), completedAt: Date.now(), parts: [agent('a1', 'running'), agent('a2', 'running'), { id: 'wa_note', type: 'text', text: 'Started the research.' }] };
-    inject({ type: 'message.updated', message: { id: 'wa_user', sessionId, role: 'user', createdAt: Date.now(), parts: [{ id: 'wa_user_p', type: 'text', text: 'research it' }] } });
+    // Messages are kept in createdAt order: the question has to come first, even when the clock
+    // ticks between these lines (Windows' clock moves in 15 ms steps).
+    const asked = Date.now();
+    const reply: ChatMessage = { id: 'wa_reply', sessionId, role: 'assistant', createdAt: asked + 1, completedAt: asked + 1, parts: [agent('a1', 'running'), agent('a2', 'running'), { id: 'wa_note', type: 'text', text: 'Started the research.' }] };
+    inject({ type: 'message.updated', message: { id: 'wa_user', sessionId, role: 'user', createdAt: asked, parts: [{ id: 'wa_user_p', type: 'text', text: 'research it' }] } });
     inject({ type: 'session.status', sessionId, activity: 'busy' });
     inject({ type: 'message.updated', message: reply });
     expect(host.view!.agentsWaitingSince).toBeUndefined();

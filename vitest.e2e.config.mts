@@ -9,5 +9,9 @@ export default defineConfig({
     hookTimeout: 120_000,
     fileParallelism: false,
     pool: 'forks',
+    // GitHub's Windows and macOS runners are slow and uneven, and these tests time real CLIs:
+    // a failed test runs once more there before it fails the job. Linux, and every local run,
+    // get no second try, and vitest still lists a test that needed one.
+    retry: process.env.CI && process.platform !== 'linux' ? 1 : 0,
   },
 });

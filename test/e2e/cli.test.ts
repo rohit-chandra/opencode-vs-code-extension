@@ -702,7 +702,9 @@ describe.skipIf(!claudeBin)('Claude Code engine: one process kept open per sessi
     if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
     else process.kill(pid, 'SIGKILL');
   };
-  const gone = async (pid: number, withinMs = 8000) => {
+  // Returns as soon as the process is gone, so a generous limit costs nothing when it works.
+  // Windows ends a tree through taskkill, which can take many seconds on a busy CI runner.
+  const gone = async (pid: number, withinMs = process.platform === 'win32' ? 20_000 : 8000) => {
     for (const end = Date.now() + withinMs; Date.now() < end && alive(pid); ) await new Promise((r) => setTimeout(r, 50));
     return !alive(pid);
   };

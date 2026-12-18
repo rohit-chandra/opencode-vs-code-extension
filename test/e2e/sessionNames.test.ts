@@ -278,7 +278,9 @@ describe('Session names (ChatController + Direct BYOK + mock model server)', () 
   it('does not delay the reply, and drops the request when the next message is sent meanwhile', async () => {
     const { mock, host, say, state } = await setup();
     mock.titles.own = 'Hydrogen cars and their range';
-    mock.titles.delayMs = 1500;
+    // Long enough that the second message always starts before this answer arrives, also on a
+    // slow Windows runner (1.5 s was not: the name landed first and the test failed there).
+    mock.titles.delayMs = 6000;
     await say('how far does a hydrogen car drive on one tank');
     // The reply is complete and the chat is free while the name has not even been asked for yet.
     expect(host.view!.activity).toBe('idle');
@@ -291,7 +293,7 @@ describe('Session names (ChatController + Direct BYOK + mock model server)', () 
     await say('and how long does it take to fill it up');
     expect(titleOf(host.view!)).toBe('how far does a hydrogen car drive on one tank');
     // After that turn it is asked again, now with both messages.
-    await host.until((s) => titleOf(s) === 'Hydrogen cars and their range', 10_000, 'the name after the second reply');
+    await host.until((s) => titleOf(s) === 'Hydrogen cars and their range', 20_000, 'the name after the second reply');
     expect(own(mock)).toHaveLength(2);
     expect(own(mock)[1].text).toContain('User: and how long does it take to fill it up');
     expect(state.controller.namer.watching('direct', host.view!.sessionId!)).toBe(false);

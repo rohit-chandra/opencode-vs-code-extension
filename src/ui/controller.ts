@@ -21,6 +21,8 @@ import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
+import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
+import { GitAttribution } from './gitAttribution';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
@@ -129,7 +131,12 @@ export interface ControllerHost {
   saveText(defaultName: string, content: string): Promise<void>;
   /** Show a text in a new, unsaved editor tab. */
   openText(content: string): Promise<void>;
-  openSettings(query: string): Promise<void>;
+  /** Open the Settings editor filtered by `query`; `workspace`: on the Workspace tab, to set it for this workspace only. */
+  openSettings(query: string, scope?: 'workspace'): Promise<void>;
+  /** A setting of VS Code or another extension (`git.addAICoAuthor`), read only. */
+  editorSetting(key: string): unknown;
+  /** Where an `opencodeHub.*` setting's value comes from: this workspace (or folder) or the user's settings. */
+  settingScope(key: string): 'workspace' | 'global';
   runInTerminal(name: string, command: string): void;
   /** The shell VS Code's terminal uses by default, for `!` commands; undefined for the platform's own. */
   shellPath(): string | undefined;
@@ -270,6 +277,8 @@ export class ChatController {
   readonly workflow: Workflow;
   /** Dictation through the OpenHub Voice add-on (see `dictation.ts`). */
   readonly dictation: Dictation;
+  /** No AI co-author on commits and pull requests (see `src/ui/gitAttribution.ts`). */
+  readonly git: GitAttribution;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -345,6 +354,12 @@ export class ChatController {
       notify: (level, text) => this.notify(level, text),
       openSheet: () => this.openPanel('dictation'),
     });
+    this.git = new GitAttribution({
+      host,
+      view: () => this.state.git,
+      set: (git) => this.set({ git: { ...this.state.git, ...git } }),
+      notify: (level, text) => this.notify(level, text),
+    });
     this.marks = new SessionMarks({
       log: host.log,
       state: host.state,
@@ -419,8 +434,11 @@ export class ChatController {
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
+      newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
+      git: this.git.initial(),
     };
     this.state.secrets = this.secretsView();
+    this.gitModeStarted = this.state.git.mode;
     let had = this.vault.size > 0;
     this.subscriptions.push(
       this.vault.onDidChange(() => {
@@ -487,6 +505,21 @@ export class ChatController {
   /** Settings of the guard changed (environment, protected files, command guard, Codex's sandbox). */
   onGuardConfigChanged(): void {
     this.guardKeeper.refresh();
+  }
+
+  /**
+   * `opencodeHub.git.*` or VS Code's `git.addAICoAuthor` changed. The opencode server read the AI
+   * co-author setting when it started (its environment and config), so a change of it restarts
+   * the server when it is the engine in use and no reply is running; the other engines read it
+   * with every message.
+   */
+  /** The AI co-author setting the running engines were started with. */
+  private gitModeStarted: string | undefined;
+  onGitConfigChanged(): void {
+    const before = this.gitModeStarted;
+    this.git.refresh();
+    this.gitModeStarted = this.git.mode();
+    if (this.gitModeStarted !== before && this.engine.id === 'opencode' && this.engine.status().state === 'ready' && this.state.activity === 'idle') void this.restartEngine();
   }
 
   /* ---------------------------------------------- worktrees and comparisons */
@@ -1666,6 +1699,7 @@ export class ChatController {
           this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
         }
         if (ended) void this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
+        if (ended) void this.git.turnEnded(engineId, event.sessionId, this.state.messages).catch((err) => this.host.log.warn(`AI co-author check: ${err instanceof Error ? err.message : String(err)}`));
         if (ended && !canRetry) this.planFromAnswer(engineId, event.sessionId);
         // Sent back for revision, and the turn ended without a new version: there is nothing left to decide.
         // (Its next plan still counts on from this one's version.)
@@ -2282,6 +2316,7 @@ export class ChatController {
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
     // In flight until it ends: a reload in between leaves the mark behind (see `SessionMarks`).
     this.marks.turnStarted(engine.id, sessionId);
+    this.git.turnStarted(engine.id, sessionId);
     this.lastEngineEvent = Date.now();
     this.watchActivity();
     // The workspace as it is before the agent starts: what this turn changes is compared with it.
@@ -3817,6 +3852,15 @@ export class ChatController {
     if (key?.trim()) await this.host.secrets.set(secretKeyFor(id), key.trim());
   }
 
+  /** A "NEW" tag was clicked: remember it for every window and drop it from the view. */
+  private async seeFeature(id: unknown): Promise<void> {
+    if (!isNewFeature(id)) return;
+    const store = this.host.globalState ?? this.host.state;
+    const seen = store.get<string[]>(SEEN_FEATURES_KEY) ?? [];
+    if (!seen.includes(id)) await store.update(SEEN_FEATURES_KEY, [...seen, id]);
+    this.set({ newFeatures: unseenFeatures([...seen, id]) });
+  }
+
   /* -------------------------------------------------------------- webview */
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
@@ -3825,6 +3869,10 @@ export class ChatController {
         return this.workflow.handle(msg.action);
       case 'dictation':
         return this.dictation.handle(msg.action);
+      case 'seenFeature':
+        return this.seeFeature(msg.id);
+      case 'git':
+        return this.git.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':

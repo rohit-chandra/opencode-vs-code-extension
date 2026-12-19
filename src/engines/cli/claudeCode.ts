@@ -1,3 +1,4 @@
+import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { VAULT_LIST_TOOL, VAULT_SERVER, VAULT_TOOL } from '../../shared/vault';
 import { claudeAllSessions, claudeSessions, readClaudeSession } from './cliHistory';
 import type { CliSession, CliTranscript } from '../../core/localEngine';
@@ -168,17 +169,28 @@ export class ClaudeCodeEngine extends LocalEngine {
   }
 
   /**
-   * Claude Code's deny rules for protected files, in a settings file given with `--settings`
-   * (added to the user's own settings): its Read, Grep, Glob and editing tools refuse them.
+   * Settings OpenHub adds to the user's own with `--settings` (a file in OpenHub's storage; the
+   * user's settings files are never written): the deny rules for protected files, so its Read,
+   * Grep, Glob and editing tools refuse them, and, with `opencodeHub.git.aiAttribution` off, no
+   * attribution on commits and pull requests (`attribution`, and `includeCoAuthoredBy` for older
+   * CLIs), plus the instruction line that says so.
    */
-  private async protectArgs(): Promise<string[]> {
+  private async settingsArgs(): Promise<string[]> {
     const patterns = this.ctx.safety?.activePatterns() ?? [];
-    if (!patterns.length) return [];
-    const body = JSON.stringify({ permissions: { deny: claudeDenyRules(patterns) } });
-    const file = path.join(this.ctx.storageDir, `claude-protect-${createHash('sha256').update(body).digest('hex').slice(0, 12)}.json`);
-    await fs.mkdir(this.ctx.storageDir, { recursive: true });
-    if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, 'utf8');
-    return ['--settings', file];
+    const noAttribution = attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off';
+    const settings: Record<string, unknown> = {};
+    if (patterns.length) settings.permissions = { deny: claudeDenyRules(patterns) };
+    if (noAttribution) Object.assign(settings, { attribution: { commit: '', pr: '' }, includeCoAuthoredBy: false });
+    const args: string[] = [];
+    if (Object.keys(settings).length) {
+      const body = JSON.stringify(settings);
+      const file = path.join(this.ctx.storageDir, `claude-settings-${createHash('sha256').update(body).digest('hex').slice(0, 12)}.json`);
+      await fs.mkdir(this.ctx.storageDir, { recursive: true });
+      if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, 'utf8');
+      args.push('--settings', file);
+    }
+    if (noAttribution) args.push('--append-system-prompt', ATTRIBUTION_INSTRUCTION);
+    return args;
   }
 
   readonly account: EngineAccount = {
@@ -485,7 +497,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     const { defs } = await this.mcpDefinitions();
     if (strict) Object.assign(servers, Object.fromEntries(Object.entries(defs).filter(([name]) => !state.disabledMcp.includes(name))));
     if (strict) args.push('--strict-mcp-config');
-    args.push(...(await this.protectArgs()));
+    args.push(...(await this.settingsArgs()));
     args.push('--permission-prompt-tool', APPROVER_TOOL);
     // Saved secrets: OpenHub's own tool server, added only while a secret is saved. OpenHub asks
     // the user itself (first read, every change), so Claude Code does not ask a second time.

@@ -1,3 +1,5 @@
+import type { NewFeature } from './newFeatures';
+import type { GitAction, GitAttributionView } from './gitAttribution';
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { ChangesState } from './changes';
 import type { CompareAction, CompareRun, CompareState } from './compare';
@@ -105,7 +107,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -150,6 +152,10 @@ export interface ViewState {
   guard: GuardState;
   /** Dictation through the OpenHub Voice add-on: whether it is there, the settings, a recording (see `src/shared/voice.ts`). */
   dictation: DictationView;
+  /** Features whose "NEW" tag still shows: the user has not clicked them yet (`src/shared/newFeatures.ts`). */
+  newFeatures: NewFeature[];
+  /** No AI co-author on commits and pull requests: the setting, what the hook removed, notes under turns (`src/shared/gitAttribution.ts`). */
+  git: GitAttributionView;
 }
 
 export type HostToWebview =
@@ -182,6 +188,10 @@ export type WebviewToHost =
   | { type: 'ready' }
   /** Dictation: the mic, the add-on offer, the speech model, the settings sheet. */
   | { type: 'dictation'; action: DictationAction }
+  /** The user clicked a place that carried a "NEW" tag: the tag goes away for good. */
+  | { type: 'seenFeature'; id: NewFeature }
+  /** The "Commits and pull requests" sheet and the chat's notes about commits and pull requests. */
+  | { type: 'git'; action: GitAction }
   /** Spend and budget, debugger and test context, goal mode. */
   | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */

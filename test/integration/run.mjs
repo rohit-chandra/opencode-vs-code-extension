@@ -8,7 +8,7 @@
 // On Linux without a display, run under xvfb:  xvfb-run -a npm run test:integration
 import { runTests } from '@vscode/test-electron';
 import { build } from 'esbuild';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,9 +49,7 @@ const port = await mock.listen();
 const tmp = mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'ochub-vscode-'));
 const workspace = path.join(tmp, 'workspace');
 mkdirSync(path.join(workspace, '.vscode'), { recursive: true });
-mkdirSync(path.join(workspace, '.opencode', 'command'), { recursive: true });
 writeFileSync(path.join(workspace, 'hello.txt'), 'the secret word is pineapple\nsecond line\n');
-writeFileSync(path.join(workspace, '.opencode', 'command', 'greet.md'), '---\ndescription: Greet someone\n---\nSay hello to $ARGUMENTS\n');
 writeFileSync(
   path.join(workspace, 'opencode.json'),
   JSON.stringify({
@@ -66,6 +64,9 @@ writeFileSync(
     // Code; opencode's snapshots and rewind are covered by the e2e suites.
     snapshot: false,
     provider: { mock: { npm: '@ai-sdk/openai-compatible', name: 'Mock Provider', options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'sk-mock' }, models: { 'mock-small': { name: 'Mock Small' }, 'mock-large': { name: 'Mock Large' } } } },
+    // In the config, not as `.opencode/command/greet.md`: a `.opencode` folder makes opencode install
+    // its packages into the workspace as well, at the same time as into its own config folder.
+    command: { greet: { description: 'Greet someone', template: 'Say hello to $ARGUMENTS' } },
     mcp: { mockmcp: { type: 'local', command: [process.execPath, path.join(root, 'test/fixtures/mock-mcp.mjs')], enabled: true } },
   }),
 );
@@ -93,6 +94,8 @@ const env = {
   XDG_STATE_HOME: path.join(tmp, 'xdg', 'state'),
   OPENCODE_DISABLE_AUTOUPDATE: '1',
 };
+await warmOpencode();
+
 // Keep host credentials and agent-session variables away from the editor under test.
 for (const k of Object.keys(process.env)) if (/^(AWS_|ANTHROPIC_|OPENAI_|GITHUB_TOKEN|GH_TOKEN|CLAUDE)/.test(k)) delete process.env[k];
 
@@ -145,3 +148,59 @@ try {
   }
 }
 process.exit(code);
+
+/**
+ * opencode installs its packages (some 3,600 files) into its config folder the first time it starts
+ * with a fresh one, and while that runs it can stop answering for 30 s or more on a CI runner: the
+ * test then times out on whatever it asked at that moment (a turn, an MCP switch). Start it once
+ * here, in an empty folder with the test's own data folders, and wait for the install to finish,
+ * so the opencode OpenHub starts finds everything in place. Best effort: the tests run either way.
+ */
+async function warmOpencode() {
+  if (!opencodeBin) return;
+  const dir = path.join(tmp, 'warm');
+  mkdirSync(dir, { recursive: true });
+  const configDir = path.join(env.XDG_CONFIG_HOME, 'opencode');
+  const count = (d) => {
+    try {
+      return readdirSync(d, { withFileTypes: true, recursive: true }).filter((e) => e.isFile()).length;
+    } catch {
+      return 0;
+    }
+  };
+  const started = Date.now();
+  const child = spawn(opencodeBin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd: dir, env: { ...process.env, ...env }, shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let out = '';
+      const timer = setTimeout(() => reject(new Error('no address after 60 s')), 60_000);
+      const read = (b) => {
+        out += b;
+        const m = /listening on (http:\/\/[^\s]+)/.exec(out);
+        if (!m) return;
+        clearTimeout(timer);
+        resolve(m[1]);
+      };
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.on('exit', () => reject(new Error('exited')));
+    });
+    await fetch(`${url}/config?directory=${encodeURIComponent(dir)}`, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
+    // Done when npm has written its lock file (it does that last) and opencode answers quickly again.
+    const done = () => existsSync(path.join(configDir, 'package-lock.json')) && existsSync(path.join(configDir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'));
+    while (Date.now() - started < 240_000 && !done()) await new Promise((r) => setTimeout(r, 1000));
+    let quick = 0;
+    while (Date.now() - started < 300_000 && quick < 2) {
+      const t = Date.now();
+      const ok = await fetch(`${url}/mcp?directory=${encodeURIComponent(dir)}`, { signal: AbortSignal.timeout(60_000) }).then((r) => r.ok, () => false);
+      quick = ok && Date.now() - t < 1000 ? quick + 1 : 0;
+      if (quick < 2) await new Promise((r) => setTimeout(r, 1000));
+    }
+    const last = count(configDir);
+    console.log(`opencode warmed up in ${Math.round((Date.now() - started) / 1000)} s (${last} files in its config folder, ${done() ? 'install finished' : 'install NOT finished'})`);
+  } catch (err) {
+    console.log(`opencode warm-up skipped: ${err?.message ?? err}`);
+  } finally {
+    child.kill();
+  }
+}

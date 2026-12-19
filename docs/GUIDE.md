@@ -14,6 +14,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Tokens and passwords in messages](#tokens-and-passwords-in-messages) |  |  |
 |  | [Engines start without your secrets](#engines-start-without-your-secrets) |  |  |
 |  | [Protected files](#protected-files) and [Command guard](#command-guard) |  |  |
+|  | [No AI co-author on commits](#no-ai-co-author-on-commits-and-pull-requests) |  |  |
 |  | [Pick up after a reload](#pick-up-after-a-reload) |  |  |
 |  | [Review changes](#review-changes) | [How soon a reply starts](#how-soon-a-reply-starts) |  |
 |  | [Fork and rewind](#fork-and-rewind) |  |  |
@@ -458,6 +459,33 @@ Your own `!` commands are never guarded.
 | Copilot / Direct BYOK | Yes, for MCP tools whose arguments carry a `command`, `cmd` or `script` |
 
 The settings for the clean environment, protected files and the guard are restricted in untrusted workspaces. What all of this protects, and what it doesn't, is summed up in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
+
+### No AI co-author on commits and pull requests
+
+When an agent commits or opens a pull request from OpenHub, only your name is on it: no `Co-Authored-By: Claude …` trailer and no "🤖 Generated with …" line, whichever engine did it. This is the default (`opencodeHub.git.aiAttribution` is `off`). Commits you make yourself, in a terminal or VS Code's Source Control, are never touched.
+
+`/` → Options → **AI co-author** opens **Commits and pull requests**: **Off** (the default) or **On** (each engine adds its own line, as it does without OpenHub). The setting can be set for one workspace (**Set for this workspace only…** opens the Workspace tab of the settings).
+
+How it stays off, per engine:
+
+| Engine | How |
+|---|---|
+| Claude Code | Its own setting: `attribution` (empty for commits and pull requests, and `includeCoAuthoredBy: false` for older CLIs) in the settings file OpenHub already gives it with `--settings`, so it is not even asked to add the trailer. Your own Claude settings are not written. Plus the instruction line (`--append-system-prompt`) and the git hook |
+| opencode 1 and 2 | No setting of its own: the instruction line as an instructions file in the config OpenHub gives it (`instructions` in `OPENCODE_CONFIG_CONTENT`, added to yours), and the git hook |
+| Codex | No setting of its own (Codex 0.179 has none): the instruction line as `developer_instructions` for the run (left out when your `config.toml` sets its own, which it would replace), and the git hook |
+| Copilot / Direct BYOK | OpenHub runs the agent, so the instruction line is in its system prompt; and the git hook for commands its MCP tools run |
+
+The line every engine gets: "Do not add Co-Authored-By, Generated-with or any other AI attribution to commit messages or pull request text."
+
+**The git hook.** The processes OpenHub starts for an engine (the CLI, its server, MCP servers) get `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` in their environment, which point git's `core.hooksPath` at a folder in OpenHub's own storage (never in your repository). Its `commit-msg` hook removes AI lines from the message; then every hook hands over to your repository's own hooks, found where git would look without OpenHub: the repository's `core.hooksPath` (husky, lefthook), else your global or system one, else `.git/hooks`. Arguments, input and exit codes pass through, so a failing pre-commit or commit-msg hook still stops the commit. The hooks are plain `sh` (Git for Windows runs them in its own `sh`) and need git 2.31 or later for the environment variables. Your terminal does not have these variables, so your own commits are untouched.
+
+What counts as an AI line (**What counts as an AI line** in the sheet): a `Co-authored-by:` trailer whose name is an AI tool (Claude, Codex, OpenAI, ChatGPT, opencode, Copilot, Cursor, Gemini, Google AI, Sisyphus, Aider, Devin, Windsurf, Amp, with model words after it such as "Claude Sonnet 5.5") or whose address is at one of their domains or is GitHub's noreply address of one of their bots; a line "Generated with/by/using <tool>", with an emoji or other mark before it; and Claude Code's `Claude-Session:` line. A person stays even when their name is Claude or Devin ("Claude Monet <claude@monet.fr>"), and so do `Signed-off-by:`, `Refs:` and everything else. Blank lines left at the end are removed; a message that would be left empty is kept as it was. Add your own with `opencodeHub.git.attributionPatterns` (one regular expression per line of the message, case-insensitive, written as `grep -E` reads them; `\d`, `\s` and `\w` are translated). The sheet says how many lines the hook removed in this workspace, and the chat shows a quiet line under the turn: "Commit 3f2a91c · removed ~~Co-Authored-By: Claude Sonnet 5.5 …~~".
+
+**Pull requests.** A pull request's text is not a commit, so no hook sees it. When an agent opens one (`gh pr create` with `--body`, `-b` or `--body-file`, or a GitHub MCP tool like `create_pull_request`) and the text in its own tool call still has an AI line, a card shows under the turn: "Pull request #42 has an AI line", the line struck through, **Remove it** (runs `gh pr edit <pull request> --body-file -` in the workspace with the text without that line), **Keep it**, and **Don't check pull requests** (`opencodeHub.git.checkPullRequests`). OpenHub reads only the agent's tool call; it does not fetch the pull request from GitHub.
+
+**Outside OpenHub** (off unless you tick it): **Also keep it off when I run Claude Code or Codex in a terminal** writes `"attribution": { "commit": "", "pr": "" }` into `~/.claude/settings.json` (`CLAUDE_CONFIG_DIR` when set) and the instruction line as `developer_instructions` at the top of `~/.codex/config.toml` (`CODEX_HOME` when set), keeping everything else in both. A value you set yourself is left as it is. Unticking removes only what OpenHub added. The sheet also shows VS Code's own **Git: Add AI Co Author** (`git.addAICoAuthor`, for commits from VS Code's Source Control with Copilot) with **Open setting**; OpenHub does not change it.
+
+Limits: a commit made through an API (a GitHub MCP tool that creates commits) skips git hooks, so there only the engine's setting and the instruction apply. `git commit --no-verify` skips hooks too. An opencode server you started yourself (`serverUrl`) gets neither the hook nor the instruction. A change of the setting restarts the opencode server OpenHub started, once no reply is running (otherwise it applies from its next start); the other engines take it with the next message.
 
 ### Sessions
 
@@ -1317,6 +1345,9 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.protectedFiles.patterns` | `.env`, `*.pem`, … | Files the agents may not open |
 | `opencodeHub.commandGuard.enabled` | `true` | Check commands before they run (see [Command guard](#command-guard)) |
 | `opencodeHub.commandGuard.extraPatterns` | `[]` | More commands to stop (regular expressions, case-insensitive; plain text when not valid) |
+| `opencodeHub.git.aiAttribution` | `off` | AI attribution on the commits and pull requests agents make from OpenHub: `off` keeps it out for every engine, `on` lets each engine add its own. Can be set per workspace (see [No AI co-author](#no-ai-co-author-on-commits-and-pull-requests)) |
+| `opencodeHub.git.attributionPatterns` | `[]` | More lines to remove from an agent's commit messages (regular expressions as `grep -E` reads them, case-insensitive) |
+| `opencodeHub.git.checkPullRequests` | `true` | After an agent opens a pull request, check its text for an AI line and offer to remove it |
 | `opencodeHub.budget.monthly` | `0` | Monthly budget in USD for what is billed to API keys; `0` = no budget, no warnings (see [Monthly spend and a budget](#monthly-spend-and-a-budget)) |
 | `opencodeHub.budget.warnAt` | `[70, 85]` | Percentages that show a warning card once a month (100% always warns) |
 | `opencodeHub.budget.countSubscriptions` | `false` | Count subscription value (list prices) toward the budget too |
@@ -1345,6 +1376,7 @@ A custom provider looks like this:
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
 - Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with two exceptions you start yourself: a GitHub issue or pull request you add as context, and requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it. Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
+- With AI co-author off, the git hooks OpenHub writes live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - The debugger chip carries your program's variables, and spend figures stay on this computer.
 - Model output is sanitized before it is shown. The chat view loads no remote content.
@@ -1378,6 +1410,7 @@ A custom provider looks like this:
 - Plans as documents: Claude Code's plan comes from its plan mode, and opencode's from its `plan` agent; Codex, Direct BYOK and Copilot have no plan step. A plan lives in the window: after a reload, a Claude Code plan that still waits is gone with the reply that asked (send the message again).
 - Forms for MCP servers need an engine that passes the server's request on: Direct BYOK, Copilot and Claude Code (with `keepProcess` on) do; OpenCode 1 and Codex do not.
 - The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
+- No AI co-author: a commit made through an API (a GitHub MCP tool) or with `git commit --no-verify` skips the git hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction line apply.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
 - **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
 - Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.

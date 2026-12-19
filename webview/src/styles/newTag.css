@@ -1,0 +1,16 @@
+/* A "NEW" tag on a feature the user has not opened yet (see src/shared/newFeatures.ts). */
+.new-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--oh-accent);
+  border-radius: 4px;
+  color: var(--oh-accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  vertical-align: 1px;
+  white-space: nowrap;
+  flex: none;
+}

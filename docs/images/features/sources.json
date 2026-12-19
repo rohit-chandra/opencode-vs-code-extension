@@ -24,6 +24,16 @@
     "from": 0,
     "to": 1
   },
+  "ai-coauthor-pr-card": {
+    "screenshot": "ga-04-chat-card-400-dark",
+    "from": 0,
+    "to": 0.58
+  },
+  "ai-coauthor-sheet": {
+    "screenshot": "ga-02-sheet-400-dark",
+    "from": 0,
+    "to": 0.82
+  },
   "all-projects": {
     "screenshot": "49-history-all-projects",
     "from": 0,

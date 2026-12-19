@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.32.0 - 2026-12-19
+
+Commits and pull requests an agent makes from OpenHub now carry only your name: no `Co-Authored-By: Claude …` trailer and no "🤖 Generated with …" line, whichever engine did the work. Commits you make yourself are never touched.
+
+- **Off by default, for every engine.** `/` menu › Options › **AI co-author** (marked NEW until you open it) shows **Off** (the default) and **On** (each engine adds its own line, as it does without OpenHub). The setting `opencodeHub.git.aiAttribution` can be set per workspace: **Set for this workspace only…** opens the Workspace tab of the settings.
+- **How it stays off.** Claude Code gets its own `attribution` setting turned off for the sessions OpenHub starts (in the settings file OpenHub already passes; your own Claude settings are not written). Every engine is told once: "Do not add Co-Authored-By, Generated-with or any other AI attribution to commit messages or pull request text." (Claude Code, opencode 1 and 2, Codex, Copilot and Direct BYOK.)
+- **A git hook as a backstop.** Git in the processes OpenHub starts for an agent runs a `commit-msg` hook from OpenHub's own storage (never from your repository) that removes AI lines from the message, then hands over to your repository's own hooks (husky, lefthook, `.git/hooks`), which run as before and can still stop the commit. A human co-author, `Signed-off-by:` and `Refs:` are never removed, nor is a person called Claude or Devin. Your terminal is not affected. Add your own lines to remove with `opencodeHub.git.attributionPatterns`.
+- **You see what was removed.** A quiet line under the turn: "Commit 3f2a91c · removed ~~Co-Authored-By: Claude Sonnet 5.5 …~~". The sheet counts the lines removed in this workspace and lists what counts as an AI line.
+- **Pull requests.** When an agent opens a pull request (`gh pr create` or a GitHub MCP tool) and its text still has an AI line, a card under the turn shows the line struck through: **Remove it** runs `gh pr edit` with the text without it, **Keep it** leaves it, **Don't check pull requests** turns the check off (`opencodeHub.git.checkPullRequests`). OpenHub reads only the agent's own tool call and fetches nothing from GitHub.
+- **Outside OpenHub, if you want.** A tick box, off by default, also keeps the line off when you run Claude Code or Codex in a terminal: it adds `attribution` to `~/.claude/settings.json` and the instruction to `~/.codex/config.toml`, keeps everything else, leaves a value you set yourself alone, and removes only what it added when you untick it. The sheet also shows VS Code's own **Git: Add AI Co Author** setting with **Open setting**.
+- **Limits.** A commit made through an API (a GitHub MCP tool that creates commits) or with `git commit --no-verify` skips the hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction apply. Codex has no attribution setting of its own yet, so it gets the instruction and the hook. An opencode server you started yourself (`serverUrl`) gets neither.
+- Settings: `opencodeHub.git.aiAttribution`, `opencodeHub.git.attributionPatterns`, `opencodeHub.git.checkPullRequests`.
+- **opencode stays up after a restart.** When opencode was restarted (as changing this setting does), the old server's exit could arrive after the new one had started and mark opencode as not running. Only the running server's exit counts now.
+- **Agents do not slow down git.** The hooks that remove AI lines no longer include `reference-transaction` and `post-index-change`, which git runs on every ref and index update, so the workspace snapshots opencode takes stay fast. A repository's own hooks of those two names do not run for git commands an agent starts from OpenHub while AI co-author lines are off.
+- **NEW tags.** New features carry a small NEW tag where they live (a `/` menu row, a button) until you click them once; then it goes away in every window.
+
 ## v0.31.1 - 2026-12-19
 
 OpenHub now sees the OpenHub Voice add-on once it is installed. Before, the card "Dictation needs one more piece" stayed and kept asking to install it.

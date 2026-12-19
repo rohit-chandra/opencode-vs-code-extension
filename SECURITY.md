@@ -31,6 +31,8 @@ Since v0.28.0 OpenHub tries to keep your secrets away from the agents it runs:
 - **Protected files.** The engines' own file tools are refused `.env`, private keys and similar files ([guide](docs/GUIDE.md#protected-files)).
 - **A command guard.** Common destructive or leaking commands are asked about with a red card, or the reply is stopped as they start ([guide](docs/GUIDE.md#command-guard)).
 
+Not a secret, but yours: **no AI co-author** on the commits and pull requests agents make from OpenHub (since v0.32, off by default). The git hooks that remove those lines live in OpenHub's storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them; your repository's own hooks still run. A pull request is checked from the agent's own tool call, without fetching anything from GitHub ([guide](docs/GUIDE.md#no-ai-co-author-on-commits-and-pull-requests)).
+
 | Feature | opencode | Claude Code | Codex | Copilot / VS Code models | Direct BYOK |
 |---|---|---|---|---|---|
 | Secret check before sending | Yes | Yes | Yes | Yes | Yes (models on this computer skip it) |

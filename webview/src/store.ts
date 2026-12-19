@@ -5,6 +5,7 @@ import { GUARD_DEFAULT } from '../../src/shared/guard';
 import type { ChatMessage } from '../../src/shared/types';
 import { NO_SECRETS } from '../../src/shared/vault';
 import { NO_DICTATION } from '../../src/shared/voice';
+import { GIT_ATTRIBUTION_DEFAULT } from '../../src/shared/gitAttribution';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -80,6 +81,8 @@ const EMPTY: ViewState = {
   secrets: NO_SECRETS,
   guard: GUARD_DEFAULT,
   dictation: NO_DICTATION,
+  newFeatures: [],
+  git: GIT_ATTRIBUTION_DEFAULT,
 };
 
 /** A side question as the sheet shows it. */

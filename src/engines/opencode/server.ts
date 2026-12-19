@@ -1,4 +1,7 @@
 import { VAULT_SERVER } from '../../shared/vault';
+import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
+import { promises as fs } from 'node:fs';
+import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { EngineContext } from '../../core/engine';
@@ -70,6 +73,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   // rules that keep protected files from its file tools.
   const env = ctx.safety ? ctx.safety.env('opencode', base, { signIn: { ...(await configVars('opencode', base, directory)), ...signInVars('opencode', base) } }) : base;
   if (ctx.safety) await protectFiles(ctx, exe, directory, env);
+  if (attributionMode(ctx.config<string>('git.aiAttribution', 'off')) === 'off') await noAttribution(ctx, env);
   // Protect the local server: it can run tools in the workspace, so do not leave it open to other local processes.
   const password = randomBytes(24).toString('base64url');
   env.OPENCODE_SERVER_PASSWORD = password;
@@ -187,6 +191,26 @@ async function protectFiles(ctx: EngineContext, exe: string, directory: string, 
     // The user's own value is not JSON: leave it, and say that nothing was added.
     ctx.log.warn(`Protected files: could not add opencode's rules (${err instanceof Error ? err.message : String(err)}).`);
     safety.noteProtection('opencode', { level: 'none', note: 'Your OPENCODE_CONFIG_CONTENT or OPENCODE_PERMISSION is not JSON, so no rules could be added', allowOnce: false });
+  }
+}
+
+/**
+ * No AI attribution on commits and pull requests (`opencodeHub.git.aiAttribution` off): opencode
+ * has no setting for it, so it gets the instruction line as an instructions file (`instructions`
+ * in the config it reads from `OPENCODE_CONFIG_CONTENT`, OpenCode 1 and 2), added to any the user
+ * put there. The git hook (`Safety.env`) removes what it writes all the same.
+ */
+async function noAttribution(ctx: EngineContext, env: NodeJS.ProcessEnv): Promise<void> {
+  try {
+    const own = env.OPENCODE_CONFIG_CONTENT ? (JSON.parse(env.OPENCODE_CONFIG_CONTENT) as Record<string, unknown>) : {};
+    const file = path.join(ctx.storageDir, 'openhub-instructions', 'no-ai-attribution.md');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const body = `${ATTRIBUTION_INSTRUCTION}\n`;
+    if ((await fs.readFile(file, 'utf8').catch(() => '')) !== body) await fs.writeFile(file, body, 'utf8');
+    const list = Array.isArray(own.instructions) ? own.instructions.filter((x) => x !== file) : [];
+    env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...own, instructions: [...list, file] });
+  } catch (err) {
+    ctx.log.warn(`AI co-author: could not add the instruction to opencode's config (${err instanceof Error ? err.message : String(err)}). The git hook still removes the lines.`);
   }
 }
 

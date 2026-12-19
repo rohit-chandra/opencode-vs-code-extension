@@ -54,7 +54,7 @@ export function makeContext(options: { cwd?: string; settings?: Record<string, u
   };
   // The clean environment, protected files and the command guard, shared by the engines and the
   // FakeHost (and so the controller), as in the extension. `cwd` follows the context's own.
-  if (options.safety) ctx.safety = new Safety({ log: logger, config, state: new MemoryStore(), cwd: () => ctx.cwd(), home: os.homedir() });
+  if (options.safety) ctx.safety = new Safety({ log: logger, config, state: new MemoryStore(), cwd: () => ctx.cwd(), home: os.homedir(), storageDir: ctx.storageDir });
   return ctx;
 }
 

@@ -7,6 +7,9 @@ import type { EngineId } from '../shared/types';
 import { cleanEnv } from './cleanEnv';
 import type { KeptVar, RemovedVar } from './cleanEnv';
 import type { Logger } from './engine';
+import { attributionMode } from '../shared/gitAttribution';
+import type { AttributionMode } from '../shared/gitAttribution';
+import { ensureHooks, gitHookEnv } from './gitHooks';
 
 /** Workspace-scoped storage (VS Code's `workspaceState`), so the allow list is per project and never committed. */
 export interface SafetyStore {
@@ -21,6 +24,11 @@ export interface SafetyHost {
   cwd(): string | undefined;
   /** The user's home folder (defaults to the OS's). */
   home?: string;
+  /**
+   * The extension's own storage: the git hooks that keep AI attribution out of an agent's commits
+   * are written there (`src/core/gitHooks.ts`). Without it no hook is set.
+   */
+  storageDir?: string;
 }
 
 /** What an engine was started without, for the notice at the top of a session. */
@@ -82,11 +90,37 @@ export class Safety {
   env(engine: EngineId, env: NodeJS.ProcessEnv, options: { signIn?: Record<string, string>; explicit?: string[]; quiet?: boolean } = {}): NodeJS.ProcessEnv {
     if (!this.envEnabled()) {
       if (!options.quiet) this.record({ engine, removed: [], kept: [], signature: '' });
-      return env;
+      return this.withGitHooks({ ...env });
     }
     const result = cleanEnv(env, { signIn: options.signIn, allowed: this.allowed(), explicit: options.explicit });
     if (!options.quiet) this.record({ engine, removed: result.removed, kept: result.kept, signature: result.removed.map((r) => r.name).join(',') });
-    return result.env;
+    return this.withGitHooks(result.env);
+  }
+
+  /* ------------------------------------------------------- AI attribution */
+
+  /** `opencodeHub.git.aiAttribution`: off (the default) keeps AI lines out of an agent's commits and pull requests. */
+  attribution(): AttributionMode {
+    return attributionMode(this.host.config<string>('git.aiAttribution', 'off'));
+  }
+
+  attributionPatterns(): string[] {
+    const list = this.host.config<unknown>('git.attributionPatterns', []);
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  }
+
+  /**
+   * With attribution off, git in this process (and every process it starts) runs OpenHub's hooks,
+   * which remove AI lines from commit messages and then run the repository's own hooks.
+   */
+  private withGitHooks(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    if (this.attribution() !== 'off' || !this.host.storageDir) return env;
+    try {
+      return gitHookEnv(env, ensureHooks(this.host.storageDir, this.attributionPatterns()));
+    } catch (err) {
+      this.host.log.warn(`Could not write the git hooks that remove AI co-author lines: ${err instanceof Error ? err.message : String(err)}`);
+      return env;
+    }
   }
 
   /** OpenHub uses a server it did not start (opencode's server URL setting): nothing could be removed. */

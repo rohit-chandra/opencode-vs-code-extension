@@ -2,7 +2,7 @@
   "name": "openhub",
   "displayName": "OpenHub: opencode, Claude Code & Codex",
   "description": "Open-source chat for VS Code that works with opencode first, plus Claude Code, Codex (ChatGPT), GitHub Copilot and any OpenAI-compatible or Anthropic model with your own keys. Sessions, /commands, file attachments, MCP toggles, token usage stats and a 3D companion.",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -74,6 +74,7 @@
         "opencodeHub.protectedFiles.patterns",
         "opencodeHub.commandGuard.enabled",
         "opencodeHub.commandGuard.extraPatterns",
+        "opencodeHub.git.attributionPatterns",
         "opencodeHub.providers",
         "opencodeHub.mcp.servers",
         "opencodeHub.systemPrompt",
@@ -805,6 +806,35 @@
           },
           "default": [],
           "markdownDescription": "More commands for the command guard, as regular expressions (case-insensitive), e.g. `terraform\\s+destroy` or `kubectl delete`. Text that is not a valid regular expression is matched as plain text."
+        },
+        "opencodeHub.git.aiAttribution": {
+          "type": "string",
+          "enum": [
+            "off",
+            "on"
+          ],
+          "enumDescriptions": [
+            "No Co-Authored-By line and no \"Generated with …\" line on commits and pull requests an agent makes from OpenHub.",
+            "Each engine adds its own attribution, as it does without OpenHub."
+          ],
+          "default": "off",
+          "scope": "resource",
+          "markdownDescription": "AI attribution on commits and pull requests an agent makes from OpenHub, for every engine. **off**: Claude Code's own `attribution` setting is turned off for the sessions OpenHub starts, every engine is told not to add one, and a git hook that OpenHub keeps in its own storage removes AI lines from commit messages (only for git commands an agent starts in OpenHub; your repo's own hooks still run). Commits you make yourself are never touched. Can be set per workspace."
+        },
+        "opencodeHub.git.attributionPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "More lines to remove from an agent's commit messages and pull request text while `#opencodeHub.git.aiAttribution#` is off, one regular expression per line of the message (case-insensitive), e.g. `^Assisted-by:`. Write them as POSIX extended regular expressions (what `grep -E` reads; `\\d`, `\\s` and `\\w` are translated). A pattern that matches an empty line is ignored."
+        },
+        "opencodeHub.git.checkPullRequests": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "After an agent opens a pull request from OpenHub (`gh pr create` or a GitHub MCP tool) while `#opencodeHub.git.aiAttribution#` is off, check the text it wrote. If it still has an AI line, a card in the chat offers to remove it with `gh pr edit`. The check reads the agent's own tool call; nothing is fetched from GitHub."
         },
         "opencodeHub.codex.models": {
           "type": "array",

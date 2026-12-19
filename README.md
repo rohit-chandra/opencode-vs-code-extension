@@ -258,9 +258,27 @@ Type `!npm test` and it runs in your project, not through the model. The card fo
 <td valign="top">
 
 #### Side questions
-Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead. While agents work, the computer stays awake.
+Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead.
 
 <img src="docs/images/readme/side-question.png" alt="A side question sheet over the chat, marked Not added to this session, with the quoted text, the question and the answer">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### Your computer stays awake while agents work
+A long run no longer stops because the laptop went to sleep. Choose **While agents run** or **While any reply runs**, give up after a few hours, and keep the screen on if you like; an **Awake** chip in the header shows when it is on. Only on mains power.
+
+<img src="docs/images/readme/keep-awake.png" alt="The Keep computer awake menu over the message box: Never, While agents run (chosen), While any reply runs, Give up after 3 hours, and Also keep the screen on">
+
+</td>
+<td valign="top">
+
+#### Ask two models, keep the better answer
+Send the next message to two models, from any engines, and see both answers with their time and cost, then **Keep** the one you prefer or open them **Side by side**. Two agents can also each work in a worktree of their own, and you keep the better change.
+
+<img src="docs/images/readme/compare.png" alt="A Compared 2 models card: Sonnet 5.5 on Claude Code and GPT-5.6 Terra on Codex, each answer with its time and cost, a line saying where they agree and differ, and Keep Sonnet's and Keep GPT-5.6's buttons">
 
 </td>
 </tr>

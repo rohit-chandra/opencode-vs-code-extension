@@ -232,5 +232,31 @@
   "agent-map-wide": {
     "screenshot": "32-agent-map-wide-dark",
     "width": 1600
+  },
+  "keep-awake": {
+    "screenshot": "83-keep-awake-menu",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "compare": {
+    "screenshot": "92-compare-card",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
   }
 }

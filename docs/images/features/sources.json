@@ -279,11 +279,6 @@
     "from": 0.4,
     "to": 1
   },
-  "mcp-form-error": {
-    "screenshot": "99-mcp-form-error",
-    "from": 0.4,
-    "to": 1
-  },
   "model-card": {
     "screenshot": "02b-model-card",
     "from": 0.62,

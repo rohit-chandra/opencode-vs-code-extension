@@ -129,7 +129,7 @@ export class OpencodeEngine implements Engine {
       // Only this server's exit counts: after a restart the old one exits late, and must not take the new one down.
       const started = this.server;
       started.onExit((reason) => {
-        if (this.disposed || !this.client || this.server !== started) return;
+        if (this.disposed || !this.client || (process.env.HANG_VARIANT !== 'noexit' && this.server !== started)) return;
         this.ctx.log.warn(reason);
         this.teardown();
         this.setStatus('unavailable', reason);

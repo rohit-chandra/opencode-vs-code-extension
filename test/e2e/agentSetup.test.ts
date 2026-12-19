@@ -1,16 +1,21 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runCapture } from '../../src/core/process';
+import { opencodeConfigFile } from '../../src/core/mcpInstall';
 import { folderChecksum, readTarGz, skillFiles } from '../../src/core/skillArchive';
 import { NO_AGENT_SETUP } from '../../src/shared/agentSetup';
 import type { AgentSetupView, CatalogEntry } from '../../src/shared/agentSetup';
 import type { ViewState } from '../../src/shared/protocol';
 import { AgentSetup } from '../../src/ui/agentSetup';
 import { OpencodeEngine } from '../../src/engines/opencode/engine';
+import { DirectEngine } from '../../src/engines/direct/engine';
+import { secretKeyFor } from '../../src/engines/direct/presets';
+import { McpManager } from '../../src/mcp/manager';
+import { SKILLS_SERVER, SKILL_TOOL_EXPOSED, SkillLoader } from '../../src/core/skillLoader';
 import { FakeHost } from '../helpers/fakeHost';
-import { findBin, makeContext } from '../helpers/context';
+import { findBin, makeContext, record } from '../helpers/context';
 import type { TestContext } from '../helpers/context';
 import { makeOpencodeV2Project } from '../helpers/opencodeProject';
 import { makeTarGz } from '../helpers/tarball';
@@ -178,8 +183,8 @@ describe.skipIf(!opencode && !claude && !codex)('agent setup with the real CLIs'
       expect(cfg.code).toBe(0);
       expect(cfg.stdout).toContain('oh-test-docs');
       // opencode resolves `{env:…}` when it shows the config; the file holds the reference, never a value.
-      // (opencode made its own opencode.jsonc when it first started; OpenHub writes into that one.)
-      expect(readFileSync(path.join(home, '.config', 'opencode', 'opencode.jsonc'), 'utf8')).toContain('{env:OH_TEST_DB_URI}');
+      // (opencode makes its own opencode.jsonc when it first starts; OpenHub writes into the one there is.)
+      expect(readFileSync(await opencodeConfigFile(path.join(home, '.config', 'opencode')), 'utf8')).toContain('{env:OH_TEST_DB_URI}');
     }
     if (claude) {
       expect((await run(claude, ['mcp', 'get', 'oh-test-docs'])).code).toBe(0);
@@ -199,4 +204,40 @@ describe.skipIf(!opencode && !claude && !codex)('agent setup with the real CLIs'
     if (codex) expect(JSON.parse((await run(codex, ['mcp', 'list', '--json'])).stdout)).toEqual([]);
     expect(ctx.settings['mcp.servers']).toEqual({});
   }, 240_000);
+});
+
+describe('installed skills in Direct BYOK (loaded by OpenHub)', () => {
+  it('lists them in the system prompt and reads one through the skill tool', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'oh-skills-direct-'));
+    const home = path.join(root, 'home');
+    mkdirSync(path.join(home, '.agents', 'skills', NAME), { recursive: true });
+    writeFileSync(path.join(home, '.agents', 'skills', NAME, 'SKILL.md'), `---\nname: ${NAME}\ndescription: Says hello the OpenHub way\n---\n\nSay hello in three words.\n`);
+    const mock = createMockLlm();
+    const port = await mock.listen();
+    const loader = new SkillLoader(() => home, () => undefined, 0);
+    const ctx = makeContext({ cwd: root, settings: { providers: [{ id: 'mockoai', name: 'Mock', type: 'openai-compatible', baseUrl: `http://127.0.0.1:${port}/v1` }], 'mcp.servers': {} } });
+    ctx.skillsPrompt = (dir) => loader.prompt(dir);
+    await ctx.secrets.set(secretKeyFor('mockoai'), 'sk-test');
+    const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
+    mcp.setBuiltin({ server: SKILLS_SERVER, active: () => loader.any, tools: loader.tools, call: (_c, _t, args) => loader.call(args) });
+    const engine = new DirectEngine(ctx, mcp);
+    try {
+      expect((await engine.start()).state).toBe('ready');
+      const rec = record(engine);
+      const session = await engine.createSession();
+      await engine.sendPrompt(session.id, { text: `use it [[tool:${SKILL_TOOL_EXPOSED} {"name":"${NAME}"}]]`, attachments: [], model: { providerId: 'mockoai', modelId: 'mock-small' } });
+      await rec.waitIdle(session.id);
+      const first = (mock as unknown as { log: { path: string; body: { messages?: { role: string; content: unknown }[]; tools?: { function?: { name: string } }[] } }[] }).log.find((l) => /chat\/completions$/.test(l.path) && JSON.stringify(l.body).includes('use it'));
+      expect(JSON.stringify(first?.body.messages?.[0])).toContain(`- ${NAME}: Says hello the OpenHub way`);
+      expect(first?.body.tools?.map((t) => t.function?.name)).toContain(SKILL_TOOL_EXPOSED);
+      const text = JSON.stringify(rec.messages(session.id).at(-1));
+      expect(text).toContain('Say hello in three words.');
+    } finally {
+      await engine.dispose();
+      await mcp.dispose();
+      await mock.close();
+      ctx.cleanup();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

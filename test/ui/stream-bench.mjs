@@ -12,6 +12,8 @@
 //   BENCH_TRACE=/tmp/trace node ...                      also save a Chrome trace per scenario (/tmp/trace-<name>.json)
 //   BENCH_PROFILE=/tmp/prof node ...                     also save a JS CPU profile per scenario (open it in DevTools)
 //   BENCH_REDUCED_MOTION=1 node ...                      with prefers-reduced-motion: reduce
+//   BENCH_AVATAR=on node ...                             with Agent Smith on the message box (off by default)
+//   BENCH_AVATAR=moves node ...                          ...and playing his moves one after another all through the stream
 //
 // The numbers come from software rendering in headless Chrome: compare runs with each other
 // on the same machine, not with a real VS Code window.
@@ -341,6 +343,18 @@ async function measure(scenario) {
   if (process.env.BENCH_REDUCED_MOTION) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  const avatar = process.env.BENCH_AVATAR;
+  // Catches the avatar's handle as its bundle mounts him, so the moves can be played on it.
+  if (avatar) await page.evaluateOnNewDocument(() => {
+    let real;
+    Object.defineProperty(window, 'OkiAvatar', {
+      configurable: true,
+      get: () => real,
+      set: (v) => {
+        real = { ...v, mount: (...a) => (window.__avatar = v.mount(...a)) };
+      },
+    });
+  });
   await page.goto(`${origin}/?theme=dark`);
   await page.waitForFunction(() => window.__posted.some((m) => m.type === 'ready'));
   const cdp = await page.createCDPSession();
@@ -348,8 +362,19 @@ async function measure(scenario) {
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const liveMessage = { id: 'live', sessionId: 'ses_1', role: 'assistant', createdAt: 900_000, parts: [{ id: 'lp', type: 'text', text: '' }] };
   const ask = { id: 'ask', sessionId: 'ses_1', role: 'user', createdAt: 899_000, parts: [{ id: 'askp', type: 'text', text: 'Why is every request so slow after the auth change?' }] };
-  await page.evaluate((state) => window.__host({ type: 'state', state }), { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy', messages: [...history(scenario.history), ask, liveMessage] });
+  await page.evaluate((state) => window.__host({ type: 'state', state }), { ...conversation, avatar: { enabled: !!avatar, style: 'buddy', moves: 'all' }, activity: 'busy', messages: [...history(scenario.history), ask, liveMessage] });
   await page.waitForSelector('[data-message-id="live"]');
+  if (avatar) await page.waitForFunction(() => !!window.__avatar, { timeout: 20000 });
+  if (avatar === 'moves') {
+    // A move every 1.6 s, with three copies and the first aura level, for as long as the page lives.
+    await page.evaluate(() => {
+      const moves = ['powerUp', 'victory', 'bigDance', 'commit', 'launch', 'pratfall', 'halt', 'pocketKey', 'deepBreath', 'colourSweep', 'rewind', 'sweat', 'danceRobot', 'danceTwist', 'danceFloss'];
+      let i = 0;
+      window.__avatar.setClones(3);
+      window.__avatar.setAura(1);
+      window.setInterval(() => window.__avatar.play(moves[i++ % moves.length], { to: '#D97757' }), 1600);
+    });
+  }
   await new Promise((r) => setTimeout(r, 500));
   await cdp.send('HeapProfiler.collectGarbage');
   const before = await metrics();

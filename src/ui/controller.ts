@@ -23,6 +23,8 @@ import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
 import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
 import { GitAttribution } from './gitAttribution';
+import { movesSetting } from '../shared/avatarMoves';
+import type { MovesSetting } from '../shared/avatarMoves';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
@@ -401,7 +403,8 @@ export class ChatController {
       scheduled: [],
       sessionUsage: undefined,
       usage: undefined,
-      avatar: { enabled: host.config<boolean>('avatar.enabled', true), style: avatarStyle(host.config<string>('avatar.style', 'buddy')) },
+      avatar: this.avatarSetting(),
+      companionCue: undefined,
       zoom: clampZoom(host.config<number>('chat.zoom', 1)),
       htmlPreview: host.config<boolean>('chat.htmlPreview', true) !== false,
       providerColors: host.config<boolean>('chat.providerColors', true) !== false,
@@ -884,6 +887,7 @@ export class ChatController {
     const done = await this.guard('Could not rewind the files', () => engine.rewindFiles!(id, messageId));
     if (!done) return false;
     if (engine.capabilities.remoteSessions) void this.refreshSessions();
+    if (!andFork) this.cue('rewind');
     if (!andFork) this.notify('info', `Files are back to how they were before that message.${done.note ? ' ' + done.note : ''}`);
     return true;
   }
@@ -903,6 +907,7 @@ export class ChatController {
     await this.openSession(forked.id);
     const text = promptText(message);
     if (text) this.host.post({ type: 'insertText', text });
+    this.cue('rewind');
     this.notify('info', rewind ? 'Forked: this is a new session from before that message, and the files are back to that point.' : 'Forked: this is a new session from before that message. Your files were not changed.');
   }
 
@@ -931,6 +936,7 @@ export class ChatController {
     await this.openSession(copy.id);
     const text = promptText(message);
     if (text) this.host.post({ type: 'insertText', text });
+    this.cue('rewind');
     this.notify('info', `Session rewound to before that message. Your files were not changed. The full conversation is in the history as "${kept}".`);
   }
 
@@ -3206,7 +3212,8 @@ export class ChatController {
         const id = needSession();
         if (!id) return;
         if (!caps.compact || !engine.compactSession) return unsupported();
-        await this.guard('Could not compact', () => engine.compactSession!(id, this.state.model));
+        const compacted = await this.guard('Could not compact', () => engine.compactSession!(id, this.state.model).then(() => true));
+        if (compacted) this.cue('compact');
         return;
       }
       case 'undo':
@@ -3275,11 +3282,23 @@ export class ChatController {
     await this.host.updateConfig('chat.zoom', zoom);
   }
 
-  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle }): Promise<void> {
-    const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+  async setAvatar(patch: { enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting }): Promise<void> {
+    const clean = { enabled: patch.enabled, style: patch.style, moves: patch.moves === undefined ? undefined : movesSetting(patch.moves) };
+    const avatar = { ...this.state.avatar, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v !== undefined)) };
     this.set({ avatar });
-    if (patch.enabled !== undefined) await this.host.updateConfig('avatar.enabled', avatar.enabled);
-    if (patch.style !== undefined) await this.host.updateConfig('avatar.style', avatar.style);
+    if (clean.enabled !== undefined) await this.host.updateConfig('avatar.enabled', avatar.enabled);
+    if (clean.style !== undefined) await this.host.updateConfig('avatar.style', avatar.style);
+    if (clean.moves !== undefined) await this.host.updateConfig('avatar.moves', avatar.moves);
+  }
+
+  /** The companion's settings: on or off, its style, and which of Agent Smith's moves he plays. */
+  private avatarSetting(): ViewState['avatar'] {
+    return { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')), moves: movesSetting(this.host.config<string>('avatar.moves', 'all')) };
+  }
+
+  /** Tells the companion about something the rest of the state does not show (a rewind or fork, a compaction). */
+  private cue(kind: 'rewind' | 'compact'): void {
+    this.set({ companionCue: { kind, nonce: (this.state.companionCue?.nonce ?? 0) + 1 } });
   }
 
   /** The user trusted the workspace: engines may start now. */
@@ -3296,7 +3315,7 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: this.avatarSetting(), zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }

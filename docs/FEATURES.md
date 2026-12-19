@@ -1214,6 +1214,18 @@ The companion thinks while the model thinks, puts on his shades and types at a l
 <tr>
 <td width="50%" valign="top">
 
+#### Agent Smith's moves
+<sub>Since v0.33 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
+
+Short moves for the moments worth noticing: a power-up when a big job starts, a see-through copy of him for each running sub-agent and an aura on the floor when many run, a victory shuffle when tests pass and a pratfall when they fail, a commit graph, a packet thrown for a push or a pull request, a shield when the command guard stops something, a key pocketed when a secret is saved, a deep breath when the conversation is compacted, a colour sweep when you switch models, a rewind spin, a sweat drop at a budget warning, and a dance when you double-click him. While you dictate he sings into a mic that glows with your voice. **Agent Smith moves** in the `/` menu cycles **All**, **Subtle** (no dances, aura or copies) and **Off**.
+
+<img src="images/features/avatar-moves.png" alt="Agent Smith's sixteen moves, each caught at its key moment">
+
+<img src="images/features/avatar-moves-menu.png" alt="The Agent Smith moves row in the / menu, with a NEW tag and the value All">
+
+</td>
+<td width="50%" valign="top">
+
 #### Or just dots
 <sub>Since v0.2 · <a href="GUIDE.md#agent-smith-the-companion">In the guide</a></sub>
 
@@ -1222,6 +1234,8 @@ The same moods as a row of dots, for a quieter chat.
 <img src="images/features/moods-dots.png" alt="The dots companion in each mood">
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 #### Light themes and narrow side bars
@@ -1232,8 +1246,6 @@ The chat follows your VS Code theme and reflows down to a narrow side bar.
 <img src="images/features/light-theme.png" alt="The chat in a light theme in a narrow side bar">
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 #### Left, right or an editor tab
@@ -1244,7 +1256,6 @@ Put the chat in the side bar on either side, or open it as a full editor tab you
 <img src="images/features/editor-tab.png" alt="The chat as a wide editor tab">
 
 </td>
-<td></td>
 </tr>
 </table>
 

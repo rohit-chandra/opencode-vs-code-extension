@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { MovesSetting } from '../../../src/shared/avatarMoves';
 import type { AvatarStyle } from '../../../src/shared/protocol';
 import type { AvatarHandle } from '../avatar/index';
 import type { Mood, WorkKind } from '../avatar/face';
+import { useCompanionMoves } from '../companionMoves';
 import { vscode } from '../store';
 import { Avatar } from './Avatar';
 
@@ -53,7 +55,7 @@ function savedSpot(): number {
  * Nothing runs while he stands: one timer waits for the next stroll, and an animation frame
  * loop exists only while he walks or falls. Moving him is a transform, never layout.
  */
-export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number } }) {
+export function Roamer({ mood, work, style, accent, hidden, gaze, moves }: { mood: Mood; work: WorkKind; style: AvatarStyle; accent?: string; hidden?: boolean; /** Held gaze: he keeps looking there and does not stroll (a turn that waits for background work). */ gaze?: { x: number; y: number }; /** `opencodeHub.avatar.moves`. */ moves?: MovesSetting }) {
   const layer = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<RoamHandle | undefined>(undefined);
@@ -64,6 +66,20 @@ export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idle = useRef(false);
   const press = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | undefined>(undefined);
+  // His moves: what calls for one, the manners, copies and aura for sub-agents, singing (companionMoves.ts).
+  const act = useCompanionMoves(handle, { moves, hidden: !!hidden, mood, held: () => at.current.mode === 'carried' || at.current.mode === 'fall' });
+  /**
+   * A move that draws beside him needs a wider canvas: it grows evenly on both sides, so he stays
+   * where he is, and the hit area and his place on the edge stay those of the 60 px square.
+   */
+  const widen = (aspect: number) => {
+    const canvas = el.current?.querySelector('canvas');
+    if (!canvas) return;
+    const w = Math.round(SIZE * Math.max(1, aspect));
+    canvas.style.width = w > SIZE ? `${w}px` : '';
+    canvas.style.marginLeft = w > SIZE ? `${(SIZE - w) / 2}px` : '';
+    if (el.current) el.current.dataset.reach = String(aspect);
+  };
 
   /** The edge he stands on, in the layer's coordinates: how far left and right he may go, and where his feet touch. */
   const edge = () => {
@@ -194,6 +210,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood
       remember();
       draw();
       stroll();
+      act.sync();
     };
     // Below the edge already, or no motion wanted: he is simply put down.
     if (reducedMotion() || a.y >= e.ground) return land();
@@ -234,6 +251,7 @@ export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood
       halt();
       a.mode = 'carried';
       handle.current?.setCarried?.(true);
+      act.sync();
     }
     const frame = layer.current!.getBoundingClientRect();
     a.x = Math.min(frame.width - SIZE, Math.max(0, e.clientX - frame.left - p.dx));
@@ -292,9 +310,11 @@ export function Roamer({ mood, work, style, accent, hidden, gaze }: { mood: Mood
             handle.current = h;
             // The bundle knows where his feet are; stand him on them.
             if (h) stand();
+            if (h) act.sync();
           }}
+          onReach={widen}
         />
-        <button type="button" class="roamer-hit" aria-label="Agent Smith. Press to say hi; drag to move him." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => !press.current?.moved && setPoke((n) => n + 1)} />
+        <button type="button" class="roamer-hit" aria-label="Agent Smith. Press to say hi; drag to move him; double-click for a dance." onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClick={() => !press.current?.moved && setPoke((n) => n + 1)} onDblClick={() => !press.current?.moved && act.dance()} />
       </div>
     </div>
   );

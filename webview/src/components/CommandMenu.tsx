@@ -12,6 +12,7 @@ import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usa
 import { IconChevron } from '../icons';
 import { useFitAbove } from '../hooks';
 import { send } from '../store';
+import { MOVES_LABELS, movesSetting, nextMovesSetting } from '../../../src/shared/avatarMoves';
 import type { NewFeature } from '../../../src/shared/newFeatures';
 import { NewTag, seenFeature } from './NewTag';
 import type { PanelName } from './Panels';
@@ -114,6 +115,22 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
       title: 'Companion',
       rows: [
         { id: 'avatar', label: 'Agent Smith', hint: 'Show or hide the mascot', on: s.avatar.enabled, keep: true, run: () => send({ type: 'setAvatar', enabled: !s.avatar.enabled }) },
+        ...(s.avatar.enabled
+          ? [
+              {
+                id: 'avatar-moves',
+                label: 'Agent Smith moves',
+                title: 'All: power-ups, dances, copies of him for sub-agents and the rest. Subtle: the short moves only. Off: his moods only. Double-click him for a dance.',
+                value: MOVES_LABELS[movesSetting(s.avatar.moves)],
+                keep: true,
+                tag: 'avatarMoves' as const,
+                run: () => {
+                  seenFeature('avatarMoves', s.newFeatures);
+                  send({ type: 'setAvatar', moves: nextMovesSetting(s.avatar.moves) });
+                },
+              },
+            ]
+          : []),
         ...(s.avatar.enabled ? [{ id: 'avatar-style', label: 'Companion style', value: s.avatar.style === 'buddy' ? 'Agent Smith' : 'Dots', keep: true, run: () => send({ type: 'setAvatar', style: s.avatar.style === 'buddy' ? 'dots' : 'buddy' }) }] : []),
       ],
     },

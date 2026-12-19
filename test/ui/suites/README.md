@@ -15,4 +15,6 @@ export default async function ({ test, open, sleep, slashMenu, menuRow, modelPop
 }
 ```
 
+The helpers are `test`, `open`, `sleep`, `slashMenu`, `menuRow`, `modelPopup`, `assert`, `fixtures`, `outDir`, `origin` and `browser` (for a page of its own, such as `test/ui/gallery.html` or `test/ui/moves.html`).
+
 Put a new feature's tests in a file of its own (`secrets.mjs`, `goal.mjs`…) rather than adding to `run.mjs`, so branches don't edit the same lines.

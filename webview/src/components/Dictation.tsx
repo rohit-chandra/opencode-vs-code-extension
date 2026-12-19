@@ -30,17 +30,12 @@ import type { DictationAction, DictationDraft, DictationLine, DictationView, Sto
 import { IconCheck, IconClose, IconMic, IconWarn } from '../icons';
 import { send, store } from '../store';
 import { Sheet } from './Panels';
+import { voiceLevel } from '../voiceLevel';
 import '../styles/dictation.css';
 
 export const act = (action: DictationAction): void => send({ type: 'dictation', action });
 const openUrl = (url: string) => send({ type: 'openExternal', url });
 
-/** The microphone's level, straight from the add-on's events: the ribbon reads it every frame, nothing re-renders for it. */
-const live = { level: 0 };
-store.onHostMessage((m) => {
-  if (m.type === 'voice' && m.event.type === 'level') live.level = m.event.value;
-  if (m.type === 'voice' && m.event.type === 'stopped') live.level = 0;
-});
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -72,7 +67,7 @@ export function Ribbon() {
     let amp = 0.15;
     let raf = 0;
     const step = (now: number) => {
-      amp = smoothLevel(amp, live.level);
+      amp = smoothLevel(amp, voiceLevel.level);
       draw(now / 1000, amp);
       raf = requestAnimationFrame(step);
     };

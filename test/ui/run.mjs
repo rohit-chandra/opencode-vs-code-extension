@@ -1435,8 +1435,9 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   // The filter of the menu itself: rows by their words, and slash commands under them.
   await slashMenu(t);
   await t.page.keyboard.type('mcp');
-  await t.page.waitForFunction(() => document.querySelectorAll('.cmd-menu [data-row]').length === 2);
-  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['mcp', '/mcp']);
+  // "Skills and MCP" (agent setup) matches too.
+  await t.page.waitForFunction(() => document.querySelectorAll('.cmd-menu [data-row]').length === 3);
+  assert.deepEqual(await t.page.$$eval('.cmd-menu [data-row]', (els) => els.map((e) => e.dataset.row)), ['agentSetup', 'mcp', '/mcp']);
   assert.deepEqual(await t.page.$$eval('.cmd-section h3', (els) => els.map((e) => e.textContent)), ['Customize', 'Slash commands']);
   await t.shot('60d-slash-menu-filter');
   for (let i = 0; i < 3; i++) await t.page.keyboard.press('Backspace');

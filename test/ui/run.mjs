@@ -44,6 +44,9 @@ const results = [];
 let failed = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** The page the running test opened last, for the notes on a failure. */
+let lastOpened;
+
 async function open(theme = 'dark', width = 400, height = 760, query = '') {
   const page = await browser.newPage();
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
@@ -68,6 +71,7 @@ async function open(theme = 'dark', width = 400, height = 760, query = '') {
   const clearPosted = () => page.evaluate(() => (window.__posted.length = 0));
   const shot = (name) => page.screenshot({ path: path.join(outDir, `${name}.png`) });
   const text = (sel) => page.$eval(sel, (el) => el.textContent);
+  lastOpened = { page, consoleErrors };
   return { page, host, posted, clearPosted, shot, text, consoleErrors };
 }
 
@@ -77,12 +81,21 @@ const only = process.env.UI_ONLY?.toLowerCase();
 async function test(name, fn) {
   if (only && !name.toLowerCase().includes(only)) return;
   const started = Date.now();
+  lastOpened = undefined;
   try {
     await fn();
     results.push(`  ok    ${name} (${Date.now() - started} ms)`);
   } catch (err) {
     failed++;
-    results.push(`  FAIL  ${name}\n        ${String(err?.stack ?? err).split('\n').slice(0, 16).join('\n        ')}`);
+    // What the page showed when it failed: a picture (uploaded with the others), its errors, the start of its DOM.
+    let notes = '';
+    if (lastOpened) {
+      const slug = name.replace(/[^a-z0-9]+/gi, '-').slice(0, 60);
+      await lastOpened.page.screenshot({ path: path.join(outDir, `FAILED-${slug}.png`) }).catch(() => undefined);
+      const dom = await lastOpened.page.evaluate(() => document.getElementById('root')?.innerHTML.slice(0, 600) ?? '(no #root)').catch((e) => `(could not read: ${e})`);
+      notes = `\n        console errors: ${JSON.stringify(lastOpened.consoleErrors.slice(0, 5))}\n        #root: ${dom}`;
+    }
+    results.push(`  FAIL  ${name}\n        ${String(err?.stack ?? err).split('\n').slice(0, 16).join('\n        ')}${notes}`);
   }
 }
 

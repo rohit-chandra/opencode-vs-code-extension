@@ -21,6 +21,7 @@ import { AgentRows, moveFocus } from './Pickers';
 import { WhenMenu } from './Scheduled';
 import { askStopAndSend } from './Queue';
 import { SecretCard, SecretMirror, findSecrets } from './Secrets';
+import { DictationCard, DictationLineView, DictationMirror, DictationPill, DownloadBar, MicButton, useDictation, useNarrow } from './Dictation';
 import type { OutboundMatch } from '../../../src/shared/secretScan';
 import type { SecretDecision } from '../../../src/shared/vault';
 import { compact, contextAfter } from '../format';
@@ -71,7 +72,7 @@ type Menu = 'plus' | 'commands' | 'model' | 'agent' | 'approvals' | 'later' | un
  * (/), the model, the agent, and on the right the context ring, approvals, Send later and Send.
  * `openModels` is bumped by the host's `/model`.
  */
-export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
+export function Composer({ s, agents, waiting, openModels, onOpenPanel, onModelDetails }: { s: ViewState; agents: AgentTurn; /** The open turn only waits: for a background task (`background`) or for its agents (`agents`). */ waiting?: string; openModels: number; onOpenPanel: (p: PanelName) => void; onModelDetails: (ref: ModelRef) => void }) {
   // The file open in the editor, one click away (like Copilot's "current file"), unless it is already attached.
   const af = s.activeFile;
   const activeLabel = af ? `${af.name.split('/').pop()}${af.selection ? `:${af.selection.startLine}-${af.selection.endLine}` : ''}` : '';
@@ -278,6 +279,12 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
       input.current?.focus();
     });
   };
+  // Dictation: what the add-on hears goes into the box at the cursor; "Send it" sends through `submit`, like Send.
+  const autoSend = useRef<((t: string) => void) | undefined>(undefined);
+  autoSend.current = (t: string) => submit(t);
+  const dict = useDictation(s, input, text, setText, autoSend);
+  // In a narrow panel, with Stop and Send both on the row, the mic gives way (the shortcut still works).
+  const narrow = useNarrow();
   const nothingToSend = !text.trim() && s.attachments.length === 0;
   const shellMode = shellCommand(text) !== undefined || /^\s*!$/.test(text);
   // The ! commands run in this chat, newest first, each once.
@@ -525,8 +532,11 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           }}
         />
       )}
-      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck ? 'has-mirror' : ''}`} ref={box}>
+      <DictationCard s={s} />
+      <div class={`input-box ${menu === 'commands' || menu === 'model' ? 'pop-open' : ''} ${shellMode ? 'shell-mode' : ''} ${secretCheck || dict.interim ? 'has-mirror' : ''} ${dict.recording ? 'dictating' : ''}`} ref={box}>
+        {dict.recording && <span class="dict-edge" aria-hidden="true" />}
         {secretCheck && <SecretMirror input={input} text={text} s={s} />}
+        {!secretCheck && dict.interim && <DictationMirror input={input} text={text} range={dict.interim} />}
         {shellMode && (
           <div class="shell-hint">
             <span class="shell-tag">Shell</span>
@@ -556,7 +566,8 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           ref={input}
           rows={1}
           value={text}
-          placeholder={!s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : 'Ask OpenHub'}
+          readOnly={dict.recording}
+          placeholder={dict.recording ? 'Listening… speak now' : !s.trusted ? 'Trust this workspace to chat' : goalRunning ? 'Steer the goal, or wait for it to finish' : waiting ? 'Queue a message for when it’s done…' : 'Ask OpenHub'}
           aria-label="Message"
           onInput={(e) => {
             const el = e.currentTarget;
@@ -574,7 +585,15 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
           onFocus={() => clearTimeout(blurTimer.current)}
           onBlur={() => (blurTimer.current = setTimeout(() => setPopup(undefined), 120))}
         />
-        <div class="input-row">
+        {waiting && (
+          <div class="stop-hint" id="stop-hint">
+            Stop ends the turn and its {waiting === 'agents' ? 'agents' : 'background task'}
+          </div>
+        )}
+        {s.dictation.download && <DownloadBar d={s.dictation} />}
+        {s.dictation.line && !dict.recording && <DictationLineView line={s.dictation.line} />}
+        {s.dictation.line?.level === 'info' && dict.recording && <DictationLineView line={s.dictation.line} />}
+        <div class={`input-row ${dict.recording ? 'dictating' : ''}`}>
           <span class="menu-anchor">
             <button type="button" class={`icon-btn plus-btn ${menu === 'plus' ? 'on' : ''}`} title="Add context" aria-label="Add context" aria-haspopup="menu" aria-expanded={menu === 'plus'} onClick={() => toggleMenu('plus')}>
               <IconPlus />
@@ -806,8 +825,9 @@ export function Composer({ s, agents, openModels, onOpenPanel, onModelDetails }:
             </button>
             {menu === 'later' && <WhenMenu busy={busy} onPick={later} />}
           </span>
+          {dict.recording ? <DictationPill d={s.dictation} /> : s.dictation.settings.showButton && s.trusted && !(narrow && busy && !nothingToSend) && <MicButton d={s.dictation} />}
           {busy && (
-            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title="Stop (Esc)" aria-label="Stop" onClick={() => send({ type: 'abort' })}>
+            <button type="button" class={`send stop ${nothingToSend ? '' : 'beside'}`} title={waiting ? `Stop (Esc): ends the turn and its ${waiting === 'agents' ? 'agents' : 'background task'}` : 'Stop (Esc)'} aria-label="Stop" aria-describedby={waiting ? 'stop-hint' : undefined} onClick={() => send({ type: 'abort' })}>
               <IconStop />
             </button>
           )}

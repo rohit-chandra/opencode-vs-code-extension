@@ -137,9 +137,62 @@ jobs:
         env:
           VSCODE_VERSION: ${{ matrix.vscode }}
 
+  voice:
+    # OpenHub Voice (voice/): the real engine process and sherpa-onnx with the light Moonshine model
+    # and the pause detector (31 MB, cached), a WAV in place of the microphone, BYOK against a local
+    # server, a real download and unpack from a local server, then the same tests against the
+    # packaged linux-x64 VSIX. Its unit tests run with everyone else's in `npm test`.
+    name: OpenHub Voice end to end (Linux x64)
+    runs-on: ubuntu-latest
+    env:
+      ASSETS: ${{ github.workspace }}/.voice-assets
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix voice
+      - uses: actions/cache@v4
+        with:
+          path: .voice-assets
+          key: voice-assets-moonshine-tiny-en-quantized-2026-02-27-silero
+      - name: Fetch the light model and the pause detector
+        run: |
+          mkdir -p "$ASSETS/models"
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
+          moon=sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27
+          [ -f "$ASSETS/$moon.tar.bz2" ] || curl -fsSL -o "$ASSETS/$moon.tar.bz2" "$base/$moon.tar.bz2"
+          [ -f "$ASSETS/silero_vad.onnx" ] || curl -fsSL -o "$ASSETS/silero_vad.onnx" "$base/silero_vad.onnx"
+          echo "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d  $ASSETS/$moon.tar.bz2" | sha256sum -c -
+          echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  $ASSETS/silero_vad.onnx" | sha256sum -c -
+          tar -xjf "$ASSETS/$moon.tar.bz2" -C "$ASSETS/models"
+          cp "$ASSETS/silero_vad.onnx" "$ASSETS/models/"
+      - name: End to end (voice/dist)
+        run: npm run test:voice:e2e
+        env:
+          VOICE_MODELS: ${{ env.ASSETS }}/models
+          VOICE_ARCHIVES: ${{ env.ASSETS }}
+      - name: Package linux-x64 and check its contents
+        run: |
+          npm run package:voice -- --target linux-x64 --out voice/out
+          vsix="$(ls voice/out/openhub-voice-linux-x64-*.vsix)"
+          unzip -l "$vsix" | tee files.txt
+          grep -q 'extension/native/sherpa-onnx-linux-x64/sherpa-onnx.node' files.txt
+          grep -q 'extension/native/node-cpal/bin/linux-x64/index.node' files.txt
+          grep -q 'extension/dist/engine.js' files.txt
+          ! grep -E 'node_modules/|\.map$|/src/|/test/|darwin|win32|win-|linux-arm64' files.txt
+          echo "VOICE_VSIX=$vsix" >> "$GITHUB_ENV"
+      - name: End to end (the packaged VSIX, with its own native folder)
+        run: npx vitest run --config voice/vitest.e2e.config.mts
+        env:
+          VOICE_MODELS: ${{ env.ASSETS }}/models
+          VOICE_ARCHIVES: ${{ env.ASSETS }}
+
   package:
     name: Package .vsix
-    needs: [check, e2e, ui, integration]
+    needs: [check, e2e, ui, integration, voice]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

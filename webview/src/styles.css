@@ -1038,6 +1038,33 @@ kbd {
   border-radius: var(--oh-radius);
   background: var(--oh-surface);
   padding: 9px 10px;
+  /* A card never grows past the approvals area, so its buttons can't fall below it; the card scrolls inside instead. */
+  max-height: calc(45vh - 4px);
+  overflow-y: auto;
+  flex: none;
+}
+/* The way out of a card (Send, Skip, Deny, Cancel the call) stays in view while the rest scrolls. */
+.request .request-actions {
+  position: sticky;
+  bottom: -9px;
+  z-index: 1;
+  margin-inline: -10px;
+  margin-bottom: -9px;
+  padding: 8px 10px 9px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+}
+.mcp-form .request-actions,
+.question-card .request-actions {
+  border-top: 1px solid var(--oh-border);
+}
+.mcp-form > .mcp-form-head,
+.question-card > .question-top {
+  position: sticky;
+  top: -9px;
+  z-index: 1;
+  margin: -9px -10px 0;
+  padding: 9px 10px 6px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
 }
 .request-title {
   font-weight: 600;
@@ -4675,6 +4702,19 @@ button.agent-node.selected {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 7px;
+  /* In a short panel the banner scrolls: its head and each session's buttons stay in view. */
+  position: sticky;
+  bottom: 0;
+  margin-inline: -10px;
+  margin-bottom: -8px;
+  padding: 0 10px 8px;
+  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
+}
+.att-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--oh-warn) 10%, var(--vscode-editorWidget-background, var(--vscode-sideBar-background)));
 }
 .att-more {
   display: block;
@@ -4961,6 +5001,14 @@ button.agent-node.selected {
   flex-direction: column;
   gap: 12px;
 }
+.aside-item:last-child .aside-actions {
+  /* The newest answer's buttons stay in view while it scrolls. */
+  position: sticky;
+  bottom: -10px;
+  margin-bottom: -10px;
+  padding: 6px 0 10px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+}
 .aside-item {
   display: flex;
   flex-direction: column;
@@ -5105,16 +5153,118 @@ button.agent-node.selected {
   border-radius: var(--oh-radius);
   overflow: hidden;
   background: var(--vscode-textCodeBlock-background, var(--oh-surface));
+  /* The head line gives way at narrow widths: "· N to review" first, then "Changed". */
+  container-type: inline-size;
+}
+/* Every file decided: a quiet line with no box, still openable. */
+.change-card.done {
+  color: var(--oh-muted);
+}
+.change-card.done:not(.open) {
+  border-color: transparent;
+  background: none;
 }
 .change-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px 4px 9px;
+  min-height: 32px;
+  padding: 3px 6px 3px 4px;
+}
+.change-card.open .change-head {
   border-bottom: 1px solid var(--oh-border);
 }
-.change-title {
+.change-card.done:not(.open) .change-head {
+  min-height: 26px;
+  padding: 0;
+}
+.change-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  text-align: left;
   white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.change-toggle:hover {
+  background: var(--oh-hover);
+}
+.change-toggle:focus-visible {
+  outline-offset: -1px;
+}
+.change-card.done .change-toggle {
+  font-size: 0.92em;
+}
+.change-card.done .change-toggle:hover {
+  color: var(--vscode-foreground);
+}
+.change-chev {
+  flex: none;
+  color: var(--oh-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s ease;
+}
+.change-card.open .change-chev {
+  transform: none;
+}
+.change-done-icon {
+  flex: none;
+  display: inline-flex;
+}
+.change-done-icon.kept {
+  color: var(--oh-ok);
+}
+.change-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.change-left {
+  flex: none;
+  color: var(--oh-muted);
+  font-size: 0.92em;
+}
+.change-head-actions {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.change-card .btn.small {
+  min-height: 24px;
+}
+@container (max-width: 400px) {
+  .change-left {
+    display: none;
+  }
+}
+@container (max-width: 300px) {
+  .change-verb {
+    display: none;
+  }
+  .change-head {
+    gap: 4px;
+  }
+  .change-toggle {
+    gap: 4px;
+  }
+  .change-head-actions .btn.small {
+    padding-inline: 6px;
+  }
+}
+/* Narrower still: the line counts go too (they are on every file when the list is open).
+   270 px, not less: in a 300 px panel the card is about 260 px wide, and with CI's fonts
+   "16 files +415 −15 Keep all Review" did not fit there. */
+@container (max-width: 270px) {
+  .change-card:not(.done) .change-head .change-counts {
+    display: none;
+  }
 }
 .change-counts {
   flex: none;
@@ -5131,10 +5281,21 @@ button.agent-node.selected {
 .change-list {
   padding: 2px 0;
 }
+/* About ten rows, then the list scrolls. */
+.change-card .change-list {
+  max-height: calc(10.5 * 27px);
+  overflow-y: auto;
+}
 .change-row {
   gap: 6px;
+  min-height: 27px;
   padding: 0 4px 0 9px;
   border-radius: 0;
+}
+.change-row.decided .change-name,
+.change-row.decided .change-icon,
+.change-row.decided .change-counts {
+  opacity: 0.6;
 }
 .change-icon {
   flex: none;
@@ -5166,11 +5327,7 @@ button.agent-node.selected {
 }
 .change-mark {
   flex: none;
-  font-size: 0.8em;
-  line-height: 1.4;
-  padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 9px;
+  font-size: 0.85em;
   white-space: nowrap;
 }
 .change-mark.kept {
@@ -5180,40 +5337,67 @@ button.agent-node.selected {
   color: var(--oh-muted);
 }
 .change-mark.open {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  font-size: 0.8em;
+  line-height: 1.4;
   color: var(--oh-provider, var(--oh-accent));
 }
+/* Keep and Undo are always there, not only on hover, so they can be reached with the keyboard too. */
+.change-row .row-actions.change-row-actions {
+  opacity: 1;
+  gap: 1px;
+}
 .change-row .row-actions .icon-btn {
-  width: 22px;
-  height: 22px;
-}
-.change-keep {
-  color: var(--oh-ok);
-}
-.change-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  margin: 4px 0 2px;
-  padding: 2px 6px 2px 2px;
-  border-radius: 4px;
+  width: 24px;
+  height: 24px;
   color: var(--oh-muted);
-  font-size: 0.92em;
 }
-.change-fold:hover {
-  background: var(--oh-hover);
+.change-row .row-actions .icon-btn:hover,
+.change-row .row-actions .icon-btn:focus-visible {
   color: var(--vscode-foreground);
 }
-.change-fold-chev {
-  transform: rotate(-90deg);
+.change-row .row-actions .change-keep:hover {
+  color: var(--oh-ok);
 }
-.change-fold-done {
-  font-size: 0.9em;
+.change-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 34px;
+  padding: 4px 6px 4px 10px;
+  border-top: 1px solid var(--oh-border);
+  font-size: 0.92em;
 }
-.change-collapse {
-  width: 20px;
-  height: 20px;
-  margin-left: -4px;
+.change-foot.confirming {
+  background: color-mix(in srgb, var(--oh-bad) 9%, transparent);
+}
+.change-foot-text {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.change-foot-text.muted {
+  color: var(--oh-muted);
+  font-size: 0.95em;
+}
+.change-undo-all {
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: var(--oh-bad);
+  cursor: pointer;
+}
+.change-undo-all:hover {
+  background: var(--oh-hover);
+}
+.btn.danger {
+  background: var(--vscode-inputValidation-errorBorder, color-mix(in srgb, var(--oh-bad) 78%, #000));
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vscode-inputValidation-errorBorder, var(--oh-bad)) 70%, #000);
 }
 .change-confirm {
   display: flex;

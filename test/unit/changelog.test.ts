@@ -14,17 +14,27 @@ const headings = changelog.split(/\r?\n/).filter((l) => l.startsWith('## '));
  * from the changelog section with that heading. These keep the three in step.
  */
 describe('changelog and version', () => {
-  it('heads every section with a version that starts with v', () => {
+  it('heads every section with a version that starts with v and the date it shipped', () => {
     expect(headings.length).toBeGreaterThan(0);
-    for (const h of headings) expect(h).toMatch(/^## v\d+\.\d+\.\d+$/);
+    for (const h of headings) {
+      const m = /^## v\d+\.\d+\.\d+ - (\d{4}-\d{2}-\d{2})$/.exec(h);
+      expect(m, h).not.toBeNull();
+      // A real calendar date, not 2026-13-45.
+      expect(new Date(`${m![1]}T00:00:00Z`).toISOString().slice(0, 10), h).toBe(m![1]);
+    }
+  });
+
+  it('dates never go up as the versions go down', () => {
+    const dates = headings.map((h) => h.slice(-10));
+    for (let i = 1; i < dates.length; i++) expect(dates[i] <= dates[i - 1], `${headings[i]} after ${headings[i - 1]}`).toBe(true);
   });
 
   it('has the version of package.json as its topmost section', () => {
-    expect(headings[0]).toBe(`## v${pkg.version}`);
+    expect(headings[0].startsWith(`## v${pkg.version} - `)).toBe(true);
   });
 
   it('lists versions newest first, each once', () => {
-    const versions = headings.map((h) => h.slice(4).split('.').map(Number));
+    const versions = headings.map((h) => h.slice(4).split(' ')[0].split('.').map(Number));
     const key = (v: number[]) => v[0] * 1e6 + v[1] * 1e3 + v[2];
     for (let i = 1; i < versions.length; i++) expect(key(versions[i - 1])).toBeGreaterThan(key(versions[i]));
   });

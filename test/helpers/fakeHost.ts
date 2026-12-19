@@ -10,6 +10,7 @@ import type { DebugSnapshot } from '../../src/core/debugContext';
 import { applyMessageEvent } from '../../src/shared/reducer';
 import type { AttentionAlert, AttentionItem } from '../../src/shared/attention';
 import { MemoryStore } from './context';
+import { FakeVoice } from './fakeVoice';
 import type { TestContext } from './context';
 
 /**
@@ -33,6 +34,8 @@ export class FakeHost implements ControllerHost {
   confirms: boolean[] = [];
   filesToPick: string[] = [];
   files: { path: string; relative: string }[] = [];
+  /** A pretend OpenHub Voice add-on: not installed unless a test installs it. */
+  voice = new FakeVoice();
 
   constructor(private readonly ctx: TestContext) {}
 
@@ -169,8 +172,11 @@ export class FakeHost implements ControllerHost {
   }
   /** What the badges and the status bar last showed. */
   attentionShown: AttentionItem[] = [];
-  showAttention(items: AttentionItem[]) {
+  /** Sessions whose turn only waits for background work: the editor tab's "· waiting". */
+  waitingShown: AttentionItem[] = [];
+  showAttention(items: AttentionItem[], waiting: AttentionItem[] = []) {
     this.attentionShown = items;
+    this.waitingShown = waiting;
   }
   alerts: AttentionAlert[] = [];
   alert(a: AttentionAlert) {

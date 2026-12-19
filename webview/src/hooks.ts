@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { ViewState } from '../../src/shared/protocol';
 import { agentTurn } from '../../src/shared/subagents';
 import type { AgentTurn } from '../../src/shared/subagents';
+import { ENGINE_LABELS } from '../../src/shared/types';
+import { isWaitingKind, statusText, turnStatus } from '../../src/shared/turnStatus';
+import type { ToolWork, TurnStatus } from '../../src/shared/turnStatus';
 import type { Mood, Reaction, WorkKind } from './avatar/face';
 import { store } from './store';
 
@@ -81,7 +84,22 @@ export interface MoodInfo {
   mood: Mood;
   caption: string;
   work: WorkKind;
+  /** What the open turn is doing, with the moment that began (see `src/shared/turnStatus.ts`); unset when no turn is open or it waits for the user. */
+  status?: TurnStatus;
+  /**
+   * The turn only waits for a background task or agents: Agent Smith stands calm and keeps
+   * looking up at the waiting strip instead of following the pointer. Not the `waiting` mood,
+   * which means "waiting for your approval or answer".
+   */
+  gazeHeld?: boolean;
 }
+
+/** Where Agent Smith looks while a turn waits for background work: up and to the left, at the waiting strip over the message box. */
+export const WAITING_GAZE = { x: -0.8, y: -0.75 };
+
+/** After this long without a streamed chunk the model no longer counts as thinking (or writing) right now. */
+const THINKING_FRESH_MS = 3000;
+const WRITING_FRESH_MS = 700;
 
 /** Which prop fits a tool: hammer for running things, pencil for edits, magnifying glass for lookups. */
 export function workKind(tool: string): WorkKind {
@@ -106,8 +124,10 @@ interface Tracker {
   noticeNonce: number;
   lastActive: number;
   work: WorkKind;
+  /** The state of the open turn as last shown, so a state that goes on keeps its timer. */
+  status: TurnStatus | undefined;
 }
-const tr: Tracker = { activity: 'idle', sessionId: undefined, tools: new Map(), toolOk: 0, toolFailed: 0, until: 0, result: undefined, noticeNonce: 0, lastActive: Date.now(), work: 'build' };
+const tr: Tracker = { status: undefined, activity: 'idle', sessionId: undefined, tools: new Map(), toolOk: 0, toolFailed: 0, until: 0, result: undefined, noticeNonce: 0, lastActive: Date.now(), work: 'build' };
 const reactions: Reaction[] = [];
 
 /** One-off reactions (a tool finished or failed) collected since the last call. */
@@ -140,6 +160,7 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
       for (const m of s.messages) for (const p of m.parts) if (p.type === 'tool') tr.tools.set(p.callId, p.status);
       tr.toolOk = tr.toolFailed = 0;
       tr.result = undefined;
+      tr.status = undefined;
       if (sessionChanged) tr.activity = s.activity;
     }
   }
@@ -191,17 +212,43 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
   }
 
   const engine = s.engines.find((e) => e.engine === s.engine);
+  if (!busy) tr.status = undefined;
   if (s.permissions.length || s.questions.length) return { mood: 'waiting', caption: s.permissions.length ? 'Waiting for your approval' : s.questions.some((q) => q.plan) ? 'Plan waiting for you' : s.questions.some((q) => q.form) ? 'The agent is waiting for the form above' : 'Waiting for your answer', work: tr.work };
-  if (s.activity === 'retry') return { mood: 'thinking', caption: s.activityDetail ?? 'Retrying…', work: tr.work };
   if (busy) {
     const part = last?.role === 'assistant' ? last.parts[last.parts.length - 1] : undefined;
-    if (part?.type === 'tool' && (part.status === 'running' || part.status === 'pending')) {
-      tr.work = workKind(part.tool);
-      const verb = tr.work === 'edit' ? 'Editing with' : tr.work === 'search' ? 'Looking with' : 'Running';
-      return { mood: 'working', caption: `${verb} ${part.tool}…`, work: tr.work };
-    }
-    if (now - store.lastDelta < 700 && part?.type === 'text') return { mood: 'speaking', caption: 'Writing…', work: tr.work };
-    return { mood: 'thinking', caption: 'Thinking…', work: tr.work };
+    const waitsOnly = s.agentsWaitingSince !== undefined || s.background.replyEndedAt !== undefined;
+    // A call that started an agent stays open while the agent works. Once the turn only waits for
+    // such agents (or the agent runs in the background), that call is not something in the foreground.
+    const running = part?.type === 'tool' && (part.status === 'running' || part.status === 'pending') && !(part.sub && (waitsOnly || part.sub.background)) ? part : undefined;
+    if (running) tr.work = workKind(running.tool);
+    const command = running && tr.work === 'build' ? commandOf(running.input) : undefined;
+    const fresh = now - store.lastDelta;
+    const status = turnStatus(
+      {
+        activity: s.activity,
+        activityDetail: s.activityDetail,
+        engineName: ENGINE_LABELS[s.engine],
+        thinking: part?.type === 'reasoning' && fresh < THINKING_FRESH_MS,
+        writing: part?.type === 'text' && fresh < WRITING_FRESH_MS,
+        tool: running ? { callId: running.callId, name: running.tool, work: toolWork(tr.work), command, startedAt: running.startedAt } : undefined,
+        background: s.background,
+        agents: { running: turn.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool' && p.sub?.status === 'running').length, 0), total: turn.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool' && !!p.sub).length, 0), waitingSince: s.agentsWaitingSince },
+        lastEventAt: store.lastEvent,
+      },
+      now,
+      tr.status,
+    )!;
+    tr.status = status;
+    const caption = statusText({ ...status, timed: false }, now);
+    // Waiting for background work: calm, as at rest, with the gaze held on the strip. "Working" with nothing in hand reads better as thinking than at the laptop.
+    if (isWaitingKind(status.kind)) return { mood: 'idle', caption, work: tr.work, status, gazeHeld: true };
+    const mood: Mood = status.kind === 'tool' ? 'working' : status.kind === 'writing' ? 'speaking' : 'thinking';
+    return { mood, caption, work: tr.work, status };
+  }
+  // Dictating: Agent Smith listens for as long as the recording runs.
+  if (s.dictation?.recording) {
+    tr.lastActive = now;
+    return { mood: 'listening', caption: 'Listening', work: tr.work };
   }
   if (tr.result && now < tr.until) {
     const caption = tr.result === 'sad' ? 'That did not work' : tr.result === 'excited' ? 'It worked!' : 'Done';
@@ -215,6 +262,15 @@ export function deriveMood(s: ViewState, now = Date.now()): MoodInfo {
   }
   if (now - Math.max(tr.lastActive, store.lastInteraction) > SLEEP_AFTER_MS) return { mood: 'sleepy', caption: 'Resting', work: tr.work };
   return { mood: 'idle', caption: s.messages.length ? 'Ready' : 'What are we building?', work: tr.work };
+}
+
+const toolWork = (kind: WorkKind): ToolWork => (kind === 'edit' ? 'edit' : kind === 'search' ? 'search' : 'run');
+
+/** The command line of a tool call that runs one (`command` in its input), to name it in the status line. */
+function commandOf(input: unknown): string | undefined {
+  const command = input && typeof input === 'object' ? (input as { command?: unknown }).command : undefined;
+  if (Array.isArray(command) && command.every((c) => typeof c === 'string')) return command.join(' ').trim() || undefined;
+  return typeof command === 'string' && command.trim() ? command.trim() : undefined;
 }
 
 /** Time until the current timed mood ends, so the view can re-render exactly then. */
@@ -232,6 +288,8 @@ const QUIET_MOODS = new Set<Mood>(['idle', 'listening', 'sleepy', 'happy', 'exci
  * says engine trouble in its own notice, so the line stays out of it.
  */
 export function statusLine(info: MoodInfo, s: ViewState): string | undefined {
+  // An open turn always says what it is doing, also while Agent Smith stands calm and waits with it.
+  if (info.status) return info.caption;
   if (QUIET_MOODS.has(info.mood)) return undefined;
   const busy = s.activity !== 'idle';
   if (!busy && s.messages.length === 0 && !s.permissions.length && !s.questions.length) return undefined;
@@ -264,5 +322,50 @@ export function useFitAbove(root: { current: HTMLElement | null }): void {
     ro.observe(anchor);
     window.addEventListener('resize', fit);
     return () => (ro.disconnect(), window.removeEventListener('resize', fit));
+  }, []);
+}
+
+/**
+ * Keeps every small menu (`.menu`, `.popup`) inside the view: in a short panel one that opens above
+ * the message box used to start past the top, where its first rows could not be reached. When a menu
+ * appears, or the view or the menu changes size, its height is capped at the room it has on the side
+ * it opens to, and its list scrolls. The "/" menu and the model picker do this themselves (useFitAbove).
+ */
+export function useFitMenus(): void {
+  useLayoutEffect(() => {
+    const MARGIN = 8;
+    const fit = (el: HTMLElement) => {
+      if (!el.isConnected || el.classList.contains('oh-pop')) return;
+      el.style.maxHeight = '';
+      const r = el.getBoundingClientRect();
+      if (r.height === 0) return;
+      const anchor = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+      const above = anchor ? r.top + r.height / 2 < anchor.top + anchor.height / 2 : r.bottom > innerHeight / 2;
+      const room = Math.floor(above ? r.bottom - MARGIN : innerHeight - MARGIN - r.top);
+      if (r.height <= room) return;
+      el.style.maxHeight = `${Math.max(POP_MIN_HEIGHT, room)}px`;
+      el.style.overflowY = 'auto';
+    };
+    const sizes = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
+    const watched = new Set<HTMLElement>();
+    const scan = () => {
+      for (const el of document.querySelectorAll<HTMLElement>('.menu, .popup')) {
+        if (watched.has(el)) continue;
+        watched.add(el);
+        sizes.observe(el);
+        fit(el);
+      }
+      for (const el of watched) {
+        if (el.isConnected) continue;
+        watched.delete(el);
+        sizes.unobserve(el);
+      }
+    };
+    const added = new MutationObserver(scan);
+    added.observe(document.body, { childList: true, subtree: true });
+    const all = () => watched.forEach(fit);
+    window.addEventListener('resize', all);
+    scan();
+    return () => (added.disconnect(), sizes.disconnect(), window.removeEventListener('resize', all));
   }, []);
 }

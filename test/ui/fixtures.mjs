@@ -32,6 +32,8 @@ export const base = {
   messages: [],
   activity: 'idle',
   activityDetail: undefined,
+  background: { tasks: [] },
+  agentsWaitingSince: undefined,
   providers: [
     { id: 'anthropic', name: 'Anthropic', connected: true, signIn: 'Subscription sign-in', account: 'you@example.com', models: [{ providerId: 'anthropic', modelId: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', contextWindow: 1000000 }, { providerId: 'anthropic', modelId: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', contextWindow: 200000 }] },
     { id: 'openrouter', name: 'OpenRouter', connected: true, models: [{ providerId: 'openrouter', modelId: 'qwen/qwen3-coder', name: 'Qwen3 Coder', contextWindow: 262144 }] },
@@ -87,6 +89,7 @@ export const base = {
   workflow: { budget: { monthly: 0, warnAt: [70, 85], countSubscriptions: false, askAtLimit: true, perProvider: {} }, spend: undefined, budgetCard: undefined, debug: undefined, lastTests: undefined, testCard: undefined, goal: undefined, goalDefaults: { check: 'npm test', maxRounds: 5, maxCost: 2 } },
   sessionMarks: {},
   fileLinks: 'side',
+  changesCardOpen: false,
   secrets: { check: true, extraPatterns: [], ignore: [], local: false, save: { ok: true }, saved: [], asks: [] },
   guard: {
     envClean: true, notices: {}, hint: undefined, allowed: [], protectedOn: true,
@@ -100,6 +103,12 @@ export const base = {
       codex: { level: 'none', note: "Codex doesn't ask OpenHub. Keep its sandbox on.", allowOnce: false },
     },
     guardOn: true, stops: [], codexInfoSeen: [], codexSandbox: 'workspace-write',
+  },
+  dictation: {
+    addon: 'absent', addonError: undefined,
+    settings: { showButton: true, source: 'local', model: 'nemotron-en', language: '', whenStopped: 'keep', autoFallback: true, useHotwords: false, byok: { provider: 'openai', baseUrl: '', model: '' } },
+    status: undefined, welcome: false, card: undefined, download: undefined, recording: undefined, line: undefined, test: undefined,
+    key: { saved: false, shared: false }, vscodeLanguage: 'en', shortcut: 'Ctrl+Shift+Space',
   },
 };
 

@@ -106,6 +106,8 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await typeMessage(t);
     await t.clearPosted();
     await t.page.keyboard.press('Enter');
+    // A slow runner can take longer than `posted`'s half second to send.
+    await t.page.waitForFunction(() => window.__posted.some((m) => m.type === 'send'), { timeout: 5000 });
     const sent = await t.posted('send');
     assert.equal(sent.length, 1);
     assert.equal(sent[0].secrets, undefined);

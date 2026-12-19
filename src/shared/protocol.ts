@@ -11,6 +11,8 @@ import type { PlanDoc } from './plan';
 import type { WorkflowAction, WorkflowState } from './workflow';
 import type { MarkAction, SessionMark } from './sessionStates';
 import type { SecretDecision, SecretsView } from './vault';
+import type { BackgroundState } from './turnStatus';
+import type { DictationAction, DictationView, VoiceEvent } from './voice';
 import type {
   AgentInfo,
   ApprovalMode,
@@ -65,6 +67,10 @@ export interface ViewState {
   messages: ChatMessage[];
   activity: SessionActivity;
   activityDetail: string | undefined;
+  /** What the open session's turn left running in the background, where the engine reports it (see `src/shared/turnStatus.ts`). */
+  background: BackgroundState;
+  /** Since when the open turn has been kept open only for its agents (the engine called it idle already). */
+  agentsWaitingSince: number | undefined;
   providers: ProviderInfo[];
   model: ModelRef | undefined;
   /** Thinking effort chosen for the model (one of its `efforts`); undefined means the model's default. */
@@ -99,7 +105,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -136,10 +142,14 @@ export interface ViewState {
   sessionMarks: Record<string, SessionMark>;
   /** Where file links in replies open. Ctrl/Cmd-click always opens to the side. */
   fileLinks: FileLinkMode;
+  /** The changed-files card under a turn starts open (`opencodeHub.changes.cardStartsOpen`); otherwise it starts folded to one line. */
+  changesCardOpen: boolean;
   /** The secret check, saved secrets and the agent's requests with them that wait for the user (see `src/shared/vault.ts`). */
   secrets: SecretsView;
   /** The clean environment, protected files and the command guard (see `src/shared/guard.ts`). */
   guard: GuardState;
+  /** Dictation through the OpenHub Voice add-on: whether it is there, the settings, a recording (see `src/shared/voice.ts`). */
+  dictation: DictationView;
 }
 
 export type HostToWebview =
@@ -162,10 +172,16 @@ export type HostToWebview =
   /** A short sound with a notification, when the user turned it on. */
   | { type: 'chime' }
   /** The side-by-side tab of a comparison (only that tab gets it). */
-  | { type: 'compareTab'; run: CompareRun };
+  | { type: 'compareTab'; run: CompareRun }
+  /** What the OpenHub Voice add-on heard of the recording in progress: levels, partial and final text, how it stopped. */
+  | { type: 'voice'; event: VoiceEvent }
+  /** The dictation shortcut, from VS Code's keybinding (the webview also sees the key itself while it has the focus). */
+  | { type: 'dictateKey' };
 
 export type WebviewToHost =
   | { type: 'ready' }
+  /** Dictation: the mic, the add-on offer, the speech model, the settings sheet. */
+  | { type: 'dictation'; action: DictationAction }
   /** Spend and budget, debugger and test context, goal mode. */
   | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */
@@ -208,6 +224,9 @@ export type WebviewToHost =
   /** Ask for the unsent text kept for `key`, after the view (re)loads. */
   | { type: 'draftLoad'; key: string }
   | { type: 'abort' }
+  /** The waiting strip's Details: stop one background task (engines that can), or open everything it has printed. */
+  | { type: 'backgroundStop'; taskId: string }
+  | { type: 'backgroundOutput'; taskId: string }
   /** A `!` command's card: stop it, hand its output to the agent with the next message, or open its full log. */
   | { type: 'shellStop'; id: string }
   | { type: 'shellSend'; id: string }

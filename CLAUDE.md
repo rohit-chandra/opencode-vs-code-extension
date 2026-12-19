@@ -15,6 +15,7 @@ npm run build         # bundles into dist/
 npm run test:e2e      # real opencode / claude / codex CLIs against a local mock model server; suites skip when a CLI is missing
 npm run test:ui       # the real webview bundle in headless Chrome; needs `npm run build` first and a Chrome install (UI_ONLY=agents runs the tests whose name contains that)
 npm run test:integration   # inside a real VS Code (Linux: xvfb-run -a ...)
+npm run test:voice:e2e     # OpenHub Voice end to end; needs `npm ci --prefix voice` and VOICE_MODELS (voice/README.md)
 ```
 
 Run lint, typecheck and unit tests before every commit. Run `test:e2e` after touching an engine, `test:ui` after touching `webview/`.
@@ -32,6 +33,7 @@ Run lint, typecheck and unit tests before every commit. Run `test:e2e` after tou
 | `src/shared/` | Types, protocol and pure helpers shared with the webview |
 | `webview/src/` | The chat UI and the companion |
 | `test/` | `unit`, `e2e`, `ui`, `integration`, plus fixtures (mock model server, mock MCP server) |
+| `voice/` | OpenHub Voice, the separate dictation add-on (`extensionKind: ui`), its own version, changelog and release (`release-voice.yml`). See `voice/README.md` |
 
 ## Rules that are easy to break
 
@@ -62,8 +64,8 @@ Releases are automatic: when CI is green on `main` and `version` in `package.jso
 So a user-visible change carries its own version:
 
 - Raise the version with `npm version patch --no-git-tag-version` (a fix or a small change) or `minor` (a new feature). That edits `package.json` and `package-lock.json`.
-- Put the notes under a `## vX.Y.Z` heading at the top of `CHANGELOG.md`, with the `v`. If the topmost section is a version that is not released yet (no tag), add to it instead of raising the version again.
-- A unit test fails when the topmost changelog heading and `package.json` disagree.
+- Put the notes under a `## vX.Y.Z - YYYY-MM-DD` heading at the top of `CHANGELOG.md`, with the `v` and the date it ships (the day it is merged to `main`, US Eastern), for example `## v0.29.0 - 2026-12-18`. If the topmost section is a version that is not released yet (no tag), add to it instead of raising the version again, and set its date to the day it now ships.
+- Unit tests fail when the topmost changelog heading and `package.json` disagree, when a heading has no date or an impossible one, or when a date is later than the date of a newer version above it.
 
 ## Docs follow every change
 

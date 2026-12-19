@@ -35,6 +35,8 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [The message box](#the-message-box) |  |  |
+|  | [Dictation](#dictation) |  |  |
+|  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
 |  | [Questions from the agent](#questions-from-the-agent) |  |  |
 |  | [Steps of a reply](#steps-of-a-reply) |  |  |
@@ -65,7 +67,7 @@ Installing takes about two minutes; connecting an engine takes a few more.
 
 ### What you need
 
-- **VS Code 1.98 or newer** (check under *Help → About*) on Windows, macOS or Linux. Editors built on that version or later, such as Cursor, VSCodium and Windsurf, can install it too.
+- **VS Code 1.98 or newer** (check under *Help → About*) on Windows, macOS or Linux. Editors built on that version or later, such as Cursor, VSCodium, Devin Desktop (formerly Windsurf) and Antigravity IDE, can install it too. Antigravity 2.0, the agent app, is not a VS Code editor and can't.
 - **At least one engine** from the table above. You can add more later.
 - **Node.js** only if you install a CLI with `npm` or build the extension yourself.
 
@@ -85,7 +87,7 @@ In VS Code open the Extensions view (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), se
 code --install-extension rohit-chandra.openhub
 ```
 
-VS Code then updates it by itself. That is all for VS Code; skip to [Step 3](#step-3-open-the-chat). The `.vsix` steps that follow are for Cursor, VSCodium and Windsurf, which search Open VSX (OpenHub is not listed there yet), and for machines that cannot reach the Marketplace.
+VS Code then updates it by itself. That is all for VS Code; skip to [Step 3](#step-3-open-the-chat). The `.vsix` steps that follow are for Cursor, VSCodium, Devin Desktop and Antigravity IDE, which search Open VSX (OpenHub is not listed there yet), and for machines that cannot reach the Marketplace.
 
 ### Step 1b: Or download the `.vsix`
 
@@ -111,7 +113,7 @@ Then install it: in the Extensions view, click the **…** menu, choose **Instal
 code --install-extension openhub.vsix
 ```
 
-Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.
+Use `cursor`, `codium` or `antigravity` in place of `code` for those editors; in Devin Desktop, use **Install from VSIX…**. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.
 
 ### Step 3: Open the chat
 
@@ -206,6 +208,8 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 1. Install the GitHub Copilot Chat extension and sign in.
 2. In the chat: `/engine`, then **Copilot / VS Code models**.
 3. The first message makes VS Code ask whether OpenHub may use Copilot's models. Choose **Allow**.
+
+This engine lists only the models that another installed extension provides. In editors other than VS Code (Cursor, Devin Desktop, Antigravity IDE) there may be none, and then the model list is empty; use one of the other engines there.
 
 </details>
 
@@ -357,7 +361,7 @@ When you press Send, OpenHub looks for tokens, keys and passwords in the message
 - **Mask it.** The token is replaced with `[SECRET: <kind> removed]`. The agent can't use it.
 - **Send anyway.** The model sees the token. It stays in this chat's history on your computer and in the CLI's own history files, where agents in later sessions can read it. Revoke or rotate it once you're done.
 
-**Edit message** closes the card and selects the token in the message box. With several secrets each gets its own row of choices.
+**Edit message**, the **×** at the top of the card, or `Esc` closes the card without sending or saving anything, and selects the token in the message box so you can delete it. `Esc` here only closes the card: it doesn't stop a reply that is running. With several secrets each gets its own row of choices. In a short panel the choices scroll, and the card's title and buttons stay in view.
 
 Save is greyed, with the reason, when it can't work: for private keys, AWS keys and Azure storage keys (they sign requests rather than travel as a header), database passwords (not web requests), webhook addresses (the secret is the address), and on opencode when OpenHub is attached to a server it did not start (`opencodeHub.opencode.serverUrl`).
 
@@ -469,7 +473,7 @@ The History button in the header (or `/sessions`) lists your saved sessions, new
 The History panel has tabs: **All · Needs you · Working · On hold · Done**, each with its count.
 
 - **Needs you**: sessions waiting for an approval or an answer, replies that ended by asking you something, and replies a reload cut off. Each row says why in colour: amber "Waiting for approval", blue "Asked you a question" or "Stopped when VS Code reloaded".
-- **Working**: a reply is running.
+- **Working**: a reply is running (spinner), or its turn is open only for a background command or its agents (grey hourglass, "Waiting for 1 background task · gh run watch"). The waiting ones come after the busy ones. See [When a turn waits for something in the background](#when-a-turn-waits-for-something-in-the-background).
 - **On hold**: sessions you put aside. They stay out of Needs you, the badges and the banner until you take them back (the card in the chat still shows when you open one).
 - **Done**: sessions you marked done. Sending a new message in one brings it back.
 - **All**: everything, with sessions that need you and those at work first.
@@ -519,13 +523,14 @@ Several sessions can run at once, in any engine. OpenHub follows all of them, so
 |---|---|
 | Amber dot | Needs you: it asks for approval, asks a question or shows a plan |
 | Spinner | Working |
+| Grey hourglass | Waiting: the reply has ended and the turn is open only for a background command or its agents. Nothing is needed from you, so it never counts as *Needs you* |
 | Green check | Finished while you were elsewhere, not opened yet |
 | Red cross | Stopped with an error (a failed request, a usage limit, a crashed engine), not opened yet |
 | Blue "?" flag | The last reply asked you something |
 
 - **History** lists *Needs you* first (oldest first, with what each one waits for), then *Working*, then the rest with their marks; the tabs narrow it down (see [States and priority](#states-and-priority)). The recent sessions on the start screen carry the marks too. A finished session counts as seen after it has been on screen for about a second and a half.
 - **The banner over the message box** names the other sessions that need you. **View** opens one. For a short, ordinary command it also offers **Deny** and **Allow once**: one line, at most 80 characters, and nothing that deletes, moves, downloads, changes permissions, force-pushes, resets or redirects output. Everything else (edits, longer or risky commands, questions, plans, a session with several requests) only opens the session, where the full card shows what is asked. **Always allow** is never offered outside the session. The ✕ hides the banner until another session needs you.
-- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you"; a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
+- **Outside the chat:** the number on the History button and on the chat's icon in the activity bar counts the sessions to look at; the chat's editor tab reads "OpenHub · 2 need you" (or "OpenHub · waiting" while none needs you and a turn only waits for background work); a status bar item shows while a session waits, and clicking it (or **OpenHub: Go to the Next Session That Needs You**) opens the next one.
 - **Notifications.** A VS Code notification when VS Code is in front but the session is not on screen; a desktop notification while you are in another app. Notifications only have **Show**: approving needs the chat. Several within about a second become one notification. A session you are looking at never sends one.
 
 Two more reasons put a session under Needs you:
@@ -571,12 +576,15 @@ When VS Code closes or reloads while a reply is running, OpenHub remembers it. W
 
 ### Review changes
 
-When a turn has changed files, a card under its answer lists them: **Changed 3 files +42 −7**, then each file with its folder and how many lines it gained and lost. Older turns fold the card into that one line; click it to open the list again.
+When a turn has changed files, a card under its answer says so in one line: **Changed 3 files +42 −7**, with **Keep all** and **Review** on the right. Click the line to open the list: each file with its folder and how many lines it gained and lost. Click it again to fold it. Each turn's card stays open or folded as you left it while the session is open. Once you have decided on some files the line adds how many are left ("· 2 to review"). In a narrow panel "to review" goes first, then the word "Changed".
 
 - **Click a file** to open it as a diff in the editor: on the left the file as it was before the turn (read-only), on the right the file on disk, which you can edit. VS Code's own arrows between the two sides take back one block at a time.
-- **Point at a file** for **Keep** (✓) and **Undo** (↶). Keep only marks the file as reviewed: nothing is committed or staged. Undo puts the file back as it was before the turn; a file the turn created goes to the bin.
+- **Keep** (✓) and **Undo** (↶) are on every file of the opened list, and `Tab` reaches them. Keep only marks the file as reviewed: nothing is committed or staged. Undo puts the file back as it was before the turn; a file the turn created goes to the bin. A kept file says "kept" and dims; you can still undo it. A long list scrolls after about ten files.
+- **Keep all** marks every file of the turn you have not decided on as kept, and folds the card.
 - **Review** opens the first file you have not decided on. While a review is open the diff editor's title bar has **Keep This File**, **Undo This File**, **Previous Changed File** and **Next Changed File**, and the status bar says "OpenHub · reviewing 1 of 3" (click it to open the file again). Keep or Undo moves on to the next file, and the review ends when every file has one or the other.
-- **Undo all** asks first and names the files.
+- **Undo all…** is in the last row of the opened card. It asks there first: "Undo all 3 files? They go back as they were before this turn." **Undo all** does it, **Cancel** leaves everything as it is.
+- **When every file is decided** the card becomes a quiet line without a box: "✓ Kept 3 files +42 −7", "Undid 3 files", or "Kept 2 · undid 1". Click it to see the files again or to Undo all.
+- To have the newest turn's card open with its files, as before v0.30, turn on `opencodeHub.changes.cardStartsOpen`.
 - **Session changes** (`/` menu → **Review session changes**, or **OpenHub: Review Session Changes**) lists every file the agent changed in the session, with the turns that touched it and whether you kept it, undid it or still have to look at it. **Whole session**, **Last turn** and **To review** switch the list; **Review N files**, **Keep all** and **Undo all…** work on what is shown.
 
 If you edited a file after the agent did, Undo takes back only the agent's lines and keeps yours. Where you both changed the same lines nothing is written: the diff opens, and you choose there.
@@ -818,6 +826,8 @@ An MCP server can ask you for details in the middle of a tool call (MCP *elicita
 - **Decline**: the call goes on without the details.
 - **Cancel the call**: the tool call ends.
 
+A long form scrolls inside its card; the title and **Send**, **Decline** and **Cancel the call** stay in view.
+
 Only what you type in the form goes to that server, and nothing of it is saved. The form waits as long as you need (the tool call's own time limit is paused meanwhile); **Stop** cancels it.
 
 | Engine | Forms from MCP servers |
@@ -852,6 +862,7 @@ The header of the chat has three things: the session title, **History** and **Ne
 | The ring | How full the model's context window is; click it for the usage panel |
 | The shield, **Ask** or **Auto** | See [Ask or Auto](#ask-or-auto) |
 | The clock | [Send later](#send-later) |
+| The microphone | [Dictation](#dictation): talk instead of typing (`Ctrl+Shift+Space`, hold to talk). While it listens it is a pill with the time and Stop |
 | The arrow | Send. While a reply is being written there are two: Stop (`Esc`), and the arrow, which queues the message (`Enter`) or steers it in (`Ctrl+Enter`, see [Queue and steering](#queue-and-steering)) |
 
 In a narrow side bar the labels go first (the effort level, "Ask", the agent's name) and the icons stay.
@@ -872,13 +883,119 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 | **Context** | Attach file, Mention file |
 | **Session** | History, Review session changes, Bookmarks, Export session (as Markdown), New session |
 | **Model** | Engine, Switch model, the effort slider when the model has levels, Agent |
-| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Saved secrets](#saved-secrets), Slash commands (the full list) |
+| **Customize** | MCP servers (how many are connected), Providers (sign in, API keys), Notifications, [Dictation](#dictation-settings), [Saved secrets](#saved-secrets), Slash commands (the full list) |
 | **While agents work** | [Goal…](#goal-mode), [Keep computer awake](#keep-the-computer-awake): when, for how long, and the screen |
 | **Options** | [Protected files](#protected-files), Environment… (the [clean environment](#engines-start-without-your-secrets) card), and "Codex sandbox: full access" when it is |
 | **View** | Usage and cost (what this session has cost so far), **Open file links**: Here, To the side or Preview |
 | **Support** | Doctor, Feedback |
 
-While the agent works, waits for you or has failed, one dim line above the message box says so: *Thinking…*, *Running bash…*, *Waiting for your approval*, *That did not work*. When nothing is going on there is no line.
+While the agent works, waits for you or has failed, one dim line above the message box says so. When nothing is going on there is no line.
+
+### Dictation
+
+Talk instead of typing: what you say goes into the message box, at the cursor, as you speak.
+
+![The message box while dictating: Please refactor, then the token check in grey, and a pill with a red dot, an orange-to-violet ribbon, 0:06 and Stop](images/features/dictation-recording.png)
+
+- **Start and stop.** Click the microphone next to Send, or press `Ctrl+Shift+Space` while the chat has the focus (the same keys on Windows, macOS and Linux; VS Code uses them for parameter hints only inside the editor, so the two don't clash). A tap starts, the next tap stops. Holding the keys for a moment (350 ms or more) is push-to-talk: letting go stops. Change the keys in VS Code's Keyboard Shortcuts (**OpenHub: Dictate**).
+- **While it listens** the microphone is one pill: a slowly pulsing red dot, a ribbon that swells with your voice and settles into a thin thread in pauses, the time, and Stop. The message box's edge slowly circles in the same colours, the placeholder says "Listening… speak now", and Agent Smith listens. With your system's *reduce motion* on, the ribbon holds still and nothing circles or pulses.
+- **The text.** Words still being worked out are grey after the cursor; final ones are normal text. What you had typed stays around them. The box is read-only while it listens.
+- **When you stop**: click the pill to keep the text, or press `Esc` to put the box back exactly as it was before you started. Nothing is sent until you press Send, unless **When I stop** is set to **Send it**: then a dictation of three words or more is sent as if you had pressed Send, through the same [secret check](#tokens-and-passwords-in-messages).
+- **Stopped by itself.** After a minute without words, after ten minutes in all, or when the chat is hidden, dictation stops, keeps your text, and one amber line in the box says why ("Dictation stopped after 1 minute with no words. Your text is kept. Click the mic to go on.").
+- **One recording at a time**: while another window records or a microphone test runs, the mic says so instead of starting.
+- **Something wrong** is one red line with the fix: "VS Code is not allowed to use the microphone" with **Open the system's microphone settings** (Windows and macOS, only when the microphone is refused right then), "No microphone found", "The microphone stopped (…). Your text is kept." with the system's own words for anything else, a key the service refused. On Linux, where there is no one settings page, the line says what to check (muted input, PulseAudio or PipeWire).
+
+#### The OpenHub Voice add-on
+
+VS Code does not let a chat panel use the microphone. And OpenHub runs where your project is: in WSL, over SSH or in a container that is another machine, with no microphone. So recording happens in a small separate extension, **OpenHub Voice** (`rohit-chandra.openhub-voice`), by the same publisher and open source, which VS Code always runs on your own computer. It records only while you dictate. It is a separate item on the Marketplace with its own version (v0.1.1 at the time of OpenHub v0.31.1). Recording from a real microphone has not been verified yet on Windows, macOS or in WSL; please [report](https://github.com/rohit-chandra/openhub/issues) what you see.
+
+![A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel](images/features/dictation-addon.png)
+
+It is **never installed by itself**. OpenHub does not list it as a dependency or in an extension pack, so installing OpenHub does not install it. It is offered twice, and both times you choose:
+
+- On the welcome screen, once: "Talk instead of typing · optional" with **Add dictation…**, **Not now** (it comes back after a week) and **Don't show again** (the mic and the `/` menu still offer it).
+- When you click the mic without it: a card with **Install OpenHub Voice** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), **See it on the Marketplace** and **Cancel**. No reload is needed: the card moves on to the speech model. The same happens when you install it yourself from the Marketplace page or with `code --install-extension rohit-chandra.openhub-voice` while the card is open: OpenHub looks every two seconds and carries on. If the install fails, the card says why.
+
+To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Extensions view. Uninstalling it never touches OpenHub, and OpenHub never puts it back.
+
+#### Speech models
+
+The first time you dictate, a card asks before anything is downloaded: a speech model on this computer, or [your own key](#your-own-key-for-dictation).
+
+![A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence](images/features/dictation-model.png)
+
+| Model | Size | For |
+|---|---|---|
+| Nemotron · English (the default) | 464 MB | English; words appear as you speak |
+| Nemotron · 40 languages | 475 MB | Any other language; pick it, or let it detect the language |
+| Moonshine · light | 30 MB | Older or slower computers; English only |
+
+The download shows in the message box ("Getting the speech model · 62% of 464 MB", with **Cancel**) as the same aurora ribbon as the recording pill: it flows up to how far the download is, with a thin line for what is left and a small glowing spark at its front (still with *reduce motion*). You can type meanwhile, and dictation starts by itself when it is done. Each model's licence is shown on the card and in the settings, with a link and any notice it asks for. The models run on your computer, so your voice is never sent anywhere and no key or account is needed. When the computer can't keep up with the full model (it decides once, a few seconds into a recording, and only when the light model is there), the add-on switches to the light one by itself and a quiet line says "Switched to Moonshine · light: this computer couldn't keep up"; turn that off in the settings. A language other than English uses the 40-language model; an English-only model asked for another language says so and points to the settings. The first download also includes a 644 KB voice-detection file.
+
+#### Your own key for dictation
+
+Instead of a model on your computer, a speech service: **OpenAI** (`gpt-4o-mini-transcribe`), **Groq** (`whisper-large-v3-turbo`) or any OpenAI-compatible endpoint (`/audio/transcriptions`). A key you already saved in OpenHub for OpenAI or Groq (Direct BYOK) is used; otherwise **Add key…** in the settings keeps one for dictation in VS Code's Secret Storage. Your voice is sent to that service and billed to your key, and text arrives after each pause rather than word by word. If no speech model is on your computer, OpenHub Voice first gets a 644 KB voice-detection file (Silero VAD) from GitHub, once, to tell speech from pauses. The microphone is still recorded by the add-on, so it is needed either way.
+
+#### Dictation settings
+
+`/` menu › Customize › **Dictation**, or **OpenHub: Dictation Settings**:
+
+![The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download](images/features/dictation-settings.png)
+
+- **Where speech becomes text**: on this computer (free) or your own key.
+- **Model**, with its size and **Download** or **Remove**; and **Switch to the light model by itself when this computer can't keep up**.
+- With your own key: the provider, the endpoint (custom), the model, the key.
+- **Test with a short recording**: records a moment and shows how loud it heard you, with any hint the add-on gives ("very quiet", or where macOS keeps the microphone permission).
+- **Language**: *Same as VS Code* (`accessibility.voice.speechLanguage`, else VS Code's display language), *Detect it*, or a language.
+- **When I stop**: keep the text in the box, or send it.
+- **Shortcut** (with **Change…**), **Use the project and branch names as hints** (so names such as `openhub` are spelled right; off by default), **Show the mic button**.
+- **Uninstall add-on**.
+
+#### Privacy and platforms
+
+OpenHub itself sends no audio anywhere and keeps none of it. On this computer, speech becomes text in the add-on, on your machine. With your own key, OpenHub hands the key to the add-on in memory for one recording at a time; it is never written to settings, logs or the chat's state. Dictated text is like typed text: it goes through the secret check when you send it.
+
+The add-on runs on Windows, macOS and Linux, on your own computer also when the project is in WSL, SSH or a container. VS Code for the Web cannot record. The first time, your system may ask whether VS Code may use the microphone.
+
+### What the agent is doing right now
+
+The line names what is actually happening, with an icon for the kind of state and a timer that counts **from when that state began**, not from the start of the turn.
+
+| The line says | When | Icon |
+|---|---|---|
+| *Thinking · 12s* | The model's thinking is streaming | Spinner |
+| *Working · 8s* | The turn is open and nothing else is known: the model has not answered yet, or is between steps | Spinner |
+| *Running* `npm test` *· 1m 05s* | A command of the reply is running. Other tools keep their verbs: *Editing with edit*, *Looking with grep* | Spinner |
+| *Writing…* | The reply's text is streaming | Spinner |
+| *Waiting for 1 background task* `gh run watch` *· 4m 12s* | The model's reply has ended, and a command, a Monitor or an agent it started in the background has not finished (see below) | Hourglass, standing still |
+| *Waiting for agents · 1 of 3 done · 2m 40s* | Only the agents of the turn are still at work | Agent, standing still |
+| *Retrying (attempt 2): overloaded* | The engine is retrying. The words are the engine's own; OpenHub adds no countdown the engine did not report | Spinner |
+| *No word from Claude Code for 40s* | The turn is open, none of the above applies, and nothing at all has been heard of the session for 30 seconds | Clock |
+| *Waiting for your approval*, *Waiting for your answer*, *Plan waiting for you* | The agent needs you (see [Ask or Auto](#ask-or-auto)) | |
+| *That did not work* | The turn ended with an error | |
+
+Only a state in which something is being computed spins. The timer is not read out by a screen reader every second; the words are, when they change.
+
+#### When a turn waits for something in the background
+
+An agent can start a command and carry on without waiting for it: Claude Code's Bash tool with `run_in_background` (`gh run watch`, a dev server, a long test run), a **Monitor** that watches a log, or an agent launched in the background. The model then ends its reply, and Claude Code wakes it again when the command reports. In between, nothing is thinking. The turn is still open (so the answer that follows belongs to it), and a **waiting strip** under the last message takes the place of the status line:
+
+![A strip under the last reply: Waiting for 1 background task, 4m 18s, the command gh run watch, its last line of output and "Claude carries on when it finishes. Nothing needed from you."](images/features/waiting-strip.png)
+
+- **What it says:** what the turn waits for and for how long (from the end of the reply), the command, "Last output 20s ago:" with the last line it printed, and that nothing is needed from you. Other engines' agents are called "The agent".
+- **Details** lists everything running in the background. A command shows its last lines of output, how long it has run, and **Open full output** (the file Claude Code writes the output to, opened in an editor; for a Monitor, the end of the output Claude Code still has). An agent shows its current step and **Open in agent map**.
+- **Stop this task** ends that one command or Monitor; the turn and its other tasks go on (when it was the last thing the turn waited for, the turn ends). Claude Code only, and only with the kept process (`opencodeHub.claudeCode.keepProcess`, on by default). An agent has no such button.
+- **Stop** (`Esc`) ends the turn *and* everything it runs in the background. A line by the button says so while the turn waits.
+- **The message box** reads "Queue a message for when it's done…": what you send now is [queued](#queue-and-steering) and goes out when the turn has ended.
+- **History** marks the session with a grey hourglass and lists it under **Working**, after the busy ones. It never counts as *Needs you*: no badge, no banner, no notification and no chime. An approval or a question asked during the wait still does. The chat's editor tab reads "OpenHub · waiting" while no session needs you.
+- **Agent Smith** stands calm and keeps looking up at the strip.
+
+| Engine | Waiting for a background task | Waiting for agents |
+|---|---|---|
+| Claude Code | Yes: background commands, Monitors and background agents, from the CLI's own events. Output and **Stop this task** need the kept process; with `keepProcess` off the tasks are listed without output and without that button | Yes |
+| opencode (1 and 2), Codex, Copilot, Direct BYOK | Never shown: these engines report no background commands, and OpenHub does not guess | Yes, whenever the turn is kept open for sub-agents that still run (see [Sub-agents](#sub-agents)) |
+
+When the output was last seen to change is right to within about four seconds: OpenHub asks Claude Code for it that often while a command runs.
 
 ### Ask or Auto
 
@@ -903,6 +1020,8 @@ Switch with the button, `/auto` and `/ask`, **Switch to Auto** on any approval c
 ### Questions from the agent
 
 When a request is vague, or a decision is yours to make, the model can ask before it goes on. Its questions appear above the message box **one at a time**: pick one of the options (several where the question allows it), or **type an answer of your own** in the box under them. **Next** moves on, **Back** changes an earlier answer, and nothing is sent until the last question is answered. **Skip** tells the model to carry on with its own judgement.
+
+In a short panel the options scroll and **Back**, **Next** and **Skip** stay in view. The agent waits for your answer, so these cards have no close button and `Esc` doesn't answer for you: **Skip**, **Deny** or **Cancel the call** is the way out.
 
 Questions are not approvals, so they are shown in Auto mode too.
 
@@ -1034,12 +1153,14 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 |---|---|---|
 | Nothing is happening | Breathes, blinks and looks around. After a while he strolls along the box | |
 | You are typing | Leans in with raised brows | |
-| The model has not answered yet | Looks up with a hand on his chin, thought bubbles rise | *Thinking…* |
+| The model is thinking | Looks up with a hand on his chin, thought bubbles rise | *Thinking* |
+| The turn is open and nothing else is known | The same thoughtful look | *Working* |
 | Text is streaming | Mouth moves in time with the incoming text | *Writing…* |
-| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running bash…*, *Editing with edit…*, *Looking with grep…* |
+| A tool is running | Puts on dark glasses and types at a laptop: `>_` floats up for commands and builds, `</>` for edits, and he holds a magnifier for searches and reads | *Running* `npm test`, *Editing with edit*, *Looking with grep* |
+| The turn waits for a background command or its agents | Stands calm, as when nothing is happening, and keeps looking up and to the left at the waiting strip instead of following the pointer. He does not stroll | *Waiting for 1 background task*, *Waiting for agents* (in the strip) |
 | A tool finished | A quick hop and a sparkle | |
 | A tool failed | A wince | |
-| The agent needs your approval | Waves at you under a question mark | *Waiting for your approval* |
+| The agent needs your approval | Waves at you under a question mark. This look means only that: the agent waits for *you* | *Waiting for your approval* |
 | The agent asked you a question | The same wave | *Waiting for your answer* |
 | The turn ended and tools succeeded | Jumps, spins and throws confetti | |
 | The turn ended without tools | Smiles with closed eyes | |
@@ -1124,7 +1245,7 @@ Measured with the UI test suite (headless Chrome, software rendering): a reply s
 - **Claude Code** pays this once per conversation. OpenHub keeps one Claude Code process open for each conversation and hands it every further message, so only the first message waits. Measured with two MCP servers that take 1.5 seconds to start: the first message showed its first text after 1.7 seconds, each later one after about 15 milliseconds (with a test model that answers at once). **Stop** interrupts the reply without ending the process.
 - **The first message of a chat** has its process started while you write it: as soon as you type the first character of a message (not of a slash command), OpenHub starts the process for that chat, so the CLI and its MCP servers are usually up by the time you send. Nothing goes to the model before you send. If you send sooner than the start-up takes, the message waits for the rest. A process started for a message you never send stops after 10 minutes like any idle one.
 - **The process starts again** when you change the model, the effort, the permission mode, the MCP servers, the account or the API key, and when you fork or rewind. It is stopped after 10 minutes without a message, at most 3 are kept (the one used longest ago goes first), and all of them stop when VS Code closes. The next message after any of these waits like a first message.
-- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`.
+- **To go back to a process per message,** turn off `opencodeHub.claudeCode.keepProcess`. Background commands are then listed while a turn waits for them, but without their output and without **Stop this task**: a process that has been handed its one message takes no further requests.
 - **Codex** starts a process for every message. Its only long-lived mode is the experimental `codex app-server`, which speaks a different protocol.
 - **opencode** runs as a local server that stays up, and **Direct BYOK** and **Copilot** have nothing to start.
 
@@ -1177,6 +1298,14 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.notifications.badgeUnseen` | `true` | Count finished sessions you have not opened in the badges, not only those that need an answer |
 | `opencodeHub.keepAwake.mode` | `agents` | Keep the computer from sleeping: `never`, `agents` (sub-agents, or a reply or `!` command running for more than 2 minutes) or `always` (any reply or command). See [Keep the computer awake](#keep-the-computer-awake) |
 | `opencodeHub.keepAwake.hours`, `.screen` | `3`, `false` | Give up after this many hours (1, 3 or 8); keep the screen on too |
+| `opencodeHub.dictation.showButton` | `true` | Show the microphone next to Send (see [Dictation](#dictation)). The shortcut works either way |
+| `opencodeHub.dictation.source` | `local` | Where speech becomes text: `local` (a model on this computer) or `byok` (your own key) |
+| `opencodeHub.dictation.model` | `nemotron-en` | `nemotron-en`, `nemotron-multi` or `moonshine-en` |
+| `opencodeHub.dictation.language` | `""` | A language code (`en`, `hi`, `es-MX`), `auto`, or empty for the same as VS Code |
+| `opencodeHub.dictation.whenStopped` | `keep` | `keep` the text in the box, or `send` it (three words or more) |
+| `opencodeHub.dictation.autoFallback` | `true` | Switch to the light model when the computer can't keep up |
+| `opencodeHub.dictation.useHotwords` | `false` | Give the speech model the project's and branch's names as hints |
+| `opencodeHub.dictation.byok.provider`, `.baseUrl`, `.model` | `openai`, `""`, `""` | The speech service for your own key: `openai`, `groq` or `custom` (with its endpoint); empty model: the provider's default. The key is in Secret Storage |
 | `opencodeHub.usage.statusBar` | `true` | Session tokens in the status bar |
 | `opencodeHub.usage.estimateCost` | `true` | Estimate cost from list prices when the engine reports none |
 | `opencodeHub.direct.maxContextTokens` | `0` | Direct BYOK: cap on conversation history per request. `0` trims only when the provider says the context window is full |
@@ -1195,6 +1324,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.budget.perProvider` | `{}` | Optional monthly limits by provider id, e.g. `{ "anthropic": 30 }` |
 | `opencodeHub.tests.offerFix` | `true` | Card in the chat after a failing test run in the terminal (see [Failing tests](#failing-tests)) |
 | `opencodeHub.goal.check` | `""` | Check command `/goal` offers; empty: `npm test` when package.json has a test script |
+| `opencodeHub.changes.cardStartsOpen` | `false` | Changed files card: start open. On: the newest turn's card opens with its files listed. Off: every card is one line until you click it |
 | `opencodeHub.fileLinks.open` | `side` | Where file links in replies open: `here`, `side` or `preview`. Ctrl/Cmd-click always opens to the side |
 | `opencodeHub.editor.quickFix` | `true` | Offer *Fix with OpenHub* in the lightbulb menu |
 | `opencodeHub.systemPrompt` | | Extra instructions for Direct BYOK and Copilot |
@@ -1222,6 +1352,7 @@ A custom provider looks like this:
 - `!` commands run on your machine (or the remote one the workspace is on) in your shell, as if typed in the terminal; they are off in untrusted workspaces. Their output is saved in `.openhub/shell/` in the project and goes to a model only when you press **Send to agent**.
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
+- Dictation: OpenHub sends no audio anywhere. The OpenHub Voice add-on records on your computer only while you dictate; with a model on your computer the speech becomes text there, and with your own key it goes to the service you chose. That key is handed to the add-on for one recording at a time and never stored outside Secret Storage. The add-on is installed only when you click **Install OpenHub Voice** (see [The OpenHub Voice add-on](#the-openhub-voice-add-on)).
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
@@ -1249,6 +1380,7 @@ A custom provider looks like this:
 - The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
 - **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
+- Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.
 - Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.
 - Spend before v0.28 had no dates: each session's earlier replies count toward the month it was last used.
 - Review changes needs `git`. Changes you make while a reply is being written count as the turn's. Turns of a session started outside the chat (in the engine's own terminal) are not compared. The first snapshot of a very large folder can take a while; when it is not ready within a second and a half the message is sent anyway.
@@ -1283,7 +1415,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together and [CONT
 
 Releases are automatic; nobody tags or drafts one by hand.
 
-1. A change that users will notice raises the version (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z` heading at the top of [CHANGELOG.md](../CHANGELOG.md). A unit test fails when the two disagree.
+1. A change that users will notice raises the version (`npm version patch --no-git-tag-version`, or `minor` for a feature) and puts its notes under a `## vX.Y.Z - YYYY-MM-DD` heading, dated the day it ships, at the top of [CHANGELOG.md](../CHANGELOG.md). A unit test fails when the two disagree or a heading has no date.
 2. When CI is green on `main` and that version has no release yet, the **Release** workflow creates the tag, builds the `.vsix`, writes the GitHub release from the changelog section, attaches the file and its checksum, and publishes to the Visual Studio Marketplace and Open VSX when they are set up. A push that keeps the version releases nothing.
 3. Every Monday the **Model prices** workflow regenerates the list prices behind the cost estimates and, when something changed, commits a patch version that is released the same way.
 

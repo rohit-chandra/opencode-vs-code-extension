@@ -1,0 +1,262 @@
+{
+  "steps": {
+    "screenshot": "76-steps-folded",
+    "keep": [
+      [
+        0,
+        470
+      ],
+      [
+        640,
+        820
+      ]
+    ]
+  },
+  "agent-map": {
+    "screenshot": "34-agent-map-nested-dark",
+    "keep": [
+      [
+        0,
+        480
+      ],
+      [
+        920,
+        1000
+      ]
+    ]
+  },
+  "transcript": {
+    "screenshot": "36-agent-transcript-dark",
+    "keep": [
+      [
+        0,
+        560
+      ]
+    ]
+  },
+  "rewind": {
+    "screenshot": "41-rewind-menu"
+  },
+  "search": {
+    "screenshot": "44-search"
+  },
+  "diagram": {
+    "screenshot": "46-diagram"
+  },
+  "history": {
+    "screenshot": "49-history-all-projects",
+    "keep": [
+      [
+        0,
+        480
+      ],
+      [
+        680,
+        760
+      ]
+    ]
+  },
+  "models": {
+    "screenshot": "11-model-popup-dark",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "model-details": {
+    "screenshot": "40-model-details-copilot",
+    "keep": [
+      [
+        0,
+        480
+      ],
+      [
+        680,
+        760
+      ]
+    ]
+  },
+  "send-later": {
+    "screenshot": "25-send-later-menu-dark",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "usage": {
+    "screenshot": "w-1-usage-month",
+    "keep": [
+      [
+        0,
+        480
+      ],
+      [
+        680,
+        760
+      ]
+    ]
+  },
+  "turn": {
+    "screenshot": "71-turn-folded",
+    "keep": [
+      [
+        0,
+        230
+      ],
+      [
+        730,
+        900
+      ]
+    ]
+  },
+  "shell": {
+    "screenshot": "80-shell-card",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "side-question": {
+    "screenshot": "82-side-question",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "slash-menu": {
+    "screenshot": "60-slash-menu-dark",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        110,
+        760
+      ]
+    ]
+  },
+  "welcome": {
+    "screenshot": "01-empty-dark",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "waiting": {
+    "screenshot": "w-03-waiting-strip-dark",
+    "keep": [
+      [
+        0,
+        205
+      ],
+      [
+        400,
+        720
+      ]
+    ]
+  },
+  "changes": {
+    "screenshot": "c-01-folded-dark",
+    "keep": [
+      [
+        0,
+        215
+      ],
+      [
+        440,
+        640
+      ]
+    ]
+  },
+  "dictation": {
+    "screenshot": "d-06-recording-loud",
+    "keep": [
+      [
+        0,
+        205
+      ],
+      [
+        555,
+        760
+      ]
+    ]
+  },
+  "secrets": {
+    "screenshot": "s-secret-card",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        180,
+        760
+      ]
+    ]
+  },
+  "editor-tab": {
+    "screenshot": "20-wide-editor-tab",
+    "width": 1600
+  },
+  "agent-map-wide": {
+    "screenshot": "32-agent-map-wide-dark",
+    "width": 1600
+  },
+  "keep-awake": {
+    "screenshot": "83-keep-awake-menu",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  },
+  "compare": {
+    "screenshot": "92-compare-card",
+    "keep": [
+      [
+        0,
+        38
+      ],
+      [
+        238,
+        760
+      ]
+    ]
+  }
+}

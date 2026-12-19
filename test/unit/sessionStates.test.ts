@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '../../src/shared/attention';
-import { CONTINUE_TEXT, applyMark, endsWithQuestion, fileTarget, finalAnswer, inTab, linkPaste, markKey, markSent, notHeld, pruneMarks, setAsked, setStopped, stoppedLine, tabCounts, tabRows, withMarks } from '../../src/shared/sessionStates';
+import { CONTINUE_TEXT, applyMark, endsWithQuestion, fileTarget, finalAnswer, inTab, linkPaste, markKey, markSent, needsUser, notHeld, pruneMarks, rowFlag, setAsked, setStopped, stoppedLine, tabCounts, tabRows, withMarks } from '../../src/shared/sessionStates';
 import type { SessionMark } from '../../src/shared/sessionStates';
 import type { ChatMessage } from '../../src/shared/types';
 
@@ -104,6 +104,23 @@ describe('History tabs', () => {
   });
   it('stars on top of every tab, then needs and working on All', () => {
     expect(tabRows(rows, 'all', marks, items).map((r) => r.id)).toEqual(['f', 'a', 'b', 'e', 'c', 'd']);
+  });
+  it('a session that waits for background work is listed under Working, after the busy ones, and never under Needs you', () => {
+    const waiting = new Map([...items, ['opencode|c', item('c', 'waiting')], ['opencode|d', item('d', 'waiting')]]);
+    const plain: Record<string, SessionMark> = { 'opencode|f': { star: true } };
+    // d and c are older than e, but e is busy: it comes first. All: needs, working, waiting, the rest.
+    expect(tabRows(rows, 'working', plain, waiting).map((r) => r.id)).toEqual(['e', 'c', 'd']);
+    expect(tabRows(rows, 'all', plain, waiting).map((r) => r.id)).toEqual(['f', 'a', 'e', 'c', 'd', 'b']);
+    expect(tabRows(rows, 'needs', plain, waiting).map((r) => r.id)).toEqual(['a']);
+    expect(tabCounts(rows, plain, waiting)).toMatchObject({ needs: 1, working: 3 });
+    expect(inTab('needs', undefined, item('x', 'waiting'))).toBe(false);
+    // Not even with a question left from an earlier reply: the turn is running.
+    expect(needsUser({ asked: { at: 1 } }, item('x', 'waiting'))).toBe(false);
+    expect(rowFlag(undefined, { ...item('x', 'waiting'), text: 'Waiting for 1 background task · gh run watch' })).toEqual({ kind: 'waiting', text: 'Waiting for 1 background task · gh run watch' });
+  });
+  it('a mark does not override a turn that waits', () => {
+    const waitingItem = { ...item('s1', 'waiting'), engine: 'codex' as const };
+    expect(withMarks([waitingItem], { 'codex|s1': { asked: { at: 9 } } }, () => 't')).toEqual([waitingItem]);
   });
 });
 

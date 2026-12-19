@@ -49,6 +49,17 @@ export async function run(): Promise<void> {
       assert.ok(pkg.contributes.commands.length >= 15);
     });
 
+    it('finds a Voice add-on that has not started yet, by running its command', async () => {
+      // The stand-in (test/fixtures/lazy-voice) starts only when `openhubVoice.status` runs, as
+      // OpenHub Voice 0.1.0 did. Looking for the command in VS Code's list never found it.
+      await api.controller.dictation.check();
+      const d = state().dictation;
+      assert.equal(d.addon, 'present');
+      assert.equal(d.status?.version, '0.1.0-fixture');
+      assert.equal(d.welcome, false);
+      assert.ok((await vscode.commands.getCommands(true)).includes('openhubVoice.status'));
+    });
+
     it('has sensible configuration defaults', () => {
       const cfg = vscode.workspace.getConfiguration('opencodeHub');
       assert.equal(cfg.get('defaultEngine'), 'opencode');
@@ -179,7 +190,12 @@ export async function run(): Promise<void> {
 
       it('runs /greet, toggles MCP and switches sessions', async () => {
         await api.controller.handleMessage({ type: 'send', text: '/greet VS Code' });
-        await until('greet reply', () => state().activity === 'idle' && state().messages.some((m) => m.role === 'assistant' && texts(m.parts).includes('MOCK[mock-small]: Say hello to VS Code')));
+        await until('greet reply', () => state().activity === 'idle' && state().messages.some((m) => m.role === 'assistant' && texts(m.parts).includes('MOCK[mock-small]: Say hello to VS Code'))).catch((err: unknown) => {
+          // Say what the chat was doing, so a hang in CI can be told apart from a wrong reply.
+          const v = state();
+          console.log('greet: activity', v.activity, 'notice', JSON.stringify(v.notice), 'permissions', JSON.stringify(v.permissions ?? []), 'last messages', JSON.stringify(v.messages.slice(-3).map((m) => ({ role: m.role, done: m.completedAt, texts: texts(m.parts) }))));
+          throw err;
+        });
         await api.controller.handleMessage({ type: 'mcpToggle', name: 'mockmcp', enabled: false });
         assert.equal(state().mcp.find((m) => m.name === 'mockmcp')?.status, 'disabled');
         await api.controller.handleMessage({ type: 'mcpToggle', name: 'mockmcp', enabled: true });

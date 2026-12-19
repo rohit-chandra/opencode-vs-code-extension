@@ -80,9 +80,9 @@
     "to": 0.6
   },
   "changes-card": {
-    "screenshot": "85-changes-card",
-    "from": 0.4,
-    "to": 1
+    "screenshot": "c-03-partly-kept-dark",
+    "from": 0.28,
+    "to": 0.78
   },
   "changes-sheet": {
     "screenshot": "87-changes-sheet",
@@ -90,9 +90,9 @@
     "to": 0.58
   },
   "changes-undo-all": {
-    "screenshot": "86-changes-undo-all",
-    "from": 0.48,
-    "to": 0.77
+    "screenshot": "c-05-undo-confirm-dark",
+    "from": 0.603,
+    "to": 0.79
   },
   "claude-models": {
     "screenshot": "18-claude-models",
@@ -163,6 +163,26 @@
     "screenshot": "46-diagram",
     "from": 0,
     "to": 0.78
+  },
+  "dictation-addon": {
+    "screenshot": "d-02-offer-card-400",
+    "from": 0.42,
+    "to": 1
+  },
+  "dictation-model": {
+    "screenshot": "d-03-model-card",
+    "from": 0.42,
+    "to": 1
+  },
+  "dictation-recording": {
+    "screenshot": "d-06-recording-loud",
+    "from": 0.72,
+    "to": 1
+  },
+  "dictation-settings": {
+    "screenshot": "d-09-settings-local",
+    "from": 0,
+    "to": 0.75
   },
   "draft-restored": {
     "screenshot": "105-draft-restored-prompt",
@@ -256,11 +276,6 @@
   },
   "mcp-form": {
     "screenshot": "98-mcp-form",
-    "from": 0.4,
-    "to": 1
-  },
-  "mcp-form-error": {
-    "screenshot": "99-mcp-form-error",
     "from": 0.4,
     "to": 1
   },
@@ -416,7 +431,7 @@
   },
   "secret-card": {
     "screenshot": "s-secret-card",
-    "from": 0.263,
+    "from": 0.237,
     "to": 1
   },
   "selection": {
@@ -462,6 +477,11 @@
   "slash-menu": {
     "screenshot": "60-slash-menu-dark",
     "from": 0.48,
+    "to": 1
+  },
+  "status-states": {
+    "screenshot": "w-02-running-command-dark",
+    "from": 0.55,
     "to": 1
   },
   "steered": {
@@ -523,6 +543,21 @@
     "screenshot": "23-usage-per-reply-dark",
     "from": 0,
     "to": 0.45
+  },
+  "waiting-details": {
+    "screenshot": "w-04-details-dark",
+    "from": 0,
+    "to": 0.84
+  },
+  "waiting-history": {
+    "screenshot": "w-06-history-waiting-dark",
+    "from": 0,
+    "to": 0.5
+  },
+  "waiting-strip": {
+    "screenshot": "w-03-waiting-strip-dark",
+    "from": 0.12,
+    "to": 1
   },
   "welcome": {
     "screenshot": "01-empty-dark",

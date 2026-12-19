@@ -26,6 +26,8 @@ import { formRequest } from '../../shared/elicitation';
 import { ClaudeProcessPool, launchKey, restartReason } from './claudeProcess';
 import type { ClaudeProcess, LaunchSpec } from './claudeProcess';
 import { ClaudeStreamTranslator } from './claudeStream';
+import { ClaudeBackground } from './claudeBackground';
+import type { BackgroundState } from '../../shared/turnStatus';
 import { StateFile, imageBase64, promptForAgent, readJsonFile, runJsonl } from './common';
 import { repairClaudeCosts } from './usageRepair';
 
@@ -552,6 +554,8 @@ export class ClaudeCodeEngine extends LocalEngine {
     const translator = new ClaudeStreamTranslator(assistant, resume ? costSoFar(session) : 0);
     const started = Date.now();
     let readyMs: number | undefined;
+    // This process takes no requests once its message is written, so its tasks are listed but cannot be stopped one by one or asked for output.
+    this.backgrounds.set(sid, { tracker: new ClaudeBackground() });
     try {
       const { code, stderr } = await runJsonl({
         file: spec.exe,
@@ -569,6 +573,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       if (signal.aborted) return;
       await this.afterTurn(turn, translator, `Claude Code exited (code ${code ?? '?'}) before finishing.`, stderr);
     } finally {
+      this.endBackground(sid);
       approver.close();
       await fs.rm(mcpFile, { force: true }).catch(() => undefined);
     }
@@ -628,6 +633,7 @@ export class ClaudeCodeEngine extends LocalEngine {
     bridge.approver.use(this.asking(sid, mode, signal, this.cwdOf(session)));
     this.procs.wake(sid);
     let readyMs: number | undefined;
+    this.backgrounds.set(sid, { tracker: new ClaudeBackground(), proc });
     try {
       const outcome = await proc.turn(line, signal, (ev) => {
         if (readyMs === undefined && isReady(ev)) this.starts.set(sid, { fresh, ahead, readyMs: (readyMs = Date.now() - started) });
@@ -647,6 +653,7 @@ export class ClaudeCodeEngine extends LocalEngine {
       }
       await this.afterTurn(turn, translator, outcome.exited ? `Claude Code exited (code ${outcome.code ?? '?'}) before finishing.` : 'Claude Code stopped answering before finishing.', outcome.stderr);
     } finally {
+      this.endBackground(sid);
       bridge.approver.release();
       this.procs.rest(sid);
     }
@@ -745,8 +752,93 @@ export class ClaudeCodeEngine extends LocalEngine {
     };
   }
 
+  /* ------------------------------------------------------ background tasks */
+
+  /** What the running reply of each session has left in the background, and the process to ask about it (a kept one). */
+  private backgrounds = new Map<string, { tracker: ClaudeBackground; proc?: ClaudeProcess; poll?: ReturnType<typeof setInterval>; polling?: boolean }>();
+  /** How often a background command is asked what it has printed (the tests shorten it). */
+  outputPollMs = 4000;
+
+  /** What the session's open reply has running in the background (see `Engine.background`). */
+  background(sessionId: string): BackgroundState {
+    const bg = this.backgrounds.get(sessionId);
+    return bg ? bg.tracker.state(!!bg.proc?.alive) : { tasks: [] };
+  }
+
+  /** Stop one background command or Monitor with the CLI's own `stop_task` request; the reply and its other tasks go on. */
+  async stopBackgroundTask(sessionId: string, taskId: string): Promise<boolean> {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg?.proc?.alive || !bg.tracker.get(taskId)) return false;
+    return (await bg.proc.request({ subtype: 'stop_task', task_id: taskId })) !== undefined;
+  }
+
+  /** The end of what a background task has printed (the CLI keeps the last 8 KiB), for a task without an output file. */
+  async backgroundOutput(sessionId: string, taskId: string): Promise<string | undefined> {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg?.proc?.alive) return bg?.tracker.get(taskId)?.output;
+    const answer = await bg.proc.request({ subtype: 'get_task_output', task_id: taskId });
+    return typeof answer?.output === 'string' ? answer.output : bg.tracker.get(taskId)?.output;
+  }
+
+  private noteBackground(sessionId: string, ev: Record<string, unknown>): void {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg || !bg.tracker.feed(ev, Date.now())) return;
+    this.emitBackground(sessionId);
+    this.watchOutput(sessionId);
+  }
+
+  private emitBackground(sessionId: string): void {
+    const state = this.background(sessionId);
+    this.emit({ type: 'background.changed', sessionId, tasks: state.tasks, ...(state.replyEndedAt !== undefined ? { replyEndedAt: state.replyEndedAt } : {}) });
+  }
+
+  /** While commands run in the background of a kept process, ask it now and then what they have printed. */
+  private watchOutput(sessionId: string): void {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg) return;
+    const wanted = !!bg.proc && bg.tracker.printing().length > 0;
+    if (!wanted) {
+      if (bg.poll) clearInterval(bg.poll);
+      bg.poll = undefined;
+      return;
+    }
+    if (bg.poll) return;
+    bg.poll = setInterval(() => void this.readOutput(sessionId), this.outputPollMs);
+    bg.poll.unref?.();
+    void this.readOutput(sessionId);
+  }
+
+  private async readOutput(sessionId: string): Promise<void> {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg?.proc?.alive || bg.polling) return;
+    bg.polling = true;
+    try {
+      let changed = false;
+      for (const task of bg.tracker.printing()) {
+        const answer = await bg.proc.request({ subtype: 'get_task_output', task_id: task.id });
+        if (this.backgrounds.get(sessionId) !== bg) return;
+        if (typeof answer?.output !== 'string') continue;
+        const tail = outputTail(answer.output);
+        if (bg.tracker.setOutput(task.id, tail.text, tail.cut || answer.truncated === true, Date.now())) changed = true;
+      }
+      if (changed) this.emitBackground(sessionId);
+    } finally {
+      bg.polling = false;
+    }
+  }
+
+  /** The reply is over (or was stopped, which ends its tasks with the process): nothing is in the background any more. */
+  private endBackground(sessionId: string): void {
+    const bg = this.backgrounds.get(sessionId);
+    if (!bg) return;
+    if (bg.poll) clearInterval(bg.poll);
+    this.backgrounds.delete(sessionId);
+    if (bg.tracker.state(false).tasks.length) this.emit({ type: 'background.changed', sessionId, tasks: [] });
+  }
+
   private onTurnEvent(turn: Turn, translator: ClaudeStreamTranslator, ev: Record<string, unknown>, resumeAt: string | undefined): void {
     const { session } = turn;
+    this.noteBackground(session.info.id, ev);
     // The CLI repeats a message it was handed during the reply (`--replay-user-messages`) at the
     // moment it reads it: that is where it goes in the conversation.
     if (ev.type === 'user' && ev.isReplay === true && !ev.parent_tool_use_id && turn.user.checkpoint && this.hasSteering(session.info.id)) {
@@ -943,3 +1035,18 @@ interface ClaudeResult {
 
 /** The system prompt of a title request, in place of Claude Code's own. The request text carries the full instruction. */
 const TITLE_SYSTEM_PROMPT = 'You name conversations. Reply with a short title on one line and nothing else.';
+
+/** How much of a background task's output travels to the chat: its last lines. */
+const OUTPUT_LINES = 40;
+const OUTPUT_CHARS = 4000;
+
+function outputTail(output: string): { text: string; cut: boolean } {
+  const lines = output.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+  let text = lines.slice(-OUTPUT_LINES).join('\n');
+  let cut = lines.length > OUTPUT_LINES;
+  if (text.length > OUTPUT_CHARS) {
+    text = text.slice(-OUTPUT_CHARS);
+    cut = true;
+  }
+  return { text, cut };
+}

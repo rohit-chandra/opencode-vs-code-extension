@@ -15,6 +15,8 @@ import { SessionNamer } from '../core/sessionNamer';
 import { NextTasks } from './nextTask';
 import { MoreContext } from './moreContext';
 import { Workflow } from './workflow';
+import { Dictation } from './dictation';
+import type { VoiceBridge } from './dictation';
 import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
@@ -37,6 +39,8 @@ import { applyMessageEvent, messageText } from '../shared/reducer';
 import { ATTENTION_EVENTS, AttentionTracker, DEFAULT_NOTIFY, atLeast, counted, notifyLevel, quickCommand } from '../shared/attention';
 import type { AttentionAlert, AttentionItem, AttentionSignal, NotifySettings, UnseenRecord } from '../shared/attention';
 import { agentsAtWork, agentsRunning } from '../shared/subagents';
+import { NO_BACKGROUND } from '../shared/turnStatus';
+import type { BackgroundState } from '../shared/turnStatus';
 import { runShell } from '../core/shell';
 import type { ShellHandle } from '../core/shell';
 import { KeepAwake, awakePlatform, onBattery } from '../core/keepAwake';
@@ -144,8 +148,12 @@ export interface ControllerHost {
   repository(): string | undefined;
   /** Whether the chat can be seen (side bar or editor tab) and the VS Code window has the focus. */
   presence(): { visible: boolean; focused: boolean };
-  /** Sessions that need the user: the badges, the editor tab's title and the status bar follow them. */
-  showAttention(items: AttentionItem[]): void;
+  /**
+   * Sessions that need the user: the badges, the editor tab's title and the status bar follow them.
+   * `waiting`: sessions whose turn is open only for background work. They are never counted or
+   * told; the editor tab's title says "· waiting" while nothing needs the user.
+   */
+  showAttention(items: AttentionItem[], waiting: AttentionItem[]): void;
   /** Tell the user outside the chat: a VS Code notification, or a desktop one while VS Code is in the background. */
   alert(alert: AttentionAlert): void;
   /** Review changes: open two sides as a diff editor (the left one read-only). */
@@ -176,6 +184,8 @@ export interface ControllerHost {
   budgetAlert(text: string): void;
   /** The clean environment, protected files and the command guard, shared with the engines (`src/core/safety.ts`). */
   safety?: Safety;
+  /** The OpenHub Voice add-on, through its commands (see `src/ui/dictation.ts`). */
+  voice: VoiceBridge;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -258,6 +268,8 @@ export class ChatController {
   readonly moreContext: MoreContext;
   /** Monthly spend and budget, debugger and test context, goal mode (see `workflow.ts`). */
   readonly workflow: Workflow;
+  /** Dictation through the OpenHub Voice add-on (see `dictation.ts`). */
+  readonly dictation: Dictation;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -326,6 +338,13 @@ export class ChatController {
       openUsage: () => this.showPanel('usage'),
       folderOf: (engine, sessionId) => (sessionId ? this.worktrees.dirOf(engine, sessionId) : undefined) ?? host.cwd(),
     });
+    this.dictation = new Dictation({
+      host,
+      state: () => this.state,
+      set: (dictation) => this.set({ dictation: { ...this.state.dictation, ...dictation } }),
+      notify: (level, text) => this.notify(level, text),
+      openSheet: () => this.openPanel('dictation'),
+    });
     this.marks = new SessionMarks({
       log: host.log,
       state: host.state,
@@ -352,6 +371,8 @@ export class ChatController {
       messages: [],
       activity: 'idle',
       activityDetail: undefined,
+      background: NO_BACKGROUND,
+      agentsWaitingSince: undefined,
       providers: [],
       model: undefined,
       effort: undefined,
@@ -394,8 +415,10 @@ export class ChatController {
       workflow: this.workflow.initial(),
       sessionMarks: this.marks.marks,
       fileLinks: fileLinkMode(host.config<string>('fileLinks.open', 'side')),
+      changesCardOpen: host.config<boolean>('changes.cardStartsOpen', false) === true,
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
+      dictation: this.dictation.initial(),
     };
     this.state.secrets = this.secretsView();
     let had = this.vault.size > 0;
@@ -581,6 +604,8 @@ export class ChatController {
   async activate(): Promise<void> {
     const run = ++this.activation;
     if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
+    // Is the OpenHub Voice add-on there? Asks VS Code only; nothing is installed.
+    if (run === 1) void this.dictation.check().then(() => this.dictation.configChanged());
     // Turns a reload cut off and replies that asked something need the user from the start.
     if (run === 1 && Object.keys(this.marks.marks).length) this.attentionChanged();
     const engine = this.engine;
@@ -646,6 +671,7 @@ export class ChatController {
     for (const a of this.asides.values()) a.abort();
     this.comparer.dispose();
     this.workflow.dispose();
+    this.dictation.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
@@ -696,6 +722,10 @@ export class ChatController {
     const wasIdle = this.state.activity === 'idle';
     const otherSession = ('sessionId' in patch && patch.sessionId !== this.state.sessionId) || ('engine' in patch && patch.engine !== this.state.engine);
     if (otherSession && !('changes' in patch)) patch = { ...patch, changes: NO_CHANGES };
+    // What runs in the background belongs to one session's open turn: another session shows its own, and a turn that is over has none.
+    if (otherSession && !('background' in patch)) patch = { ...patch, background: this.backgroundOf(patch.engine ?? this.state.engine, 'sessionId' in patch ? patch.sessionId : this.state.sessionId) };
+    if ('activity' in patch && patch.activity === 'idle' && !('background' in patch) && this.state.background.tasks.length) patch = { ...patch, background: NO_BACKGROUND };
+    if ((otherSession || ('activity' in patch && patch.activity === 'idle')) && !('agentsWaitingSince' in patch) && this.state.agentsWaitingSince !== undefined) patch = { ...patch, agentsWaitingSince: undefined };
     // "Suggested next" belongs under the turn it came from; a turn that starts drops it too.
     if ((otherSession || ('activity' in patch && patch.activity !== 'idle')) && this.state.suggestion && !('suggestion' in patch)) patch = { ...patch, suggestion: undefined };
     if (otherSession || ('activity' in patch && patch.activity !== 'idle')) this.nextTasks?.cancel();
@@ -1243,7 +1273,7 @@ export class ChatController {
 
   /** Follow an event of any engine and session in the attention tracker. */
   private trackAttention(engineId: EngineId, event: EngineEvent): void {
-    const relevant = event.type === 'session.status' || event.type === 'session.updated' || event.type === 'session.deleted' || event.type.startsWith('permission.') || event.type.startsWith('question.') || event.type === 'error' || (event.type === 'message.updated' && event.message.role === 'assistant') || (event.type === 'part.updated' && event.part.type === 'tool' && !!event.part.sub);
+    const relevant = event.type === 'background.changed' || event.type === 'session.status' || event.type === 'session.updated' || event.type === 'session.deleted' || event.type.startsWith('permission.') || event.type.startsWith('question.') || event.type === 'error' || (event.type === 'message.updated' && event.message.role === 'assistant') || (event.type === 'part.updated' && event.part.type === 'tool' && !!event.part.sub);
     if (!relevant) return;
     const signal = this.attention.apply(engineId, event, Date.now(), (sessionId) => this.ownerOf(engineId, sessionId));
     // A turn that ends while the user is looking at it needs no reminder.
@@ -1376,7 +1406,7 @@ export class ChatController {
     if (wire !== this.lastAttention) {
       this.lastAttention = wire;
       this.set({ attention: items });
-      this.host.showAttention(shown);
+      this.host.showAttention(shown, items.filter((i) => i.kind === 'waiting'));
       this.debounce('attentionSave', 1000, () => void this.host.state.update(UNSEEN_KEY, this.attention.unseen()));
     }
     if (signal) this.queueAlert(signal);
@@ -1392,6 +1422,7 @@ export class ChatController {
   /** The chat was shown or hidden, or the window gained or lost the focus. */
   presenceChanged(): void {
     this.checkSeen();
+    this.dictation.presenceChanged(this.host.presence().visible);
   }
 
   /** A finished session that stays on screen for a moment counts as seen. */
@@ -1416,7 +1447,7 @@ export class ChatController {
   /** Signals that came close together are told as one notification. */
   private flushAlerts(): void {
     const items = this.state.attention;
-    const due = this.pendingAlerts.filter((a) => items.some((i) => i.engine === a.engine && i.sessionId === a.sessionId && i.kind !== 'working') && !this.onScreen(a.engine, a.sessionId));
+    const due = this.pendingAlerts.filter((a) => items.some((i) => i.engine === a.engine && i.sessionId === a.sessionId && i.kind !== 'working' && i.kind !== 'waiting') && !this.onScreen(a.engine, a.sessionId));
     this.pendingAlerts = [];
     if (!due.length) return;
     const level = due.some((a) => this.state.notify.levels[a.event] === 'desktop') ? 'desktop' : 'vscode';
@@ -1610,9 +1641,12 @@ export class ChatController {
         // (see `waitingForAgents`). Stop always ends it.
         if (event.activity === 'idle' && this.state.activity !== 'idle' && !this.stopRequested && !event.final && agentsAtWork(this.state.messages)) {
           this.waitingForAgents = event.sessionId;
+          if (this.state.agentsWaitingSince === undefined) this.set({ agentsWaitingSince: Date.now() });
           return;
         }
         this.waitingForAgents = undefined;
+        // The model answers again (an agent's report woke it): the turn no longer only waits.
+        if (this.state.agentsWaitingSince !== undefined && event.activity !== 'idle') this.set({ agentsWaitingSince: undefined });
         const ended = this.state.activity !== 'idle' && event.activity === 'idle';
         const last = this.state.messages[this.state.messages.length - 1];
         // A turn that was stopped, or ended in an error, can be sent again with one click.
@@ -1673,6 +1707,10 @@ export class ChatController {
       case 'question.resolved':
         // Only the open session's requests are shown as cards; the others wait in the banner.
         this.syncRequests();
+        return;
+      case 'background.changed':
+        // Only the open session's background work is shown in the chat; the others have their row in History.
+        if (event.sessionId === this.state.sessionId) this.set({ background: { tasks: event.tasks, ...(event.replyEndedAt !== undefined ? { replyEndedAt: event.replyEndedAt } : {}) } });
         return;
       case 'mcp.changed':
         this.debounce('mcp', 300, () => void this.refreshMcp());
@@ -2336,10 +2374,47 @@ export class ChatController {
   /** @param force End the turn even if an agent still shows as running (stopped, or not heard from). */
   private endWaitingForAgents(force = false): void {
     const sessionId = this.waitingForAgents;
-    if (!sessionId || sessionId !== this.state.sessionId || this.state.activity === 'idle') return void (this.waitingForAgents = undefined);
+    if (!sessionId || sessionId !== this.state.sessionId || this.state.activity === 'idle') {
+      this.waitingForAgents = undefined;
+      if (this.state.agentsWaitingSince !== undefined) this.set({ agentsWaitingSince: undefined });
+      return;
+    }
     // Another agent was started in the meantime: the wait goes on.
     if (!force && agentsAtWork(this.state.messages)) return;
     this.onEngineEvent(this.state.engine, { type: 'session.status', sessionId, activity: 'idle', final: true });
+  }
+
+  /** What a session's turn has running in the background, as its engine knows it now (for a session that is opened in the middle of a wait). */
+  private backgroundOf(engineId: EngineId, sessionId: string | undefined): BackgroundState {
+    if (!sessionId) return NO_BACKGROUND;
+    try {
+      return this.engines.get(engineId)?.background?.(sessionId) ?? NO_BACKGROUND;
+    } catch {
+      return NO_BACKGROUND;
+    }
+  }
+
+  /** "Stop this task" in the waiting strip's Details: the one task ends, the turn and its other tasks go on. */
+  private async stopBackgroundTask(taskId: string): Promise<void> {
+    const sessionId = this.state.sessionId;
+    const task = this.state.background.tasks.find((t) => t.id === taskId);
+    if (!sessionId || !task) return this.notify('info', 'That task has already finished.');
+    const engine = this.engine;
+    if (!task.canStop || !engine.stopBackgroundTask) return this.notify('warn', `${ENGINE_LABELS[engine.id]} cannot stop one background task by itself. Stop ends the turn and everything it runs.`);
+    const stopped = await this.guard('Could not stop the task', () => engine.stopBackgroundTask!(sessionId, taskId));
+    if (stopped === false) this.notify('warn', 'The task could not be stopped. It may have finished already.');
+  }
+
+  /** "Open full output": the file the engine writes the task's output to, else what it has of it. */
+  private async openBackgroundOutput(taskId: string): Promise<void> {
+    const sessionId = this.state.sessionId;
+    const task = this.state.background.tasks.find((t) => t.id === taskId);
+    if (!sessionId || !task) return this.notify('info', 'That task has already finished.');
+    if (task.outputPath) return this.host.openFile(task.outputPath).catch((e) => this.notify('warn', errorMessage(e)));
+    const engine = this.engine;
+    const text = (await engine.backgroundOutput?.(sessionId, taskId).catch(() => undefined)) ?? task.output;
+    if (!text?.trim()) return this.notify('info', 'The task has not printed anything yet.');
+    await this.guard('Could not open the output', () => this.host.openText(text));
   }
 
   /** The activity as it is now (a property read the compiler does not narrow across an await). */
@@ -3186,12 +3261,18 @@ export class ChatController {
   }
 
   onConfigChanged(providersChanged = true): void {
-    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
+    this.set({ avatar: { enabled: this.host.config<boolean>('avatar.enabled', true), style: avatarStyle(this.host.config<string>('avatar.style', 'buddy')) }, zoom: clampZoom(this.host.config<number>('chat.zoom', 1)), htmlPreview: this.host.config<boolean>('chat.htmlPreview', true) !== false, providerColors: this.host.config<boolean>('chat.providerColors', true) !== false, changesCardOpen: this.host.config<boolean>('changes.cardStartsOpen', false) === true, trusted: this.host.workspaceTrusted(), approvals: approvalMode(this.host.config<string>('approvals', 'ask')), keepAwake: { ...this.state.keepAwake, ...this.awakeSetting() } });
     void this.awakeTick();
     if (providersChanged && (this.state.engine === 'direct' || this.state.engine === 'vscode-lm')) this.debounce('config', 400, () => void this.restartEngine());
   }
 
-  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected'): void {
+  /** The dictation shortcut from VS Code's keybinding (or the command palette): the webview decides tap or hold. */
+  dictateKey(): void {
+    this.host.post({ type: 'dictateKey' });
+  }
+
+  showPanel(name: 'mcp' | 'usage' | 'sessions' | 'models' | 'feedback' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation'): void {
+    if (name === 'dictation') void this.dictation.check();
     if (name === 'feedback') return this.openFeedback();
     if (name === 'mcp') void this.refreshMcp();
     if (name === 'usage') this.pushUsage();
@@ -3742,6 +3823,8 @@ export class ChatController {
     switch (msg.type) {
       case 'workflow':
         return this.workflow.handle(msg.action);
+      case 'dictation':
+        return this.dictation.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':
@@ -3802,6 +3885,10 @@ export class ChatController {
         return this.engines.has(msg.engine) ? this.setSteerNoAsk(msg.engine, msg.on === true) : undefined;
       case 'abort':
         return this.abort();
+      case 'backgroundStop':
+        return this.stopBackgroundTask(String(msg.taskId));
+      case 'backgroundOutput':
+        return this.openBackgroundOutput(String(msg.taskId));
       case 'shellStop':
         return this.shells.get(String(msg.id))?.handle.stop();
       case 'shellSend':
@@ -4023,6 +4110,7 @@ export class ChatController {
 
   webviewDisposed(): void {
     this.webviewReady = false;
+    this.dictation.presenceChanged(false);
     this.avatarRenderer = undefined;
   }
 

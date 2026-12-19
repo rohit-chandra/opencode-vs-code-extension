@@ -109,6 +109,7 @@ async function modelPopup(t, more = false) {
   if (!(await t.page.$('.model-pop'))) await t.page.click('.model-chip');
   await t.page.waitForSelector('.model-pop');
   if (more && !(await t.page.$('.model-pop.more'))) {
+    await t.page.waitForSelector('.more-models');
     await t.page.click('.more-models');
     await t.page.waitForSelector('.model-pop.more');
   }
@@ -261,7 +262,8 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm3', sessionId: sid, role: 'user', createdAt: Date.now(), parts: [{ id: 'u', type: 'text', text: 'And the tests?' }] } } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm4', sessionId: sid, role: 'assistant', createdAt: Date.now() + 1, parts: [] } } });
   await t.page.waitForSelector('[data-message-id="m4"] .typing');
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
+  // Nothing has come from the model yet: the turn is open, which is all that is known ("Working", not "Thinking").
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Working');
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.mood === 'thinking');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'pt', type: 'text', text: 'Run ' } } });
   for (const delta of ['`npm', ' test`', ' to', ' check', ' them.']) {
@@ -274,7 +276,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.shot('03-streaming-dark');
   // A running tool switches the companion to its working mood.
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm4', part: { id: 'tool1', type: 'tool', tool: 'bash', callId: 'c9', status: 'running', title: 'npm test' } } });
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Running bash');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.mood), 'working');
   assert.equal(await t.page.$eval('canvas.oki', (c) => c.dataset.work), 'build');
   // Stop button and Esc both abort.
@@ -296,7 +298,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm5', sessionId: sid, role: 'assistant', createdAt: Date.now() + 5, parts: [{ id: 'tl', type: 'tool', tool: 'grep', callId: 'c10', status: 'running' }] } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'search');
-  assert.equal(await statusText(t), 'Looking with grep…');
+  assert.equal(await statusText(t), 'Looking with grep');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'running' } } });
   await t.page.waitForFunction(() => document.querySelector('canvas.oki')?.dataset.work === 'edit');
   await t.host({ type: 'event', event: { type: 'part.updated', sessionId: sid, messageId: 'm5', part: { id: 'te', type: 'tool', tool: 'edit', callId: 'c11', status: 'error', error: 'old_string not found' } } });
@@ -311,7 +313,7 @@ await test('streaming: deltas append text and the companion follows along', asyn
   // when it first shows up, then the answer in a second message. Still counts as a success.
   await t.host({ type: 'patch', patch: { activity: 'busy' } });
   await t.host({ type: 'event', event: { type: 'message.updated', message: { id: 'm6', sessionId: sid, role: 'user', createdAt: Date.now() + 6, parts: [{ id: 'u6', type: 'text', text: 'Try again' }] } } });
-  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Thinking…');
+  await t.page.waitForFunction(() => document.querySelector('.status-line .status-text')?.textContent === 'Working');
   await t.host({ type: 'events', events: [
     { type: 'message.updated', message: { id: 'm7', sessionId: sid, role: 'assistant', createdAt: Date.now() + 7, completedAt: Date.now() + 8, parts: [{ id: 't7', type: 'tool', tool: 'mockmcp_add', callId: 'c12', status: 'completed', output: '42' }] } },
     { type: 'message.updated', message: { id: 'm8', sessionId: sid, role: 'assistant', createdAt: Date.now() + 9, completedAt: Date.now() + 10, parts: [{ id: 't8', type: 'text', text: 'The answer is 42.' }] } },
@@ -1311,7 +1313,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
-    ['Customize', 'mcp providers notifications secrets commands'],
+    ['Customize', 'mcp providers notifications dictation secrets commands'],
     ['While agents work', 'goal awake'],
     ['Options', 'protected environment'],
     ['View', 'usage fileLinks'],
@@ -1514,11 +1516,12 @@ await test('composer: one box with everything on its bottom row, and nothing ove
     await t.page.focus('textarea');
     await t.page.keyboard.type('a message, so that Send and Stop are both there');
     await t.page.waitForSelector('.send.stop.beside');
-    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
+    const row = await t.page.$eval('.input-row', (el) => ({ fits: el.scrollWidth <= el.clientWidth, order: [...el.children].map((c) => (c.querySelector('button') ?? c).className.split(' ').find((x) => ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'mic-btn', 'send'].includes(x))), out: [...el.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.width < 14 || r.left < p.left - 0.5 || r.right > p.right + 0.5; }).map((b) => b.className) }));
     assert.equal(row.fits, true, `the row fits at ${width} px`);
     assert.deepEqual(row.out, [], `every control is whole at ${width} px`);
     // Left to right: +, /, the model, the agent; then sub-agents, the context ring, approvals, Send later, Stop and Send.
-    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', 'send', 'send'], `order at ${width} px`);
+    // The mic sits next to Send; at 300 px, with Stop and Send both there, it gives way (the shortcut still works).
+    assert.deepEqual(row.order, ['plus-btn', 'slash-btn', 'model-chip', 'agent-btn', 'spacer', 'agents-pill', 'context-meter', 'approvals', 'later-btn', ...(width === 300 ? [] : ['mic-btn']), 'send', 'send'], `order at ${width} px`);
     assert.equal(await t.page.$eval('.input-box', (el) => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await t.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     // Nothing sits under the box any more.
@@ -1777,7 +1780,7 @@ await test('companion: dots style, poke, listening, and the Agent Smith switch i
   assert.equal(await t.text('.welcome h1'), 'OpenHub');
   await t.host({ type: 'patch', patch: { ...conversation, avatar: { enabled: false, style: 'buddy' }, activity: 'busy' } });
   await t.page.waitForSelector('.status-line');
-  assert.match(await t.text('.status-line'), /Thinking…/);
+  assert.match(await t.text('.status-line'), /Working/);
   assert.equal(await t.page.$eval('.messages-list', (el) => getComputedStyle(el).paddingBottom), '16px');
   await t.shot('13-no-avatar-dark');
   assert.deepEqual(t.consoleErrors, []);
@@ -4372,7 +4375,7 @@ await test('Keep computer awake: the "/" menu and the header chip', async () => 
   await t.page.close();
 });
 
-await test('review changes: the card under a turn, Keep / Undo / Review, older turns fold, the session sheet', async () => {
+await test('review changes: the card under a turn, folded to one line, Keep / Undo / Review, the session sheet', async () => {
   const t = await open();
   const now = Date.now();
   const files = [
@@ -4384,12 +4387,17 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
   const changes = { turns: [{ turnId: 't0', files, review: {}, at: now }], session: files.map((f) => ({ ...f, turns: ['t0'] })) };
   await t.host({ type: 'state', state: { ...state, changes } });
   await t.page.waitForSelector('.change-card');
+  // Folded: one line with Keep all and Review, no files.
   assert.equal((await t.text('.change-head .change-title')).trim(), 'Changed 3 files');
   assert.equal((await t.text('.change-head .change-counts')).trim(), '+42 −7');
-  assert.deepEqual(await t.page.$$eval('.change-card .change-name', (els) => els.map((e) => e.textContent.trim())), ['vat.ts src/invoices', 'refund.ts src/refunds', 'rounding.test.ts test/refunds']);
+  assert.equal(await t.page.$eval('.change-toggle', (el) => el.getAttribute('aria-expanded')), 'false');
+  assert.equal(await t.page.$('.change-card .change-row'), null);
   // The card is under the turn's answer.
   assert.ok(await t.page.$eval('.change-card', (el) => el.previousElementSibling?.classList.contains('turn')));
-  await t.page.hover('.change-card .change-row');
+  await t.page.click('.change-toggle');
+  await t.page.waitForSelector('.change-card .change-row');
+  assert.deepEqual(await t.page.$$eval('.change-card .change-name', (els) => els.map((e) => e.textContent.trim())), ['vat.ts src/invoices', 'refund.ts src/refunds', 'rounding.test.ts test/refunds']);
+  await sleep(550);
   await t.shot('85-changes-card');
   await t.clearPosted();
   await t.page.click('.change-card .change-row .change-open');
@@ -4400,30 +4408,29 @@ await test('review changes: the card under a turn, Keep / Undo / Review, older t
     { type: 'reviewChanges', turnId: 't0' },
   ]);
   assert.deepEqual(await t.posted('keepChanges'), [{ type: 'keepChanges', turnId: 't0', paths: ['src/invoices/vat.ts'] }]);
-  // Undo all asks first, naming the files.
-  await t.page.click('.change-card .change-head .btn.quiet');
-  await t.page.waitForSelector('.change-card .change-confirm');
-  assert.match(await t.text('.change-confirm'), /Put back 3 files .*vat\.ts, refund\.ts, rounding\.test\.ts.*Your own later edits stay/);
+  // Undo all asks first, in the card's last row.
+  await t.page.click('.change-card .change-undo-all');
+  await t.page.waitForSelector('.change-card .change-foot.confirming');
+  assert.equal(await t.text('.change-foot .change-foot-text'), 'Undo all 3 files? They go back as they were before this turn.');
+  await sleep(550);
   await t.shot('86-changes-undo-all');
-  await t.page.click('.change-confirm .btn.primary');
+  await t.page.click('.change-foot .change-undo-yes');
   assert.deepEqual(await t.posted('undoChanges'), [{ type: 'undoChanges', turnId: 't0' }]);
   // The review marks show on the rows; the open file is marked too.
   await t.host({ type: 'patch', patch: { changes: { ...changes, turns: [{ ...changes.turns[0], review: { 'src/invoices/vat.ts': 'kept' } }], reviewing: { turnId: 't0', path: 'src/refunds/refund.ts', index: 1, total: 3 } } } });
-  assert.equal(await t.text('.change-card .change-row:nth-child(1) .change-mark.kept'), 'Kept');
+  assert.equal(await t.text('.change-card .change-row:nth-child(1) .change-mark.kept'), 'kept');
   assert.equal(await t.text('.change-card .change-row:nth-child(2) .change-mark.open'), 'open');
+  assert.match(await t.text('.change-head .change-left'), /· 2 to review/);
 
-  // A newer turn with changes: the older card folds into one line that opens it again.
+  // A newer turn with changes: it starts folded too, and the older card stays as the user left it.
   const more = [
     { id: 'u2', sessionId: 'ses_1', role: 'user', createdAt: now - 5_000, parts: [{ id: 'u2p', type: 'text', text: 'Also round per line.' }] },
     { id: 'r2', sessionId: 'ses_1', role: 'assistant', createdAt: now - 4_000, completedAt: now - 1_000, model: state.model, parts: [{ id: 'r2p', type: 'text', text: 'Done: VAT is rounded per invoice line now.' }] },
   ];
   const second = { turnId: 'u2', files: [{ path: 'src/invoices/vat.ts', status: 'M', added: 5, removed: 2 }], review: {}, at: now };
   await t.host({ type: 'patch', patch: { messages: [...state.messages, ...more], changes: { turns: [changes.turns[0], second], session: changes.session } } });
-  await t.page.waitForSelector('.change-fold');
-  assert.equal(await t.page.$$eval('.change-card', (els) => els.length), 1);
-  assert.match(await t.text('.change-fold'), /^Changed 3 files\s*\+42 −7$/);
-  await t.page.click('.change-fold');
   await t.page.waitForFunction(() => document.querySelectorAll('.change-card').length === 2);
+  assert.deepEqual(await t.page.$$eval('.change-toggle', (els) => els.map((e) => e.getAttribute('aria-expanded'))), ['true', 'false']);
 
   // The session sheet, from the "/" menu.
   await menuRow(t, 'changes');

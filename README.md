@@ -20,7 +20,7 @@
     <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
   </a>
   <br>
-  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
+  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Devin Desktop, Antigravity IDE</sub>
 </p>
 
 <br>
@@ -46,7 +46,7 @@ It is for developers who use more than one AI tool, or who want to try a new one
 
 Prefer a terminal? `code --install-extension rohit-chandra.openhub`. VS Code then keeps it up to date by itself. It works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows.
 
-**Cursor, VSCodium or Windsurf?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium`, `windsurf` for those editors).
+**Cursor, VSCodium, Devin Desktop (formerly Windsurf) or Antigravity IDE?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium` or `antigravity` for those editors). The **Copilot / VS Code models** engine shows only models that another installed extension provides, so outside VS Code it may have none; the other four engines work the same everywhere. Antigravity 2.0, the agent app, is not a VS Code editor and can't run extensions: use Antigravity IDE.
 
 Then connect the engine you already use, with the subscription you already pay for: see [Connect an engine](#-connect-an-engine) below.
 
@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.31** | 🎙️ **Dictation**: talk instead of typing. A mic next to Send (or `Ctrl+Shift+Space`, hold to talk) puts your words in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model (464 MB, nothing sent anywhere) or with your own OpenAI or Groq key, through the optional **OpenHub Voice** add-on that OpenHub offers and never installs by itself |
+| **v0.30** | 🗂️ **The changed-files card folds to one line**: "Changed 16 files +415 −15" with **Keep all** and **Review**; click it for the files, each with **Keep** and **Undo** always in view, and **Undo all…** asking in the card's last row. A turn you have decided on becomes a quiet "✓ Kept 16 files" line. `opencodeHub.changes.cardStartsOpen` keeps the old open card |
+| **v0.29** | ⏳ **A turn says what it is doing**: *Thinking* only while the model thinks, *Running* with the command, and when the reply has ended but a background command or agents still run, a strip says "Waiting for 1 background task" with the command, its last output and **Details** (with **Stop this task** on Claude Code). Each state has its own timer. History marks such sessions *Waiting*, never *Needs you* |
 | **v0.28** | 🔐 **Secrets stay out of the model**: a check before every send masks tokens or saves them so an agent can use them through `openhub_request` without seeing them. 🧹 **Engines start without your secret variables**, 🚫 **protected files** (`.env`, keys) and a 🛑 **guard for dangerous commands**. 💰 **Monthly spend and a budget**. 🐞 The debugger and failing tests as context, and 🎯 **`/goal`** to work until a check passes. 🔄 Sessions pick up after a reload, History tabs with star / hold / done, and LaTeX math |
 | **v0.27** | ⚖️ **Compare models**: send the next message to two models (any engines) and see both answers side by side, or let two agents work in worktrees of their own and keep the better change. 🌿 **Worktree sessions** with Merge, Open PR and Discard. 📝 **Plans as documents** you comment on line by line. 🧾 **Forms for MCP servers** that need details. ➕ Terminal output, GitHub issues and PRs and PDFs as context, a **Suggested next** task, and drafts that survive a reload |
-| **v0.26** | 🔍 **Review what the agent changed**: "Changed 3 files +42 −7" under each turn, every file opens as a VS Code diff, and you keep or undo it file by file, for every engine. 🧭 **Steer the agent while it works**: queued messages can be edited, reordered and removed, and **Steer now** (`Ctrl+Enter`) hands one over mid-reply on Claude Code, OpenCode 2, Direct BYOK and Copilot |
-| **v0.25** | 💻 **`!` runs a command** from the message box (`!npm test`): a card shows how it went, and **Send to agent** hands the output over, shortened to what matters when it is long. ❓ **Side questions** about a reply, answered without being added to the session, and **Quote** for any text you select. ☀️ **The computer stays awake** while agents work |
-| **v0.24** | 🔔 **Know when a session needs you**: History lists sessions waiting for an answer first, a banner over the message box lets you open them (or allow a short command once), and badges, the status bar and VS Code or desktop notifications tell you while you work elsewhere. You choose how far each event goes |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -120,6 +120,24 @@ Full history in the [changelog](CHANGELOG.md).
 ## 🖼️ A quick tour
 
 <table>
+<tr>
+<td width="50%" valign="top">
+
+#### Talk instead of typing
+Click the mic next to Send (or hold `Ctrl+Shift+Space`) and your words appear in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model, or with your own OpenAI or Groq key. It needs the small **OpenHub Voice** add-on, which OpenHub offers the first time and never installs by itself.
+
+<img src="docs/images/readme/dictation.png" alt="The message box while dictating: the words so far in the box, and an orange-to-violet aurora ribbon with a 0:06 timer and a stop button in the bottom row">
+
+</td>
+<td width="50%" valign="top">
+
+#### Waiting, not thinking
+The status line says what a turn is doing: *Thinking*, *Running* with the command, *Writing*. When the reply has ended but a background command or agents still run, a strip says what it is waiting for, with the command, its last output and **Details**.
+
+<img src="docs/images/readme/waiting.png" alt="A turn waiting on CI: the reply says it is watching the run, and a strip above the message box reads Waiting for 1 background task, 4m 18s, with gh run watch, its last output and Details">
+
+</td>
+</tr>
 <tr>
 <td width="50%" valign="top">
 
@@ -213,18 +231,18 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <tr>
 <td valign="top">
 
-#### Tokens and cost, without the noise
-**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
-
-<img src="docs/images/readme/usage.png" alt="The token usage panel">
-
-</td>
-<td valign="top">
-
 #### One turn, one answer, one footer
 When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark, Quote, Side question and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
 
 <img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, the answer under it, and one row of icons: copy, bookmark and details">
+
+</td>
+<td valign="top">
+
+#### Every changed file, on one line
+A turn that edited files ends with one line: "Changed 16 files +415 −15" with **Keep all** and **Review**. Click it for the files, each with **Keep** and **Undo**. Once you have decided, it becomes a quiet "✓ Kept 16 files".
+
+<img src="docs/images/readme/changes.png" alt="A finished turn with one folded line under the answer: Changed 16 files +415 −15, Keep all and Review">
 
 </td>
 </tr>
@@ -240,9 +258,45 @@ Type `!npm test` and it runs in your project, not through the model. The card fo
 <td valign="top">
 
 #### Side questions
-Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead. While agents work, the computer stays awake.
+Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead.
 
 <img src="docs/images/readme/side-question.png" alt="A side question sheet over the chat, marked Not added to this session, with the quoted text, the question and the answer">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### Your computer stays awake while agents work
+A long run no longer stops because the laptop went to sleep. Choose **While agents run** or **While any reply runs**, give up after a few hours, and keep the screen on if you like; an **Awake** chip in the header shows when it is on. Only on mains power.
+
+<img src="docs/images/readme/keep-awake.png" alt="The Keep computer awake menu over the message box: Never, While agents run (chosen), While any reply runs, Give up after 3 hours, and Also keep the screen on">
+
+</td>
+<td valign="top">
+
+#### Ask two models, keep the better answer
+Send the next message to two models, from any engines, and see both answers with their time and cost, then **Keep** the one you prefer or open them **Side by side**. Two agents can also each work in a worktree of their own, and you keep the better change.
+
+<img src="docs/images/readme/compare.png" alt="A Compared 2 models card: Sonnet 5.5 on Claude Code and GPT-5.6 Terra on Codex, each answer with its time and cost, a line saying where they agree and differ, and Keep Sonnet's and Keep GPT-5.6's buttons">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### Tokens and cost, without the noise
+**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
+
+<img src="docs/images/readme/usage.png" alt="The Usage panel: this month's spend of $34.10 against a $50 budget, spend per API key, and the subscriptions that are not billed per use">
+
+</td>
+<td valign="top">
+
+#### Secrets stay out of the model
+Paste a token by mistake and a card stops it before anything is sent: **save it for the agent to use** (it calls the site through `openhub_request` and never sees the token), mask it, or send anyway. Engines also start without your secret environment variables, and `.env` files and keys are protected.
+
+<img src="docs/images/readme/secrets.png" alt="A card over the message box: Your message has a personal access token, with Save for the agent to use (recommended), Mask it and Send anyway">
 
 </td>
 </tr>
@@ -278,7 +332,7 @@ A new chat shows your recent sessions of this project, from every engine. One cl
   <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
 
-And there is more: a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
+And there is more: a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **status line that tells thinking from waiting** for a background command, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
 
 <br>
 
@@ -304,6 +358,7 @@ Step-by-step instructions for each engine are in the guide: **[Connect an engine
 - **Tokens in your messages are caught before they are sent**, engines start without your secret variables, and agents' file tools are kept from `.env` and keys. These help a lot but are not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - **Sessions stay on your computer**, in each CLI's own store or your VS Code profile.
 - **Keys go to VS Code Secret Storage** (your OS keychain), never to settings files.
+- **Dictation sends no audio from OpenHub.** The optional OpenHub Voice add-on (installed only when you click Install) records on your computer while you dictate; speech becomes text there, or with the service of your own key if you choose that.
 - **Model output is sanitized** before it is shown; previews cannot run scripts or load anything remote.
 - **Untrusted folders start no engine.**
 

@@ -27,11 +27,15 @@ export class AttentionSurfaces implements vscode.Disposable {
     return { platform: process.platform, remote: vscode.env.remoteName, desktop: vscode.env.uiKind === vscode.UIKind.Desktop };
   }
 
-  /** `items`: what the settings let count, most urgent first. */
-  show(items: AttentionItem[]): void {
+  /**
+   * `items`: what the settings let count, most urgent first. `waiting`: sessions whose turn is
+   * open only for a background task or agents. Those get no badge, no status bar item and no
+   * notification; the editor tab's title says "· waiting" while no session needs the user.
+   */
+  show(items: AttentionItem[], waiting: AttentionItem[] = []): void {
     const needs = items.filter((i) => i.kind === 'needs');
     const tooltip = items.length ? items.map((i) => `${i.title}: ${i.text}`).join('\n') : undefined;
-    this.view.setAttention(items.length, needs.length, tooltip);
+    this.view.setAttention(items.length, needs.length, tooltip, waiting.length);
     if (!needs.length) return this.status.hide();
     this.status.text = `$(bell-dot) ${needs.length === 1 ? '1 needs you' : `${needs.length} need you`}`;
     const md = new vscode.MarkdownString(`**OpenHub**\n\n${needs.map((i) => `- **${escapeMd(i.title)}**: ${escapeMd(i.text)}`).join('\n')}\n\nClick to open the next one.`);

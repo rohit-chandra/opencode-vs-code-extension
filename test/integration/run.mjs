@@ -9,7 +9,7 @@
 import { runTests } from '@vscode/test-electron';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createMockLlm } from '../fixtures/mock-llm.mjs';
@@ -60,6 +60,11 @@ writeFileSync(
     small_model: 'mock/mock-small',
     autoupdate: false,
     share: 'disabled',
+    // No snapshots (opencode's own undo history). At its first start opencode installs ~1,000 package
+    // files into .opencode/node_modules in the background; a snapshot taken while that runs can keep
+    // the next turn waiting for over a minute on a CI runner. These tests are about OpenHub inside VS
+    // Code; opencode's snapshots and rewind are covered by the e2e suites.
+    snapshot: false,
     provider: { mock: { npm: '@ai-sdk/openai-compatible', name: 'Mock Provider', options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: 'sk-mock' }, models: { 'mock-small': { name: 'Mock Small' }, 'mock-large': { name: 'Mock Large' } } } },
     mcp: { mockmcp: { type: 'local', command: [process.execPath, path.join(root, 'test/fixtures/mock-mcp.mjs')], enabled: true } },
   }),
@@ -101,7 +106,8 @@ try {
   await runTests({
     vscodeExecutablePath: process.env.VSCODE_BIN || undefined,
     version: process.env.VSCODE_BIN ? undefined : process.env.VSCODE_VERSION || 'stable',
-    extensionDevelopmentPath: process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root,
+    // OpenHub, and a stand-in for the Voice add-on that starts only when its command runs.
+    extensionDevelopmentPath: [process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root, path.join(root, 'test/fixtures/lazy-voice')],
     extensionTestsPath: process.env.OCHUB_TESTS_PATH || path.join(out, 'index.js'),
     extensionTestsEnv: env,
     launchArgs,
@@ -109,6 +115,27 @@ try {
 } catch (err) {
   console.error(String(err?.message ?? err));
   code = 1;
+  // Show what OpenHub and the mock model saw, so a failure on a CI runner can be understood.
+  try {
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+    for (const f of walk(path.join(tmp, 'user-data', 'logs')).filter((f) => /OpenHub/i.test(path.basename(f)))) {
+      console.error(`--- ${path.basename(f)} (last 150 lines)`);
+      console.error(readFileSync(f, 'utf8').split('\n').slice(-150).join('\n'));
+    }
+    // opencode's own log (OpenCode 1 writes one file per start), to see what a stuck turn waits for.
+    const ocLogs = path.join(env.XDG_DATA_HOME, 'opencode', 'log');
+    if (existsSync(ocLogs)) {
+      const newest = readdirSync(ocLogs).filter((n) => n.endsWith('.log')).sort().slice(-2);
+      for (const n of newest) {
+        console.error(`--- opencode ${n} (last 120 lines)`);
+        console.error(readFileSync(path.join(ocLogs, n), 'utf8').split('\n').slice(-120).join('\n'));
+      }
+    }
+    console.error(`--- mock model: last requests`);
+    for (const r of (mock.log ?? []).slice(-8)) console.error(JSON.stringify(r).slice(0, 600));
+  } catch (e) {
+    console.error(`(could not read the logs: ${e?.message ?? e})`);
+  }
 } finally {
   await mock.close();
   try {

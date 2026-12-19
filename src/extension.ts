@@ -18,6 +18,9 @@ import { Safety } from './core/safety';
 import { McpManager } from './mcp/manager';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
+import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
+import { addonAnswers } from './ui/dictation';
+import type { VoiceResult } from './shared/voice';
 import type { McpServerConfig } from './mcp/manager';
 import { repoSlug } from './shared/feedback';
 import { fileTarget } from './shared/sessionStates';
@@ -359,7 +362,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       return repoSlug(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url);
     },
     presence: () => ({ visible: view.visible, focused: vscode.window.state.focused }),
-    showAttention: (items) => surfaces.show(items),
+    showAttention: (items, waiting) => surfaces.show(items, waiting),
     alert: (a) => surfaces.alert(a),
     openDiff: (left, right, title) => review.openDiff(left, right, title),
     deleteFile: (file) => review.deleteFile(file),
@@ -419,6 +422,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
         },
       );
       return { snapshot };
+    },
+    voice: {
+      // By running its status command, not by listing commands: see `addonAnswers`. In a remote window the
+      // add-on runs on the user's own computer, where `extensions.getExtension` from this side does not see it.
+      available: () => addonAnswers(() => vscode.commands.executeCommand(VOICE_COMMANDS.status)),
+      call: async <T extends object>(command: keyof typeof VOICE_COMMANDS, arg?: unknown): Promise<VoiceResult<T>> => {
+        try {
+          const answer = await vscode.commands.executeCommand<unknown>(VOICE_COMMANDS[command], ...(arg === undefined ? [] : [arg]));
+          if (!answer || typeof answer !== 'object') return { ok: false, error: { code: 'internal', message: 'OpenHub Voice gave no answer.' } };
+          return ('ok' in answer ? answer : { ok: true, ...answer }) as VoiceResult<T>;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          return { ok: false, error: { code: isMissingCommand(message) ? NO_ADDON : 'internal', message } };
+        }
+      },
+      // Only ever after the user clicked Install in the chat: OpenHub never depends on it or installs it otherwise.
+      install: async () => void (await vscode.commands.executeCommand('workbench.extensions.installExtension', VOICE_EXTENSION_ID)),
+      uninstall: async () => void (await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', VOICE_EXTENSION_ID)),
+      languages: () => ({ speech: vscode.workspace.getConfiguration('accessibility.voice').get<string>('speechLanguage'), display: vscode.env.language }),
+      openKeybindings: async (query) => void (await vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', query)),
     },
     budgetAlert: (text) => {
       void vscode.window.showWarningMessage(`OpenHub: ${text}`, 'Open usage').then(async (picked) => {
@@ -582,6 +605,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     controller.showPanel('protected');
   });
   reg('opencodeHub.abort', () => controller.abort());
+  // Dictation: the shortcut (tap to start or stop, hold to talk), and what the OpenHub Voice add-on hears.
+  reg('opencodeHub.dictate', async () => {
+    if (!view.visible) await host.focusView();
+    controller.dictateKey();
+  });
+  reg(VOICE_EVENT_COMMAND, (event: unknown) => controller.dictation.event(event));
+  reg('opencodeHub.dictationSettings', async () => {
+    await host.focusView();
+    controller.showPanel('dictation');
+  });
+  context.subscriptions.push(vscode.extensions.onDidChange(() => void controller.dictation.check()));
   reg('opencodeHub.reviewChanges', async () => {
     await host.focusView();
     controller.showPanel('changes');
@@ -673,8 +707,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       if (e.affectsConfiguration(`${SECTION}.fileLinks`)) controller.onFileLinksConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.secrets`)) controller.onSecretsConfigChanged();
       const providers = e.affectsConfiguration(`${SECTION}.providers`);
-      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`)) controller.onConfigChanged(providers);
+      if (providers || e.affectsConfiguration(`${SECTION}.avatar`) || e.affectsConfiguration(`${SECTION}.chat`) || e.affectsConfiguration(`${SECTION}.approvals`) || e.affectsConfiguration(`${SECTION}.keepAwake`) || e.affectsConfiguration(`${SECTION}.changes`)) controller.onConfigChanged(providers);
       if (e.affectsConfiguration(`${SECTION}.budget`)) controller.workflow.configChanged();
+      if (e.affectsConfiguration(`${SECTION}.dictation`)) void controller.dictation.configChanged();
       if (['environment', 'protectedFiles', 'commandGuard', 'codex.sandbox'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) controller.onGuardConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.auth`) || e.affectsConfiguration(`${SECTION}.codex.auth`)) controller.onAuthConfigChanged();
       if (e.affectsConfiguration(`${SECTION}.claudeCode.models`) || e.affectsConfiguration(`${SECTION}.codex.models`)) controller.onModelsConfigChanged();
@@ -683,6 +718,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     // Back from the browser or a terminal: a sign-in may have happened there.
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused && view.visible) controller.onShown();
+      // Installed or turned on in another window, or on the user's computer in a remote window.
+      if (state.focused) void controller.dictation.check();
       controller.presenceChanged();
     }),
     {

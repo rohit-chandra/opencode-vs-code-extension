@@ -19,6 +19,7 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - 🗂️ [Sessions](#sessions)
 - 🔄 [Reloads, states, math and links](#carry-on)
 - ⌨️ [The message box](#message-box)
+- 🎙️ [Dictation](#dictation)
 - 💰 [Spend, debugger, tests and goals](#workflow)
 - 📊 [Usage, MCP and help](#usage)
 - 🎨 [Look and feel](#look)
@@ -243,7 +244,38 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 <img src="images/features/diagram.png" alt="A mermaid flowchart drawn in a reply, with Code, Expand and Copy">
 
 </td>
-<td></td>
+<td width="50%" valign="top">
+
+#### The line says what is happening
+<sub>Since v0.29 · <a href="GUIDE.md#what-the-agent-is-doing-right-now">In the guide</a></sub>
+
+*Thinking* only while the model thinks. Otherwise *Working*, *Running* with the command, *Waiting for agents*, a retry in the engine's words, or *No word from Claude Code for 40s*. Each state has its own icon and a timer that starts when the state does.
+
+<img src="images/features/status-states.png" alt="The line above the message box: Running npm test, 1m 05s, with a spinner">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Waiting for a background task
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+
+The reply has ended and `gh run watch` still runs: a strip says what the turn waits for, for how long, the command's last output, and that nothing is needed from you. Agent Smith looks up at it and waits too. Claude Code reports this; other engines never show it.
+
+<img src="images/features/waiting-strip.png" alt="A strip under the reply: Waiting for 1 background task, 4m 18s, gh run watch, its last output, and Claude carries on when it finishes">
+
+</td>
+<td width="50%" valign="top">
+
+#### Everything in the background, and stopping one task
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-turn-waits-for-something-in-the-background">In the guide</a></sub>
+
+**Details** lists each background command with its recent output and **Open full output**, and each agent with its current step. **Stop this task** (Claude Code) ends one command and leaves the turn running.
+
+<img src="images/features/waiting-details.png" alt="Running in the background: Watch the CI run with its output, a Monitor, and an agent with Open in agent map">
+
+</td>
 </tr>
 </table>
 
@@ -260,11 +292,11 @@ A `mermaid` block becomes a diagram in your theme's colours, with **Code**, **Ex
 #### See what a turn changed
 <sub>Since v0.26 · <a href="GUIDE.md#review-changes">In the guide</a></sub>
 
-"Changed 3 files +42 −7" under the answer, on every engine. Click a file for a VS Code diff of it before and after the turn; point at it for **Keep** or **Undo**. **Undo all** asks first and keeps your own later edits.
+"Changed 16 files +415 −15" under the answer, on every engine, folded to one line with **Keep all** and **Review** (since v0.30). Open it for the files, each with **Keep** and **Undo**; click one for a VS Code diff of it before and after the turn. **Undo all…** asks in the card's last row and keeps your own later edits. A turn you have decided on becomes a quiet "✓ Kept 16 files" line.
 
-<img src="images/features/changes-card.png" alt="Changed 3 files +42 −7 under a reply, with Review, Undo all, and Keep and Undo on a file">
+<img src="images/features/changes-card.png" alt="Changed 16 files +415 −15 · 13 to review, with Keep all and Review, opened: three files kept and dimmed, the others with Keep and Undo, and Undo all at the bottom">
 
-<img src="images/features/changes-undo-all.png" alt="Undo all asking to put back three files, naming them, with Undo all and Cancel">
+<img src="images/features/changes-undo-all.png" alt="The card's last row asking: Undo all 16 files? They go back as they were before this turn. Cancel, Undo all">
 
 </td>
 <td width="50%" valign="top">
@@ -518,9 +550,9 @@ The prompt it was given, then every step it took with its output, exactly like a
 #### A secret check before sending
 <sub>Since v0.28 · <a href="GUIDE.md#tokens-and-passwords-in-messages">In the guide</a></sub>
 
-When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**. The check runs on your computer.
+When a message or its attachments hold a token, key or password, a card opens before anything is sent, with the token marked in the message box. **Save for the agent to use** (Recommended), **Mask it** or **Send anyway**; **×** or `Esc` closes it without sending. The check runs on your computer.
 
-<img src="images/features/secret-card.png" alt="Your message has a personal access token: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
+<img src="images/features/secret-card.png" alt="Your message has a personal access token, with a close button: Save for the agent to use, Recommended, with a name, the one site it is for and how long to keep it; Mask it; Send anyway. The token is marked in the message box">
 
 </td>
 <td width="50%" valign="top">
@@ -749,6 +781,19 @@ Bookmark a reply to keep it within reach; **Bookmarks** in the `/` menu takes yo
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Waiting is not "needs you"
+<sub>Since v0.29 · <a href="GUIDE.md#when-a-session-needs-you">In the guide</a></sub>
+
+A session whose turn only waits for a background command gets a grey hourglass in History, under **Working** after the busy ones. No badge, no banner, no notification: there is nothing for you to do.
+
+<img src="images/features/waiting-history.png" alt="History: Rename the ledger columns is working, Ship the VAT fix has an hourglass and Waiting for 1 background task, gh run watch">
+
+</td>
+<td></td>
+</tr>
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
@@ -934,6 +979,57 @@ While agents work, OpenHub keeps the computer from sleeping (on mains power), an
 </table>
 
 <p align="right"><sub><a href="#contents">Back to the contents</a></sub></p>
+
+<a name="dictation"></a>
+
+## 🎙️ Dictation
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+#### Talk instead of typing
+<sub>Since v0.31 · <a href="GUIDE.md#dictation">In the guide</a></sub>
+
+Click the mic next to Send, or press `Ctrl+Shift+Space` (hold it to talk). Words go in at the cursor, grey while they may still change; the aurora ribbon swells with your voice and the box's edge glows. Click the pill to keep the text, `Esc` to put the box back.
+
+<img src="images/features/dictation-recording.png" alt="The message box while dictating: Please refactor, then the token check in grey, and a pill with a red dot, an orange-to-violet ribbon, 0:06 and Stop">
+
+</td>
+<td width="50%" valign="top">
+
+#### Asked first, never installed by itself
+<sub>Since v0.31 · <a href="GUIDE.md#the-openhub-voice-add-on">In the guide</a></sub>
+
+Recording needs the small OpenHub Voice add-on, which runs on your own computer, also in WSL or SSH. OpenHub offers it and installs it only when you click **Install OpenHub Voice**.
+
+<img src="images/features/dictation-addon.png" alt="A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A free speech model on your computer
+<sub>Since v0.31 · <a href="GUIDE.md#speech-models">In the guide</a></sub>
+
+A one-time download of 464 MB: your voice never leaves the machine, and no key or account is needed. Or use your own OpenAI or Groq key. The model's licence is shown under the button.
+
+<img src="images/features/dictation-model.png" alt="A card: Dictation needs a speech model, A one-time download of 464 MB, with Download, Use my own API key and Not now, and the model's licence">
+
+</td>
+<td width="50%" valign="top">
+
+#### Dictation settings
+<sub>Since v0.31 · <a href="GUIDE.md#dictation-settings">In the guide</a></sub>
+
+Where speech becomes text, the model with Download and Remove, the light model when the computer can't keep up, the language, what happens when you stop, the shortcut and a test recording.
+
+<img src="images/features/dictation-settings.png" alt="The Dictation sheet: OpenHub Voice installed, On this computer chosen, Nemotron English ready, two more models to download">
+
+</td>
+</tr>
+</table>
 
 <a name="workflow"></a>
 

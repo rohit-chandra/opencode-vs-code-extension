@@ -1,3 +1,4 @@
+import { ATTENTION_RANK } from './attention';
 import type { AttentionItem } from './attention';
 import type { ChatMessage, EngineId } from './types';
 
@@ -151,7 +152,7 @@ export const HISTORY_TABS: { id: HistoryTab; label: string }[] = [
 
 /** What a row says about the session in colour, if anything. */
 export interface RowFlag {
-  kind: 'approval' | 'question' | 'asked' | 'stopped' | 'working' | 'failed' | 'finished';
+  kind: 'approval' | 'question' | 'asked' | 'stopped' | 'working' | 'waiting' | 'failed' | 'finished';
   text: string;
 }
 
@@ -160,6 +161,7 @@ export function rowFlag(mark: SessionMark | undefined, item: AttentionItem | und
   if (item?.kind === 'needs' && item.event === 'approval') return { kind: 'approval', text: 'Waiting for approval' };
   if (item?.kind === 'needs' && item.event === 'question' && !mark?.asked) return { kind: 'question', text: item.text };
   if (item?.kind === 'working') return { kind: 'working', text: 'Working' };
+  if (item?.kind === 'waiting') return { kind: 'waiting', text: item.text };
   if (mark?.stopped) return { kind: 'stopped', text: 'Stopped when VS Code reloaded' };
   if (mark?.asked) return { kind: 'asked', text: 'Asked you a question' };
   if (item?.kind === 'failed') return { kind: 'failed', text: item.text };
@@ -169,7 +171,7 @@ export function rowFlag(mark: SessionMark | undefined, item: AttentionItem | und
 
 /** Whether a session waits for the user: approvals, questions, a question at the end of a reply, a turn cut off by a reload. */
 export function needsUser(mark: SessionMark | undefined, item: AttentionItem | undefined): boolean {
-  return (item?.kind === 'needs' || !!mark?.asked || !!mark?.stopped) && item?.kind !== 'working';
+  return (item?.kind === 'needs' || !!mark?.asked || !!mark?.stopped) && item?.kind !== 'working' && item?.kind !== 'waiting';
 }
 
 /** Whether a row belongs under a tab. On hold keeps a session out of "Needs you" (and Done out of everything but Done and All). */
@@ -180,7 +182,8 @@ export function inTab(tab: HistoryTab, mark: SessionMark | undefined, item: Atte
     case 'needs':
       return needsUser(mark, item) && !mark?.hold && !mark?.done;
     case 'working':
-      return item?.kind === 'working';
+      // A turn that only waits for a background task is still a turn in progress: it is listed here, after the busy ones.
+      return item?.kind === 'working' || item?.kind === 'waiting';
     case 'hold':
       return !!mark?.hold;
     case 'done':
@@ -195,16 +198,18 @@ export interface HistoryRow {
 }
 
 /**
- * The rows of a tab, in order: starred first, then (on "All") the sessions that need the user
- * and those at work, then the newest. `marks` and `items` are keyed by `markKey`.
+ * The rows of a tab, in order: starred first, then (on "All") the sessions that need the user,
+ * those at work and those that only wait for background work, then the newest. Under "Working"
+ * the waiting ones come after the busy ones. `marks` and `items` are keyed by `markKey`.
  */
 export function tabRows<T extends HistoryRow>(rows: readonly T[], tab: HistoryTab, marks: Record<string, SessionMark>, items: ReadonlyMap<string, AttentionItem>): T[] {
   const rank = (r: T) => {
     const k = markKey(r.engine, r.id);
     const m = marks[k];
     const i = items.get(k);
+    if (tab === 'working') return i?.kind === 'waiting' ? 1 : 0;
     if (tab !== 'all') return 0;
-    return needsUser(m, i) && !m?.hold && !m?.done ? 0 : i?.kind === 'working' ? 1 : 2;
+    return needsUser(m, i) && !m?.hold && !m?.done ? 0 : i?.kind === 'working' ? 1 : i?.kind === 'waiting' ? 2 : 3;
   };
   return rows
     .filter((r) => inTab(tab, marks[markKey(r.engine, r.id)], items.get(markKey(r.engine, r.id))))
@@ -238,14 +243,14 @@ export function withMarks(items: AttentionItem[], marks: Record<string, SessionM
     const engine = k.slice(0, bar) as EngineId;
     const sessionId = k.slice(bar + 1);
     const at = out.findIndex((i) => i.engine === engine && i.sessionId === sessionId);
-    if (at >= 0 && (out[at].kind === 'needs' || out[at].kind === 'working')) continue;
+    if (at >= 0 && (out[at].kind === 'needs' || out[at].kind === 'working' || out[at].kind === 'waiting')) continue;
     const item: AttentionItem = m.stopped
       ? { engine, sessionId, title: titleOf(engine, sessionId) ?? 'Untitled session', kind: 'needs', event: 'failed', text: 'Stopped when VS Code reloaded', since: m.stopped.at }
       : { engine, sessionId, title: titleOf(engine, sessionId) ?? 'Untitled session', kind: 'needs', event: 'question', text: 'Asked you a question', since: m.asked!.at };
     if (at >= 0) out.splice(at, 1, item);
     else out.push(item);
   }
-  const rank = { needs: 0, working: 1, failed: 2, done: 2 } as const;
+  const rank = ATTENTION_RANK;
   return out.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.kind === 'needs' ? a.since - b.since : b.since - a.since));
 }
 

@@ -123,6 +123,24 @@ Full history in the [changelog](CHANGELOG.md).
 <tr>
 <td width="50%" valign="top">
 
+#### Talk instead of typing
+Click the mic next to Send (or hold `Ctrl+Shift+Space`) and your words appear in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model, or with your own OpenAI or Groq key. It needs the small **OpenHub Voice** add-on, which OpenHub offers the first time and never installs by itself.
+
+<img src="docs/images/readme/dictation.png" alt="The message box while dictating: the words so far in the box, and an orange-to-violet aurora ribbon with a 0:06 timer and a stop button in the bottom row">
+
+</td>
+<td width="50%" valign="top">
+
+#### Waiting, not thinking
+The status line says what a turn is doing: *Thinking*, *Running* with the command, *Writing*. When the reply has ended but a background command or agents still run, a strip says what it is waiting for, with the command, its last output and **Details**.
+
+<img src="docs/images/readme/waiting.png" alt="A turn waiting on CI: the reply says it is watching the run, and a strip above the message box reads Waiting for 1 background task, 4m 18s, with gh run watch, its last output and Details">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 #### Every step, one quiet line
 Thinking, reads, searches, edits and commands are one small line each. Finished steps of the same kind fold into one ("Wrote 3 files"). Click a line for its input and output; a long output shows 10 lines, the rest on request or in an editor tab. A failed step is always red and on its own line.
 
@@ -213,18 +231,18 @@ Schedule a message for in 30 minutes, tomorrow at 9, or **when this reply is don
 <tr>
 <td valign="top">
 
-#### Tokens and cost, without the noise
-**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
-
-<img src="docs/images/readme/usage.png" alt="The token usage panel">
-
-</td>
-<td valign="top">
-
 #### One turn, one answer, one footer
 When a turn has finished, its steps fold into one line ("Worked for 3m 41s · 4 agents, 2 commands…") and the answer stands under it; click the line to see the steps again. Copy, Bookmark, Quote, Side question and **ⓘ** stand once, under the answer. **ⓘ** holds the model that answered and the turn's tokens in / cached / out, calls and cost.
 
 <img src="docs/images/readme/turn.png" alt="A finished turn: its work folded into the line Worked for 3m 41s, the answer under it, and one row of icons: copy, bookmark and details">
+
+</td>
+<td valign="top">
+
+#### Every changed file, on one line
+A turn that edited files ends with one line: "Changed 16 files +415 −15" with **Keep all** and **Review**. Click it for the files, each with **Keep** and **Undo**. Once you have decided, it becomes a quiet "✓ Kept 16 files".
+
+<img src="docs/images/readme/changes.png" alt="A finished turn with one folded line under the answer: Changed 16 files +415 −15, Keep all and Review">
 
 </td>
 </tr>
@@ -240,9 +258,45 @@ Type `!npm test` and it runs in your project, not through the model. The card fo
 <td valign="top">
 
 #### Side questions
-Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead. While agents work, the computer stays awake.
+Select text in a reply, or use the row under it, to ask a **side question**: it is answered from the conversation but not added to it. **Quote** puts the text in your next message instead.
 
 <img src="docs/images/readme/side-question.png" alt="A side question sheet over the chat, marked Not added to this session, with the quoted text, the question and the answer">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### Your computer stays awake while agents work
+A long run no longer stops because the laptop went to sleep. Choose **While agents run** or **While any reply runs**, give up after a few hours, and keep the screen on if you like; an **Awake** chip in the header shows when it is on. Only on mains power.
+
+<img src="docs/images/readme/keep-awake.png" alt="The Keep computer awake menu over the message box: Never, While agents run (chosen), While any reply runs, Give up after 3 hours, and Also keep the screen on">
+
+</td>
+<td valign="top">
+
+#### Ask two models, keep the better answer
+Send the next message to two models, from any engines, and see both answers with their time and cost, then **Keep** the one you prefer or open them **Side by side**. Two agents can also each work in a worktree of their own, and you keep the better change.
+
+<img src="docs/images/readme/compare.png" alt="A Compared 2 models card: Sonnet 5.5 on Claude Code and GPT-5.6 Terra on Codex, each answer with its time and cost, a line saying where they agree and differ, and Keep Sonnet's and Keep GPT-5.6's buttons">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### Tokens and cost, without the noise
+**Usage and cost** in the `/` menu (or `/usage`) shows this month's spend against an optional budget, this session, every session, each provider and model, and tokens per day. A ring in the message box fills as the context window does.
+
+<img src="docs/images/readme/usage.png" alt="The Usage panel: this month's spend of $34.10 against a $50 budget, spend per API key, and the subscriptions that are not billed per use">
+
+</td>
+<td valign="top">
+
+#### Secrets stay out of the model
+Paste a token by mistake and a card stops it before anything is sent: **save it for the agent to use** (it calls the site through `openhub_request` and never sees the token), mask it, or send anyway. Engines also start without your secret environment variables, and `.env` files and keys are protected.
+
+<img src="docs/images/readme/secrets.png" alt="A card over the message box: Your message has a personal access token, with Save for the agent to use (recommended), Mask it and Send anyway">
 
 </td>
 </tr>

@@ -1,3 +1,4 @@
+import type { NewFeature } from './newFeatures';
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { ChangesState } from './changes';
 import type { CompareAction, CompareRun, CompareState } from './compare';
@@ -150,6 +151,8 @@ export interface ViewState {
   guard: GuardState;
   /** Dictation through the OpenHub Voice add-on: whether it is there, the settings, a recording (see `src/shared/voice.ts`). */
   dictation: DictationView;
+  /** Features whose "NEW" tag still shows: the user has not clicked them yet (`src/shared/newFeatures.ts`). */
+  newFeatures: NewFeature[];
 }
 
 export type HostToWebview =
@@ -182,6 +185,8 @@ export type WebviewToHost =
   | { type: 'ready' }
   /** Dictation: the mic, the add-on offer, the speech model, the settings sheet. */
   | { type: 'dictation'; action: DictationAction }
+  /** The user clicked a place that carried a "NEW" tag: the tag goes away for good. */
+  | { type: 'seenFeature'; id: NewFeature }
   /** Spend and budget, debugger and test context, goal mode. */
   | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */

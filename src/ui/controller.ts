@@ -21,6 +21,7 @@ import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
 import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
+import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
@@ -419,6 +420,7 @@ export class ChatController {
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
+      newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
     };
     this.state.secrets = this.secretsView();
     let had = this.vault.size > 0;
@@ -3817,6 +3819,15 @@ export class ChatController {
     if (key?.trim()) await this.host.secrets.set(secretKeyFor(id), key.trim());
   }
 
+  /** A "NEW" tag was clicked: remember it for every window and drop it from the view. */
+  private async seeFeature(id: unknown): Promise<void> {
+    if (!isNewFeature(id)) return;
+    const store = this.host.globalState ?? this.host.state;
+    const seen = store.get<string[]>(SEEN_FEATURES_KEY) ?? [];
+    if (!seen.includes(id)) await store.update(SEEN_FEATURES_KEY, [...seen, id]);
+    this.set({ newFeatures: unseenFeatures([...seen, id]) });
+  }
+
   /* -------------------------------------------------------------- webview */
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
@@ -3825,6 +3836,8 @@ export class ChatController {
         return this.workflow.handle(msg.action);
       case 'dictation':
         return this.dictation.handle(msg.action);
+      case 'seenFeature':
+        return this.seeFeature(msg.id);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':

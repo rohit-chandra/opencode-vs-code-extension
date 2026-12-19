@@ -80,6 +80,7 @@ const EMPTY: ViewState = {
   secrets: NO_SECRETS,
   guard: GUARD_DEFAULT,
   dictation: NO_DICTATION,
+  newFeatures: [],
 };
 
 /** A side question as the sheet shows it. */

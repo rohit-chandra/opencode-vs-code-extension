@@ -324,7 +324,10 @@ export class Particles {
   }
 
   dispose(): void {
-    for (const p of this.pool) p.sprite.material.dispose();
+    for (const p of this.pool) {
+      p.sprite.removeFromParent();
+      p.sprite.material.dispose();
+    }
     if (this.ownsTextures) this.textures.dispose();
   }
 }

@@ -4,7 +4,8 @@
  * the shield, the key, the breathing rings, the mic he sings into, stars, sweat, notes and sparks.
  *
  * Every part is made the first time a move needs it, so a companion that never plays a move costs
- * nothing extra, and everything made is disposed with him. All shapes are generated in code (no
+ * nothing extra; everything made is taken off and disposed when he rests for a while after his
+ * moves (`PROPS_IDLE_MS`) and with him. All shapes are generated in code (no
  * texture or model files). The poses themselves are `moves.ts`.
  */
 import { AdditiveBlending, BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
@@ -91,6 +92,7 @@ const FLARE_FRAGMENT =
 
 export class MoveProps {
   private readonly disposables: { dispose(): void }[] = [];
+  private readonly attached: Object3D[] = [];
   private readonly v = new Vector3();
   private readonly release = new Vector3();
   /** Next time each repeating emitter may fire (see `due`). */
@@ -140,6 +142,12 @@ export class MoveProps {
     this.timers.clear();
   }
 
+  /** Puts parts on him or in the scene; `dispose` takes them off again. */
+  private attach(parent: Object3D, ...parts: Object3D[]): void {
+    parent.add(...parts);
+    this.attached.push(...parts);
+  }
+
   private track<T extends { dispose(): void }>(x: T): T {
     this.disposables.push(x);
     return x;
@@ -169,7 +177,7 @@ export class MoveProps {
     const shells = mats.map((m) => {
       const mesh = prop(new Mesh(geo, m));
       mesh.visible = false;
-      this.rig.buddy.add(mesh);
+      this.attach(this.rig.buddy, mesh);
       return mesh;
     });
     return (this._flare = { shells, mats });
@@ -181,7 +189,7 @@ export class MoveProps {
     const mesh = new Mesh(this.track(new TorusGeometry(1, 0.035, 8, 48)), mat);
     mesh.rotation.x = Math.PI / 2;
     mesh.visible = false;
-    this.rig.scene.add(mesh);
+    this.attach(this.rig.scene, mesh);
     return (this._shock = { mesh, mat });
   }
 
@@ -194,7 +202,7 @@ export class MoveProps {
       const r = new Mesh(geo, m);
       r.rotation.x = Math.PI / 2 - 0.4;
       r.visible = false;
-      this.rig.scene.add(r);
+      this.attach(this.rig.scene, r);
       return { r, m };
     }));
   }
@@ -215,7 +223,7 @@ export class MoveProps {
     ripple.rotation.z = Math.PI / 6;
     g.add(face, edge, ripple);
     g.visible = false;
-    this.rig.scene.add(g);
+    this.attach(this.rig.scene, g);
     return (this._shield = { g, fill, rim, ripple, rippleMat });
   }
 
@@ -236,14 +244,14 @@ export class MoveProps {
     glow.rotation.x = -Math.PI / 2;
     glow.position.y = -1.06;
     glow.visible = false;
-    this.rig.scene.add(glow);
+    this.attach(this.rig.scene, glow);
     const rings = [0, 1].map((i) => {
       const m = this.track(additive('#ffffff'));
       const r = new Mesh(this.track(new TorusGeometry(1.35 + i * 0.4, 0.022, 8, 72, i ? Math.PI * 1.6 : Math.PI * 2)), m);
       r.rotation.x = Math.PI / 2;
       r.position.y = -1.02;
       r.visible = false;
-      this.rig.scene.add(r);
+      this.attach(this.rig.scene, r);
       return { r, m };
     });
     const orbGeo = this.track(new SphereGeometry(0.09, 12, 10));
@@ -251,7 +259,7 @@ export class MoveProps {
       const m = this.track(additive('#ffffff'));
       const o = new Mesh(orbGeo, m);
       o.visible = false;
-      this.rig.scene.add(o);
+      this.attach(this.rig.scene, o);
       return { o, m };
     });
     return (this._floor = { glow, mat, rings, orbs });
@@ -280,7 +288,7 @@ export class MoveProps {
     const pulse = new Mesh(this.track(new TorusGeometry(0.16, 0.018, 6, 32)), pulseMat);
     g.add(d1, d2, newDot, line1, line2, pulse);
     g.visible = false;
-    this.rig.scene.add(g);
+    this.attach(this.rig.scene, g);
     return (this._graph = { g, oldMat, newMat, newDot, line2, pulse, pulseMat });
   }
 
@@ -302,7 +310,7 @@ export class MoveProps {
     g.position.set(-0.02, 0.08, 0.05);
     g.rotation.set(-0.45, 0, 0.62);
     g.visible = false;
-    this.rig.handR.add(g);
+    this.attach(this.rig.handR, g);
     return (this._mic = { g, head, ringMat, glow, glowMat });
   }
 
@@ -314,7 +322,7 @@ export class MoveProps {
     g.add(new Mesh(this.track(new BoxGeometry(0.42, 0.42, 0.42)), mat));
     g.add(new Mesh(this.track(new BoxGeometry(0.24, 0.24, 0.24)), this.track(new MeshBasicMaterial({ color: 0xffffff }))));
     g.visible = false;
-    this.rig.scene.add(g);
+    this.attach(this.rig.scene, g);
     return (this._packet = { g, mat });
   }
 
@@ -322,7 +330,7 @@ export class MoveProps {
     const sp = new Sprite(this.track(new SpriteMaterial({ map: this.rig.bank.get(kind), color, transparent: true, depthWrite: false })));
     sp.scale.set(size, size, 1);
     sp.visible = false;
-    parent.add(sp);
+    this.attach(parent, sp);
     return sp;
   }
 
@@ -339,7 +347,7 @@ export class MoveProps {
     if (this._stars) return this._stars;
     const ring = prop(new Group());
     ring.position.set(0, 1.18, 0.1);
-    this.rig.torso.add(ring);
+    this.attach(this.rig.torso, ring);
     const sprites = [0, 1, 2].map((i) => {
       const sp = this.sprite('spark', '#ffe066', 0.3, ring);
       sp.position.set(Math.cos((i * Math.PI * 2) / 3) * 0.7, 0, Math.sin((i * Math.PI * 2) / 3) * 0.7);
@@ -357,7 +365,7 @@ export class MoveProps {
         if ((o as Mesh).isMesh) (o as Mesh).material = mat;
       });
       g.visible = false;
-      this.rig.scene.add(g);
+      this.attach(this.rig.scene, g);
       this.ghosts.push({ g, mat, v: 0 });
     }
     return this.ghosts[i];
@@ -745,6 +753,8 @@ export class MoveProps {
 
   dispose(): void {
     this._fx?.dispose();
+    for (const o of this.attached) o.removeFromParent();
+    this.attached.length = 0;
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
   }

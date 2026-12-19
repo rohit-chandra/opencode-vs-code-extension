@@ -86,6 +86,9 @@ interface Options {
   onReach?: (aspect: number) => void;
 }
 
+/** How long the moves' parts (props, copies, their particles) stay made after the last move. */
+const PROPS_IDLE_MS = 30_000;
+
 /** Canvas widths (in heights) a move needs: a move or the aura levels, and the copies of him. */
 const REACH_MOVE = 1.6;
 const REACH_CLONES = 1.9;
@@ -667,6 +670,8 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
   /* ---- moves (see moves.ts for the poses, props.ts for what they add around him) ---- */
   /** Made the first time a move, the aura, a copy or singing is asked for. */
   let props: MoveProps | undefined;
+  /** When the moves last had anything going on; their parts are let go after `PROPS_IDLE_MS` of rest. */
+  let propsBusyAt = 0;
   const moveProps = (): MoveProps => (props ??= new MoveProps({ scene, buddy, torso, handR, bulb, bank: particles.bank, impulse, applyAccent: (c) => applyAccent(c, true) }));
   /** The pose targets of the frame, handed to the move maths and read back (one object, reused). */
   const pose: Pose = { yaw: 0, pitch: 0, roll: 0, squash: 0, lift: 0, earDroop: 0, ant: 0, lx: 0, ly: 0, lz: 0, rx: 0, ry: 0, rz: 0, rRotZ: 0 };
@@ -679,6 +684,12 @@ function mountWebgl(canvas: HTMLCanvasElement, options: Options): AvatarHandle {
     // The move playing, if any (it ends here when its time is up), in seconds since it started.
     const mu = shared.moveTime(now);
     const acting = !!s.move || s.sing || singK > 0 || s.aura > 0 || s.clones > 0 || !!props?.showing;
+    if (acting) propsBusyAt = now;
+    else if (props && now - propsBusyAt > PROPS_IDLE_MS) {
+      // Nothing of the moves for a while: give their parts back, the next move makes them again.
+      props.dispose();
+      props = undefined;
+    }
     const lively = (s.mood !== 'idle' && s.mood !== 'sleepy') || moving(s) || walkK > 0.02 || airK > 0.02 || acting;
     // 60 fps only while something lively happens; calm states and unfocused windows need far less.
     const budget = !document.hasFocus() && !lively ? 100 : s.reduced ? 100 : s.mood === 'sleepy' && !lively ? 66 : lively || particles.active > 0 || s.reaction ? 15 : 32;

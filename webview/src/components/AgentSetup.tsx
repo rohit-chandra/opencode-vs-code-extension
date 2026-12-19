@@ -652,7 +652,7 @@ function ManageView({ s, onClose, onAdd, onRequest }: { s: ViewState; onClose: (
           </div>
         </div>
       ))}
-      <p class="as-caveat">OpenHub never changes or removes skills it did not install. Databricks' skills update with `databricks aitools update`.</p>
+      <p class="as-caveat">OpenHub never changes or removes skills it did not install. Databricks' skills update with databricks aitools update.</p>
       <p class="as-caveat">
         Missing something?{' '}
         <button type="button" class="link-btn" onClick={onRequest}>

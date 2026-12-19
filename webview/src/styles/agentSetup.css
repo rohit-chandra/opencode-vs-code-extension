@@ -95,7 +95,7 @@
   margin-bottom: 0;
 }
 .as-scope .segmented > button,
-.as-tabs > button {
+.segmented.as-tabs > button {
   flex: none;
 }
 .as-card {

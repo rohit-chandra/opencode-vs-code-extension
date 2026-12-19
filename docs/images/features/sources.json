@@ -19,6 +19,21 @@
     "from": 0,
     "to": 0.6
   },
+  "agent-setup": {
+    "screenshot": "as-b-setup-400-dark",
+    "from": 0.027,
+    "to": 0.6
+  },
+  "agent-setup-manage": {
+    "screenshot": "as-h-manage",
+    "from": 0.038,
+    "to": 0.72
+  },
+  "agent-setup-result": {
+    "screenshot": "as-g-result",
+    "from": 0.033,
+    "to": 0.7
+  },
   "agents-pill": {
     "screenshot": "29-agents-pill-dark",
     "from": 0,

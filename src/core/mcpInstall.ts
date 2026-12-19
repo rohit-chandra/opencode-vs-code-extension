@@ -181,6 +181,7 @@ export async function addToCodex(s: ResolvedServer, exe: string, codexHome: stri
   const plain = !s.headers && !s.envVars?.length;
   if (plain) {
     const args = s.transport === 'http' ? ['mcp', 'add', s.name, '--url', s.url ?? ''] : ['mcp', 'add', s.name, '--', s.command ?? '', ...(s.args ?? [])];
+    await fs.mkdir(codexHome, { recursive: true });
     const res = await runCapture(exe, args, { env: { ...env, CODEX_HOME: codexHome }, timeoutMs: 60_000 });
     if (res.code === 0) return { engine: 'codex', ok: true, state: 'added', where: file };
     return { engine: 'codex', ok: false, state: 'failed', where: file, error: (res.stderr || res.stdout).trim().split('\n').pop() || `codex mcp add ended with ${res.code}` };

@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { CATALOG, catalogEntry } from '../core/harnessCatalog';
+import { CATALOG } from '../core/harnessCatalog';
 import { addEverywhere, removeFromClaude, removeFromCodex, removeFromOpencode, resolveServer } from '../core/mcpInstall';
 import type { McpAddResult, McpTargets } from '../core/mcpInstall';
 import { findExecutable, runCapture } from '../core/process';
@@ -29,6 +29,8 @@ export interface AgentSystem {
   reveal(folder: string): Promise<void>;
   /** Whether VS Code offers chat models (Copilot). */
   copilot(): Promise<boolean>;
+  /** Tests only: fixture entries instead of the shipped catalog (whose pins need GitHub's archives). */
+  catalog?: CatalogEntry[];
 }
 
 export interface AgentSetupHost {
@@ -63,6 +65,12 @@ export class AgentSetup {
   }
   private get system(): AgentSystem | undefined {
     return this.c.host.agentSystem;
+  }
+  private get entries(): CatalogEntry[] {
+    return this.system?.catalog ?? CATALOG.entries;
+  }
+  private entry(id: string): CatalogEntry | undefined {
+    return this.entries.find((e) => e.id === id);
   }
   private store(): KeyValueStore {
     return this.c.host.globalState ?? this.c.host.state;
@@ -148,7 +156,7 @@ export class AgentSetup {
 
   /** Open the sheet on the setup or the manage view, with the catalog and what is there now. */
   async open(view: 'setup' | 'manage'): Promise<void> {
-    this.c.set({ catalog: CATALOG.entries, open: { view, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
+    this.c.set({ catalog: this.entries, open: { view, nonce: Date.now() }, offer: false, hasProject: !!this.c.host.cwd() });
     this.c.openSheet();
     await this.refresh();
   }
@@ -192,7 +200,7 @@ export class AgentSetup {
     const manifest = await inst.manifest();
     const installed: InstalledItem[] = [];
     for (const item of manifest.items) {
-      const entry = catalogEntry(item.id);
+      const entry = this.entry(item.id);
       if (item.kind === 'skill') {
         if (item.scope === 'project' && path.resolve(item.project ?? '') !== path.resolve(this.c.host.cwd() ?? '')) continue;
         const sees: EngineId[] = [];
@@ -236,7 +244,7 @@ export class AgentSetup {
     const inst = this.skills();
     if (!inst) return this.c.notify('error', 'Agent setup is not available in this window: OpenHub has no storage folder here.');
     if (scope === 'project' && !this.c.host.cwd()) return this.c.notify('warn', 'Open a folder first: "This project" installs into its .agents/skills.');
-    const entries = withRequires(ids, CATALOG.entries).map((id) => catalogEntry(id)).filter((e): e is CatalogEntry => !!e);
+    const entries = withRequires(ids, this.entries).map((id) => this.entry(id)).filter((e): e is CatalogEntry => !!e);
     if (!entries.length) return;
     const run: SetupRun = { scope, done: false, rows: entries.map((e) => ({ id: e.id, name: e.name, state: 'waiting', note: 'waiting' })) };
     this.setRun(run);
@@ -414,7 +422,7 @@ export class AgentSetup {
   private async readSkill(id: string): Promise<void> {
     const item = this.v.installed.find((i) => i.id === id && i.folder);
     if (item?.folder) return this.c.host.openFile(path.join(item.folder, 'SKILL.md'));
-    const e = catalogEntry(id);
+    const e = this.entry(id);
     const url = e && (e.kind === 'skill' ? sourceUrl(e) : e.source.repo ? `https://github.com/${e.source.repo}` : undefined);
     if (url) await this.c.host.openExternal(url);
   }

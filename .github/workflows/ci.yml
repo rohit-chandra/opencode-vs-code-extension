@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [ef1476f447eba164b5d4c46d56fe3e99f40fd15f, a3036904c1cb31ae71127b4750050225a968893b, 0ff0888a1ac7792fedd413690eefb7ffcf653f3b, ac6c2a9cdd68fd8bb555981c92f52a2bc540eefa]
-        n: [1, 2, 3, 4, 5]
+        ref: [8d5838112993cc3145652a7a10b90fcd7070cefb]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v7
         with:

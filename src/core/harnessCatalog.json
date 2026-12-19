@@ -363,7 +363,7 @@
         "scripts",
         "heavy"
       ],
-      "note": "Large: about 29 MB and 1,100 script files. Look-alike names and websites are not this project; OpenHub pins tt-a1i/archify only."
+      "note": "Large: about 29 MB and 1,100 script files. Look-alike names and websites are not this project; OpenHub pins tt-a1i/archify only. Its own update check is off in agents OpenHub starts (ARCHIFY_UPDATE_CHECK_DISABLED=1): updates come through OpenHub's reviewed catalog."
     },
     {
       "id": "archify-pr",
@@ -395,7 +395,7 @@
       "requires": [
         "archify"
       ],
-      "note": "Uses the GitHub API for pull request data. Attaching a diagram to a pull request is visible to others; the skill asks first."
+      "note": "Uses the GitHub API for pull request data. Attaching a diagram to a pull request is visible to others; the skill asks first. Its own update check is off in agents OpenHub starts (ARCHIFY_UPDATE_CHECK_DISABLED=1): updates come through OpenHub's reviewed catalog."
     },
     {
       "id": "mermaid-diagrams",

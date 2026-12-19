@@ -1180,7 +1180,7 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 <td width="50%" valign="top">
 
 #### Skills and MCP servers, set up once
-<sub>New · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
+<sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
 An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. Token savers are ticked for everyone, a role pre-ticks a small bundle, and each item shows its publisher, licence and token cost. Missing something? Request it as a GitHub issue.
 
@@ -1190,7 +1190,7 @@ An optional sheet installs skills and MCP servers for every engine at once, from
 <td width="50%" valign="top">
 
 #### What each engine sees, and what OpenHub installed
-<sub>New · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
+<sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
 
 Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. **Manage** lists what OpenHub installed, reviewed updates, and the skills it found but never touches.
 

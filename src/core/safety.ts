@@ -90,11 +90,11 @@ export class Safety {
   env(engine: EngineId, env: NodeJS.ProcessEnv, options: { signIn?: Record<string, string>; explicit?: string[]; quiet?: boolean } = {}): NodeJS.ProcessEnv {
     if (!this.envEnabled()) {
       if (!options.quiet) this.record({ engine, removed: [], kept: [], signature: '' });
-      return this.withGitHooks({ ...env });
+      return this.withGitHooks(withSkillEnv({ ...env }));
     }
     const result = cleanEnv(env, { signIn: options.signIn, allowed: this.allowed(), explicit: options.explicit });
     if (!options.quiet) this.record({ engine, removed: result.removed, kept: result.kept, signature: result.removed.map((r) => r.name).join(',') });
-    return this.withGitHooks(result.env);
+    return this.withGitHooks(withSkillEnv(result.env));
   }
 
   /* ------------------------------------------------------- AI attribution */
@@ -240,4 +240,17 @@ export class Safety {
   requestDanger(request: { kind: string; detail?: string }, input?: unknown, directory?: string): CommandDanger | undefined {
     return this.dangerOf(commandOf(request.kind, request.detail, input), directory);
   }
+}
+
+/**
+ * Settings some catalog skills read from the agent's environment. Archify checks for its own updates
+ * over the network each time it delivers a diagram and nudges the user to update outside OpenHub;
+ * catalog skills change only through OpenHub's reviewed pins (src/core/harnessCatalog.json), so that
+ * check is off. A value the user set themselves is kept.
+ */
+export const SKILL_ENV: Readonly<Record<string, string>> = { ARCHIFY_UPDATE_CHECK_DISABLED: '1' };
+
+export function withSkillEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  for (const [k, v] of Object.entries(SKILL_ENV)) if (env[k] === undefined) env[k] = v;
+  return env;
 }

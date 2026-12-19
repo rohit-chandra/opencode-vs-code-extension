@@ -100,7 +100,8 @@ describe.skipIf(!opencode && !claude && !codex)('agent setup with the real CLIs'
   it.skipIf(!opencode)('OpenCode 1 lists the skill once, though it reads both ~/.agents/skills and ~/.claude/skills', async () => {
     const found = await opencodeSkills();
     expect(found).toHaveLength(1);
-    expect(found[0].location).toBe(path.join(home, '.agents', 'skills', NAME, 'SKILL.md'));
+    // Either folder may win: the Claude Code entry is a link to the same copy.
+    expect([path.join(home, '.agents', 'skills', 'oh-demo-skill', 'SKILL.md'), path.join(home, '.claude', 'skills', 'oh-demo-skill', 'SKILL.md')]).toContain(found[0].location);
   }, 120_000);
 
   it.skipIf(!opencode2)('OpenCode 2 lists the skill once (api/skill)', async () => {

@@ -1,5 +1,3 @@
-import { NewTag } from './NewTag';
-import type { NewFeature } from '../../../src/shared/newFeatures';
 import { openAgentSetup } from './AgentSetup';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -40,8 +38,6 @@ interface Row {
   on?: boolean;
   /** Stays open after it ran. */
   keep?: boolean;
-  /** A "NEW" tag after the label until the user first clicks the row. */
-  tag?: NewFeature;
   /** Greyed out, with the reason as its hint. */
   disabled?: boolean;
   run: () => void;

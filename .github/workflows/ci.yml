@@ -8,12 +8,12 @@ permissions:
 
 jobs:
   integration:
-    name: hang ${{ matrix.ref }} ${{ matrix.n }}
+    name: hang ${{ matrix.ref == 'main' && 'main' || matrix.ref }} ${{ matrix.n }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, 3b0e6e8, d3c247a, ac6c2a9]
+        ref: [main, 3b0e6e80e00d1da719e1ecf96f523d5a994f19a0, d3c247ad87c43d2ad8fb67c53419a36869de6082, ac6c2a9cdd68fd8bb555981c92f52a2bc540eefa]
         n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7

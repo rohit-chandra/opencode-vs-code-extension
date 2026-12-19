@@ -33,6 +33,26 @@ Cost estimates use the list prices in `src/core/prices.json`. The **Model prices
 
 Because that workflow commits to `main`, pull before you push after a Monday (`git pull --rebase`).
 
+### Skills catalog
+
+Agent setup installs skills and MCP servers from `src/core/harnessCatalog.json`, which ships with each release. Every copied skill is pinned to a commit and a checksum of its files, so users get exactly what a maintainer read.
+
+**Weekly pins.** The **Skills catalog** workflow (`.github/workflows/catalog.yml`, Tuesdays) runs `npm run catalog:pin`, which checks every pinned folder at its repository's newest commit (`scripts/catalog-pin.mjs`: one shallow, sparse clone at a time; nothing from the repositories is run). A folder whose files changed gets the new commit, date, checksum, sizes and the number of lines the checks before install flag, and the workflow opens a pull request listing each change with a compare link and those lines. It never merges. Before merging, for each changed skill:
+
+1. Read the diff on GitHub (the compare link). SKILL.md and every script: anything that runs commands, reaches the network, posts or pushes, or reads files outside the project needs a note in the entry (`note`, and `flags`: `scripts`, `outward`, `subAgents`, `manual`, `heavy`).
+2. Check the licence has not changed (the licence file in the folder or the repository root).
+3. Read the flagged lines in the pull request. They are usually examples in reference files; they are pinned as reviewed (`source.findings`), and an install that finds more holds the skill back.
+4. Merge. Users see **Update · reviewed** in *Manage* once a release ships the new pin.
+
+To re-pin by hand: `npm run catalog:pin -- --only id,id`.
+
+**Requests.** "Request a skill or MCP server" in the app opens the **Skill or MCP server for the catalog** issue form (`.github/ISSUE_TEMPLATE/catalog-request.yml`, label `catalog-request`). To add one:
+
+1. Licence: an open-source licence that allows redistribution (MIT, Apache-2.0, BSD, CC-BY, CC-BY-SA with attribution kept). "Use only with our service" licences (Databricks) are not mirrored: add them with `install: 'databricks-cli'` or a similar hand-over to the vendor's installer. No licence, non-commercial or "internal use only": decline.
+2. Read SKILL.md and every script, and run it once in a throw-away folder. Note what it needs (`needs`), what it sends where, and what it does outside the project.
+3. Add the entry to `harnessCatalog.json` (id, kind, name, publisher, publisherType, category, a description of at most 90 characters, licence, `source.repo` and `source.path`; leave out test fixtures with `source.exclude`; for MCP: the server name, transport, URL or command in its safest mode, `inputs`, `envVars`, `signIn`), then `npm run catalog:pin -- --only <id>` to pin it.
+4. `npx vitest run test/unit/agentSetup.test.ts` checks the schema. Open a pull request that links the request.
+
 ## Pictures in the docs
 
 The README is also the Marketplace page, so its pictures are what people see before they install. After a change to the chat's look, run `npm run build && npm run test:ui` and compare the screenshots in `test-results/ui/` with the pictures below. Replace a picture under its old name, so links keep working, and correct its alt text.
@@ -48,6 +68,7 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | `changes-card`, `changes-undo-all` in the feature gallery (since v0.30) | `test/ui/suites/changes.mjs` (`c-*`: `c-03-partly-kept-dark`, `c-05-undo-confirm-dark`), framed the same way; `sources.json` has the slices. `85-changes-card` and `86-changes-undo-all` from `run.mjs` no longer feed a picture |
 | The v0.31 cells of the feature gallery (`dictation-recording`, `dictation-addon`, `dictation-model`, `dictation-settings`) | `test/ui/suites/dictation.mjs` (`d-*`: `d-06-recording-loud`, `d-02-offer-card-400`, `d-03-model-card`, `d-09-settings-local`), framed the same way; `sources.json` has the slices. The suite also takes the states the gallery does not show (downloading, stopped by itself, microphone denied, your own key, narrow, light theme, reduce motion) |
 | `ai-coauthor-sheet`, `ai-coauthor-pr-card` in the feature gallery | `test/ui/suites/gitAttribution.mjs` (`ga-*`: `ga-02-sheet-400-dark`, `ga-04-chat-card-400-dark`; every board also at 300 px and in the light theme), framed the same way; `sources.json` has the slices |
+| `agent-setup`, `agent-setup-result`, `agent-setup-manage` in the feature gallery | `test/ui/suites/agentSetup.mjs` (`as-*`: `as-b-setup-400-dark`, `as-g-result`, `as-h-manage`), framed the same way; `sources.json` has the slices. The suite also takes the welcome line, the `/` menu row, details, progress, the request form and 300 px light and dark |
 | `readme/agent-smith.png` | Crops of `70-roamer-standing`, `75-roamer-strolling`, `71-roamer-carried` and `72-roamer-falling` |
 | `commands.png`, `excited.png`, `sad.png` in `docs/images/` | UI test screenshots as they are (`04-slash-popup-dark`, `03b-excited-dark`, `03c-sad-dark`) |
 | `moods.png` | `18-moods-buddy` from the UI tests, which is `test/ui/gallery.html`. Take it again until no mood is caught mid-move |

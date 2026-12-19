@@ -27,7 +27,11 @@ Before opening a pull request, run `npm run lint`, `npm run typecheck` and `npm 
 
 ### OpenHub Voice (`voice/`)
 
-The dictation add-on is its own extension in `voice/`, built and tested from the repository root: `npm ci --prefix voice` once for its native modules, then `npm run build:voice`, and `npm run test:voice:e2e` with `VOICE_MODELS` pointing at unpacked models (see `voice/README.md`, *Development*). Its unit tests run in `npm test`. Only `voice/src/extension.ts` may import `vscode`, and only `voice/src/download.ts` and `voice/src/byok.ts` may make network requests (a test checks both). A change users of the add-on see raises `voice/package.json`'s version and adds a dated heading to `voice/CHANGELOG.md`, not OpenHub's.
+The dictation add-on is its own extension in `voice/`, built and tested from the repository root: `npm ci --prefix voice` once for its native modules, then `npm run build:voice`, and `npm run test:voice:e2e` with `VOICE_MODELS` pointing at unpacked models (see `voice/README.md`, *Development*). Its unit tests run in `npm test`. Only `voice/src/extension.ts` may import `vscode`, and only `voice/src/download.ts` and `voice/src/byok.ts` may make network requests (a test checks both).
+
+### The skills catalog
+
+`src/core/harnessCatalog.json` is curated: a new skill or MCP server is reviewed and pinned as *Skills catalog* in `docs/MAINTAINING.md` describes (`npm run catalog:pin -- --only <id>`). Don't edit a pin by hand. A change users of the add-on see raises `voice/package.json`'s version and adds a dated heading to `voice/CHANGELOG.md`, not OpenHub's.
 
 ## Ground rules
 
@@ -59,3 +63,4 @@ The dictation add-on is its own extension in `voice/`, built and tested from the
     - **Add the saved-secrets tool server.** Add what `ctx.vaultServer?.(engine)` returns to the agent's MCP servers (only while it returns one) and let OpenHub do the asking, so the user isn't asked twice. If that can't work for a setup, implement `vaultSupport()` with the reason. A `LocalEngine` on `McpManager` gets the tools built in.
     - **Report protected-file status.** Hold the engine's file tools to `safety.activePatterns()` where the backend allows it (its own deny rules, or refusing a tool call whose arguments name a protected path with `safety.blockedArg`), pass the request's paths on `PermissionRequest.paths`, and say how with `safety.noteProtection(engine, …)` so the Protected files panel tells the truth, including "Can't block".
     - Report commands on `permission.asked` (or as tool parts as they start) so the command guard can ask or stop them.
+13. Skills. Agent setup installs skills into `~/.agents/skills` and the project's `.agents/skills` (see *Agent setup* in `docs/ARCHITECTURE.md`). A new engine must read installed skills: if its backend reads one of those folders (or `.claude/skills`, where OpenHub links them), say which in `ENGINE_SKILLS` (`src/shared/agentSetup.ts`) and in the installer's engine checks (`src/ui/agentSetup.ts`), and add it to `test/e2e/agentSetup.test.ts`. If it has no skills of its own, add `ctx.skillsPrompt?.(cwd)` to its system prompt and serve the `skill` tool like Direct BYOK and Copilot do (a `LocalEngine` on `McpManager` gets the tool built in). MCP servers from the catalog go to each engine's own configuration through `src/core/mcpInstall.ts`: add the engine's way there too.

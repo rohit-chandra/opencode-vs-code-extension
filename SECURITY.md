@@ -19,13 +19,14 @@ Problems in opencode, Claude Code, Codex, GitHub Copilot or a model provider bel
 
 ## How the extension is built to be safe
 
-The short version is in the README under *The privacy promise*: no telemetry, no network requests other than to the engine and model you chose (plus a GitHub issue you add as context, and the one site you saved a secret for, only when an agent asks and your approval rules allow it), keys in the operating system keychain, sanitized model output, and nothing started in untrusted workspaces. The details are in the guide's [Security and privacy](docs/GUIDE.md#security-and-privacy).
+The short version is in the README under *The privacy promise*: no telemetry, no network requests other than to the engine and model you chose (plus a GitHub issue you add as context, GitHub's archive of a pinned skill when you click Install in agent setup, and the one site you saved a secret for, only when an agent asks and your approval rules allow it), keys in the operating system keychain, sanitized model output, and nothing started in untrusted workspaces. The details are in the guide's [Security and privacy](docs/GUIDE.md#security-and-privacy).
 
 ## What OpenHub protects, and what it doesn't
 
 Since v0.28.0 OpenHub tries to keep your secrets away from the agents it runs:
 
 - **A secret check before sending.** Tokens, keys and passwords in a message or its attachments are found on your computer and masked, saved for the agent to use, or sent only if you choose so ([guide](docs/GUIDE.md#tokens-and-passwords-in-messages)).
+- **Skills from the catalog.** Agent setup installs only skills pinned to a commit and checksum in the shipped catalog, read by a maintainer before each pin; it checks the download against the checksum, scans it with the secret check and the command guard, and runs nothing from it. A skill is still instructions and scripts your agent may follow and run with your permissions: read SKILL.md first (the sheet links it), especially for skills marked **Has scripts** or **Posts or pushes**.
 - **Saved secrets.** The agent calls `openhub_request` and OpenHub adds the token to the request: HTTPS only, the exact site you named, no redirects followed, the token scrubbed from the answer. The first read in a conversation asks, and every change asks ([guide](docs/GUIDE.md#saved-secrets)).
 - **A clean environment.** Engines and the MCP servers OpenHub starts get no secret-looking environment variables unless you allow them per project ([guide](docs/GUIDE.md#engines-start-without-your-secrets)).
 - **Protected files.** The engines' own file tools are refused `.env`, private keys and similar files ([guide](docs/GUIDE.md#protected-files)).

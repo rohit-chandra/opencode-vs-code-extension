@@ -79,7 +79,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
 
   // The clean environment, protected files and the command guard: one instance for the engines and the chat.
   const projectState = folderScopedState(context.globalState, context.workspaceState, cwd);
-  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd });
+  const safety = new Safety({ log, config: (key, fallback) => cfg().get(key, fallback), state: projectState, cwd, storageDir: context.globalStorageUri.fsPath });
 
   const engineContext: EngineContext = {
     safety,
@@ -311,7 +311,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       const doc = await vscode.workspace.openTextDocument({ content });
       await vscode.window.showTextDocument(doc, { preview: true });
     },
-    openSettings: async (query) => void (await vscode.commands.executeCommand('workbench.action.openSettings', query)),
+    openSettings: async (query, scope) => void (await vscode.commands.executeCommand(scope === 'workspace' ? 'workbench.action.openWorkspaceSettings' : 'workbench.action.openSettings', scope === 'workspace' ? { query } : query)),
+    editorSetting: (key) => {
+      const at = key.lastIndexOf('.');
+      return vscode.workspace.getConfiguration(key.slice(0, at)).get(key.slice(at + 1));
+    },
+    settingScope: (key) => {
+      const i = cfg().inspect(key);
+      return i?.workspaceFolderValue !== undefined || i?.workspaceValue !== undefined ? 'workspace' : 'global';
+    },
     runInTerminal: (name, command) => {
       const terminal = vscode.window.createTerminal({ name, cwd: cwd() });
       terminal.show();
@@ -700,7 +708,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, view, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewPanelSerializer(ChatViewProvider.panelType, view),
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('git.addAICoAuthor')) controller.onGitConfigChanged();
       if (!e.affectsConfiguration(SECTION)) return;
+      if (e.affectsConfiguration(`${SECTION}.git`)) controller.onGitConfigChanged();
       renderStatus();
       if (e.affectsConfiguration(`${SECTION}.mcp`)) void mcp.sync();
       if (e.affectsConfiguration(`${SECTION}.notifications`)) controller.onNotifyConfigChanged();

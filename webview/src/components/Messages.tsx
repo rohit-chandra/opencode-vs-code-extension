@@ -12,6 +12,7 @@ import { foldsTogether, formatStepMs, groupPhrase, previewLines, stepCommand, st
 import { agentTurn } from '../../../src/shared/subagents';
 import { dayBreaks, lastModel, modelSwitches } from '../../../src/shared/days';
 import { TurnChangesCard } from './Changes';
+import { GitTurnNotes } from './GitAttribution';
 import { SuggestedNextCard } from './FollowUp';
 import { WorkflowCards } from './Workflow';
 import { BlockedStep, EnvHintCard, EnvNoticeCard, GuardStopCards, blockedOf } from './Guard';
@@ -955,6 +956,7 @@ const MessageChunk = memo(function MessageChunk({ rows, liveId, before, beforeMo
           <Fragment key={row[0].id}>
             <Turn replies={row} liveId={liveId} />
             {endOfTurn && !row.some((m) => m.id === liveId) && <TurnChangesCard replyId={row[0].id} userId={start?.id} />}
+            {endOfTurn && !row.some((m) => m.id === liveId) && <GitTurnNotes replyIds={row.map((m) => m.id)} />}
             {endOfTurn && !row.some((m) => m.id === liveId) && <SuggestedNextCard replyIds={row.map((m) => m.id)} />}
             {endOfTurn && start && <CompareCards userId={start.id} />}
           </Fragment>

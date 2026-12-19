@@ -1315,7 +1315,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Model', 'engine model agent'],
     ['Customize', 'mcp providers notifications dictation secrets commands'],
     ['While agents work', 'goal awake'],
-    ['Options', 'protected environment'],
+    ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
     ['Support', 'doctor feedback'],
   ]);

@@ -1,3 +1,4 @@
+import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { blockedMessage } from '../../shared/protectedFiles';
 import type * as vscode from 'vscode';
 import type { EngineContext, TitleSuggestion } from '../../core/engine';
@@ -152,7 +153,7 @@ export class VscodeLmEngine extends LocalEngine {
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
     const cwd = this.cwdOf(turn.session);
-    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
 
     const cts = new this.vs.CancellationTokenSource();
     const onAbort = () => cts.cancel();

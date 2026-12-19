@@ -1,4 +1,5 @@
 import { VAULT_SERVER } from '../../shared/vault';
+import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { signInVars } from '../../core/cleanEnv';
 import { configVars } from '../../core/configVars';
 import { codexAllSessions, codexSessions, readCodexSession } from './cliHistory';
@@ -179,6 +180,14 @@ export class CodexEngine extends LocalEngine {
     return /^\s*model\s*=\s*["']([^"']+)["']/m.exec(top)?.[1];
   }
 
+  /** Whether config.toml sets `developer_instructions` itself (at the top level). */
+  private async ownDeveloperInstructions(): Promise<boolean> {
+    const env = this.env();
+    const home = env.CODEX_HOME || path.join(env.HOME ?? env.USERPROFILE ?? '', '.codex');
+    const toml = await fs.readFile(path.join(home, 'config.toml'), 'utf8').catch(() => '');
+    return /^\s*developer_instructions\s*=/m.test(toml.split(/^\s*\[/m)[0]);
+  }
+
   async listProviders(): Promise<ProviderInfo[]> {
     const extra = this.ctx.config<string[]>('codex.models', []);
     const [{ models: found, defaultName }, configured] = await Promise.all([this.accountModels(), this.configuredModel()]);
@@ -312,6 +321,11 @@ export class CodexEngine extends LocalEngine {
       if (/^[A-Za-z0-9_-]+$/.test(s.name)) args.push('-c', `mcp_servers.${s.name}.enabled=${!state.disabledMcp.includes(s.name) && s.enabled}`);
     }
     args.push(...vaultArgs(this.ctx.vaultServer?.('codex')));
+    // No AI attribution (`opencodeHub.git.aiAttribution` off): one instruction line. Codex has no
+    // setting of its own for it (0.179 refuses `commit_attribution`), and `-c developer_instructions`
+    // would replace the user's own, so it is left out when config.toml sets them. No quotes, as
+    // above: a value that is not TOML is taken as the literal text.
+    if (attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' && !(await this.ownDeveloperInstructions())) args.push('-c', `developer_instructions=${ATTRIBUTION_INSTRUCTION}`);
 
     const env = await this.runEnv();
     const { text, images } = promptForAgent(input);

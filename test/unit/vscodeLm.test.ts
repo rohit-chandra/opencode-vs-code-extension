@@ -1,3 +1,4 @@
+import { ATTRIBUTION_INSTRUCTION } from '../../src/shared/gitAttribution';
 import { describe, expect, it } from 'vitest';
 import { copilotListPrice, copilotPriceRows } from '../../src/core/copilotPrices';
 import { VscodeLmEngine } from '../../src/engines/vscodeLm/engine';
@@ -161,6 +162,8 @@ describe('VS Code LM engine (Copilot path) with a fake vscode.lm', () => {
     expect(second.map((m) => m.role)).toEqual(['user', 'user', 'assistant', 'user']);
     expect(String(second[0].content)).toContain('Prefer TypeScript.');
     expect(String(second[0].content)).toContain('Workspace folder: /work/app');
+    // No AI co-author by default (`opencodeHub.git.aiAttribution`).
+    expect(String(second[0].content)).toContain(ATTRIBUTION_INSTRUCTION);
     expect(model.requests[0].options.justification).toMatch(/OpenHub/);
     // No MCP servers: the only tool offered is the one for asking you questions.
     expect(model.requests[0].options.tools!.map((t) => t.name)).toEqual(['ask_user']);

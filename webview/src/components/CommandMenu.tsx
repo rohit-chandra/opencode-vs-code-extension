@@ -12,6 +12,8 @@ import { billedInCredits, compact, costText, money, tokensAll, tokensCached, usa
 import { IconChevron } from '../icons';
 import { useFitAbove } from '../hooks';
 import { send } from '../store';
+import type { NewFeature } from '../../../src/shared/newFeatures';
+import { NewTag, seenFeature } from './NewTag';
 import type { PanelName } from './Panels';
 import { AgentRows, EffortSlider, EngineRows, stepEffort } from './Pickers';
 
@@ -20,6 +22,8 @@ type View = 'root' | 'engine' | 'agent' | 'commands' | 'awake';
 interface Row {
   id: string;
   label: string;
+  /** A "NEW" tag after the label until the row is clicked once (`src/shared/newFeatures.ts`). */
+  tag?: NewFeature;
   hint?: string;
   value?: string;
   /** Said when the row is pointed at. */
@@ -170,6 +174,19 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     {
       title: 'Options',
       rows: [
+        {
+          id: 'git-attribution',
+          label: 'AI co-author',
+          tag: 'gitAttribution',
+          hint: 'On commits and pull requests',
+          value: s.git.mode === 'off' ? 'Off' : 'On',
+          title: s.git.mode === 'off' ? 'Commits and pull requests an agent makes from OpenHub carry no AI co-author or "Generated with" line' : 'Each engine adds its own AI attribution, as it does without OpenHub',
+          more: true,
+          run: done(() => {
+            seenFeature('gitAttribution', s.newFeatures);
+            onPanel('git');
+          }),
+        },
         { id: 'protected', label: 'Protected files', hint: s.guard.protectedOn ? 'Files agents can\'t open' : 'Switched off', value: s.guard.protectedOn ? String(s.guard.patterns.length) : 'Off', more: true, run: done(() => onPanel('protected')) },
         { id: 'environment', label: 'Environment…', hint: s.guard.envClean ? 'Secrets kept from the agent' : 'Not cleaned (setting off)', run: done(() => send({ type: 'guard', guard: { action: 'showNotice' } })) },
         ...(s.engine === 'codex' && s.guard.codexSandbox === 'danger-full-access'
@@ -254,7 +271,10 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
 
   const row = (r: Row): ComponentChildren => (
     <button type="button" role={r.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={r.on} aria-haspopup={r.more && r.keep ? 'menu' : undefined} tabIndex={-1} class={`cmd-row ${r.disabled ? 'wf-greyed' : ''}`} aria-disabled={r.disabled} key={r.id} data-row={r.id} title={r.title} onClick={r.run}>
-      <span class="cmd-label">{r.label}</span>
+      <span class="cmd-label">
+        {r.label}
+        {r.tag && <NewTag id={r.tag} />}
+      </span>
       {r.hint && <span class="cmd-hint">{r.hint}</span>}
       {(r.value || r.more || r.alert || r.on !== undefined) && (
         <span class="cmd-value">

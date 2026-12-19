@@ -111,6 +111,7 @@ export const base = {
     key: { saved: false, shared: false }, vscodeLanguage: 'en', shortcut: 'Ctrl+Shift+Space',
   },
   newFeatures: [],
+  git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, outside: false, removed: 0, userPatterns: [], notes: [] },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

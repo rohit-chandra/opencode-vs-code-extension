@@ -132,7 +132,20 @@ export class FakeHost implements ControllerHost {
   async openText(content: string): Promise<void> {
     this.texts.push(content);
   }
-  async openSettings(): Promise<void> {}
+  readonly settingsOpened: { query: string; scope?: 'workspace' }[] = [];
+  async openSettings(query: string, scope?: 'workspace'): Promise<void> {
+    this.settingsOpened.push({ query, scope });
+  }
+  /** Settings of VS Code itself (`git.addAICoAuthor`) as the tests set them. */
+  readonly editorSettings: Record<string, unknown> = {};
+  editorSetting(key: string): unknown {
+    return this.editorSettings[key];
+  }
+  /** Settings the tests pretend are set for the workspace. */
+  readonly workspaceSettings = new Set<string>();
+  settingScope(key: string): 'workspace' | 'global' {
+    return this.workspaceSettings.has(key) ? 'workspace' : 'global';
+  }
   runInTerminal(name: string, command: string): void {
     this.terminals.push({ name, command });
   }

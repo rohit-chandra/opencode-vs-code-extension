@@ -1676,3 +1676,100 @@ describe('ChatController in an untrusted workspace', () => {
     ctx.cleanup();
   });
 });
+
+describe('ChatController: NEW tags and the AI co-author settings', () => {
+  function make(settings: Record<string, unknown> = {}) {
+    const ctx = makeContext({ cwd: process.cwd(), settings: { defaultEngine: 'direct', ...settings } });
+    const host = new FakeHost(ctx);
+    const globalState = new MemoryStore();
+    Object.assign(host, { globalState });
+    const mcp = new McpManager({ log: ctx.log, cwd: ctx.cwd, readConfig: () => ({}), writeEnabled: async () => undefined });
+    const controller = new ChatController(new Map<EngineId, Engine>([['direct', new DirectEngine(ctx, mcp)]]), new UsageLedger(new MemoryStore()), host);
+    return { ctx, host, globalState, controller, mcp };
+  }
+
+  it('remembers a seen feature in globalState, drops its tag, and a new controller keeps it dropped', async () => {
+    const { ctx, host, globalState, controller, mcp } = make();
+    await controller.handleMessage({ type: 'ready' });
+    expect(host.view!.newFeatures).toContain('gitAttribution');
+    await controller.handleMessage({ type: 'seenFeature', id: 'gitAttribution' });
+    expect(host.view!.newFeatures).not.toContain('gitAttribution');
+    expect(globalState.get<string[]>('newFeatures.seen')).toEqual(['gitAttribution']);
+    // Unknown ids change nothing, and a second click stores nothing twice.
+    await controller.handleMessage({ type: 'seenFeature', id: 'nope' as never });
+    await controller.handleMessage({ type: 'seenFeature', id: 'gitAttribution' });
+    expect(globalState.get<string[]>('newFeatures.seen')).toEqual(['gitAttribution']);
+    controller.dispose();
+
+    // Another window (a new controller on the same global storage).
+    const host2 = new FakeHost(ctx);
+    Object.assign(host2, { globalState });
+    const again = new ChatController(new Map<EngineId, Engine>([['direct', new DirectEngine(ctx, mcp)]]), new UsageLedger(new MemoryStore()), host2);
+    await again.handleMessage({ type: 'ready' });
+    expect(host2.view!.newFeatures).not.toContain('gitAttribution');
+    again.dispose();
+    await mcp.dispose();
+    ctx.cleanup();
+  });
+
+  it('switches the setting, reads VS Code\'s own, and opens settings at workspace scope', async () => {
+    const { ctx, host, controller, mcp } = make();
+    host.editorSettings['git.addAICoAuthor'] = 'off';
+    await controller.handleMessage({ type: 'ready' });
+    // The sheet asks for a fresh read when it opens.
+    await controller.handleMessage({ type: 'git', action: { kind: 'refresh' } });
+    expect(host.view!.git).toMatchObject({ mode: 'off', checkPullRequests: true, outside: false, removed: 0, vscodeCoAuthor: 'off', workspaceScoped: false });
+    await controller.handleMessage({ type: 'git', action: { kind: 'setMode', mode: 'on' } });
+    expect(ctx.settings['git.aiAttribution']).toBe('on');
+    expect(host.view!.git.mode).toBe('on');
+    host.workspaceSettings.add('git.aiAttribution');
+    host.editorSettings['git.addAICoAuthor'] = 'all';
+    controller.onGitConfigChanged();
+    expect(host.view!.git).toMatchObject({ workspaceScoped: true, vscodeCoAuthor: 'all' });
+    await controller.handleMessage({ type: 'git', action: { kind: 'workspaceSettings' } });
+    await controller.handleMessage({ type: 'git', action: { kind: 'openSetting', key: 'git.addAICoAuthor' } });
+    expect(host.settingsOpened).toEqual([
+      { query: 'opencodeHub.git.aiAttribution', scope: 'workspace' },
+      { query: 'git.addAICoAuthor', scope: undefined },
+    ]);
+    controller.dispose();
+    await mcp.dispose();
+    ctx.cleanup();
+  });
+
+  it("outside OpenHub: adds to Claude Code's and Codex's files, keeps the rest, and unticking takes out only that", async () => {
+    const { ctx, host, globalState, controller, mcp } = make();
+    const claude = path.join(ctx.dir, 'claude', 'settings.json');
+    const codex = path.join(ctx.dir, 'codex', 'config.toml');
+    mkdirSync(path.dirname(claude), { recursive: true });
+    mkdirSync(path.dirname(codex), { recursive: true });
+    writeFileSync(claude, JSON.stringify({ model: 'opus', permissions: { allow: ['Bash(ls)'] } }));
+    const toml = 'model = "gpt-5"\n\n[mcp_servers.docs]\ncommand = "docs"\n';
+    writeFileSync(codex, toml);
+    controller.git.files = { claude, codex };
+    await controller.handleMessage({ type: 'ready' });
+    await controller.handleMessage({ type: 'git', action: { kind: 'outside', on: true } });
+    expect(JSON.parse(readFileSync(claude, 'utf8'))).toEqual({ model: 'opus', permissions: { allow: ['Bash(ls)'] }, attribution: { commit: '', pr: '' } });
+    const withLine = readFileSync(codex, 'utf8');
+    expect(withLine).toContain('developer_instructions = "Do not add Co-Authored-By');
+    expect(withLine.endsWith(toml)).toBe(true);
+    expect(host.view!.git.outside).toBe(true);
+    expect(globalState.get('git.outside')).toEqual({ claude: 'added', codex: 'added' });
+
+    await controller.handleMessage({ type: 'git', action: { kind: 'outside', on: false } });
+    expect(JSON.parse(readFileSync(claude, 'utf8'))).toEqual({ model: 'opus', permissions: { allow: ['Bash(ls)'] } });
+    expect(readFileSync(codex, 'utf8')).toBe(toml);
+    expect(host.view!.git.outside).toBe(false);
+
+    // A value the user set is theirs: left alone, and left alone again when unticked.
+    writeFileSync(claude, JSON.stringify({ attribution: { commit: 'Made by me' } }));
+    writeFileSync(codex, 'developer_instructions = "mine"\n');
+    await controller.handleMessage({ type: 'git', action: { kind: 'outside', on: true } });
+    await controller.handleMessage({ type: 'git', action: { kind: 'outside', on: false } });
+    expect(JSON.parse(readFileSync(claude, 'utf8'))).toEqual({ attribution: { commit: 'Made by me' } });
+    expect(readFileSync(codex, 'utf8')).toBe('developer_instructions = "mine"\n');
+    controller.dispose();
+    await mcp.dispose();
+    ctx.cleanup();
+  });
+});

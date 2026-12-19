@@ -22,6 +22,7 @@ import { handoffMessage, lastTurn, messageText as followUpText } from '../shared
 import { cleanMessageText } from '../shared/sessionTitle';
 import { BUILTIN_COMMANDS, helpMarkdown, isBuiltin, mergeCommands, parseSlash } from '../core/slashCommands';
 import { SEEN_FEATURES_KEY, isNewFeature, unseenFeatures } from '../shared/newFeatures';
+import { GitAttribution } from './gitAttribution';
 import type { KeyValueStore, UsageLedger } from '../core/usageLedger';
 import { PROVIDER_PRESETS, presetById, resolveProvider, secretKeyFor } from '../engines/direct/presets';
 import type { ProviderConfig } from '../engines/direct/presets';
@@ -130,7 +131,12 @@ export interface ControllerHost {
   saveText(defaultName: string, content: string): Promise<void>;
   /** Show a text in a new, unsaved editor tab. */
   openText(content: string): Promise<void>;
-  openSettings(query: string): Promise<void>;
+  /** Open the Settings editor filtered by `query`; `workspace`: on the Workspace tab, to set it for this workspace only. */
+  openSettings(query: string, scope?: 'workspace'): Promise<void>;
+  /** A setting of VS Code or another extension (`git.addAICoAuthor`), read only. */
+  editorSetting(key: string): unknown;
+  /** Where an `opencodeHub.*` setting's value comes from: this workspace (or folder) or the user's settings. */
+  settingScope(key: string): 'workspace' | 'global';
   runInTerminal(name: string, command: string): void;
   /** The shell VS Code's terminal uses by default, for `!` commands; undefined for the platform's own. */
   shellPath(): string | undefined;
@@ -271,6 +277,8 @@ export class ChatController {
   readonly workflow: Workflow;
   /** Dictation through the OpenHub Voice add-on (see `dictation.ts`). */
   readonly dictation: Dictation;
+  /** No AI co-author on commits and pull requests (see `src/ui/gitAttribution.ts`). */
+  readonly git: GitAttribution;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -345,6 +353,12 @@ export class ChatController {
       set: (dictation) => this.set({ dictation: { ...this.state.dictation, ...dictation } }),
       notify: (level, text) => this.notify(level, text),
       openSheet: () => this.openPanel('dictation'),
+    });
+    this.git = new GitAttribution({
+      host,
+      view: () => this.state.git,
+      set: (git) => this.set({ git: { ...this.state.git, ...git } }),
+      notify: (level, text) => this.notify(level, text),
     });
     this.marks = new SessionMarks({
       log: host.log,
@@ -421,6 +435,7 @@ export class ChatController {
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
+      git: this.git.initial(),
     };
     this.state.secrets = this.secretsView();
     let had = this.vault.size > 0;
@@ -489,6 +504,11 @@ export class ChatController {
   /** Settings of the guard changed (environment, protected files, command guard, Codex's sandbox). */
   onGuardConfigChanged(): void {
     this.guardKeeper.refresh();
+  }
+
+  /** `opencodeHub.git.*` or VS Code's `git.addAICoAuthor` changed. */
+  onGitConfigChanged(): void {
+    this.git.refresh();
   }
 
   /* ---------------------------------------------- worktrees and comparisons */
@@ -1668,6 +1688,7 @@ export class ChatController {
           this.debounce('steerLeft', 3000, () => this.unsteer(this.state.steering.filter((m) => m.sessionId === sid).map((m) => m.id), 'drop'));
         }
         if (ended) void this.changeTracker.end(engineId, event.sessionId, async () => this.state.messages);
+        if (ended) void this.git.turnEnded(engineId, event.sessionId, this.state.messages).catch((err) => this.host.log.warn(`AI co-author check: ${err instanceof Error ? err.message : String(err)}`));
         if (ended && !canRetry) this.planFromAnswer(engineId, event.sessionId);
         // Sent back for revision, and the turn ended without a new version: there is nothing left to decide.
         // (Its next plan still counts on from this one's version.)
@@ -2284,6 +2305,7 @@ export class ChatController {
     this.set({ attachments: [], activity: 'busy', activityDetail: undefined, canRetry: false });
     // In flight until it ends: a reload in between leaves the mark behind (see `SessionMarks`).
     this.marks.turnStarted(engine.id, sessionId);
+    this.git.turnStarted(engine.id, sessionId);
     this.lastEngineEvent = Date.now();
     this.watchActivity();
     // The workspace as it is before the agent starts: what this turn changes is compared with it.
@@ -3838,6 +3860,8 @@ export class ChatController {
         return this.dictation.handle(msg.action);
       case 'seenFeature':
         return this.seeFeature(msg.id);
+      case 'git':
+        return this.git.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':

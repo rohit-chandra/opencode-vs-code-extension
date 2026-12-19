@@ -159,6 +159,8 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
   });
 
   it('leaves out the oldest turns when the conversation outgrows the context window, and keeps going', async () => {
+    // The sizes below are counted with the system prompt as it is without the AI co-author line.
+    ctx.settings['git.aiAttribution'] = 'on';
     for (const model of [
       { providerId: 'mockoai', modelId: 'mock-ctx400' },
       { providerId: 'mockant', modelId: 'claude-mock-ctx400' },
@@ -194,6 +196,7 @@ describe('Direct BYOK engine (mock OpenAI-compatible + Anthropic servers)', () =
       const first = (mock.log.filter((l) => l.path === path_ && l.body.model === model.modelId).at(-1)!.body.messages as { role: string }[]).find((m) => m.role !== 'system')!;
       expect(first.role).toBe('user');
     }
+    delete ctx.settings['git.aiAttribution'];
   });
 
   it('says so when a single message is larger than the context window', async () => {

@@ -1,3 +1,4 @@
+import { ATTRIBUTION_INSTRUCTION, attributionMode } from '../../shared/gitAttribution';
 import { hostOfUrl, isLocalHost } from '../../shared/secretScan';
 import { blockedMessage } from '../../shared/protectedFiles';
 import { promises as fs } from 'node:fs';
@@ -251,7 +252,7 @@ export class DirectEngine extends LocalEngine {
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
     const cwd = this.cwdOf(turn.session);
-    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
     const pricing = provider.pricing?.[input.model.modelId];
 

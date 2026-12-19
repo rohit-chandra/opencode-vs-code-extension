@@ -146,7 +146,9 @@ describe.skipIf(!opencode && !claude && !codex)('agent setup with the real CLIs'
     }
   }, 120_000);
 
-  it.skipIf(!codex)('Codex sees it in ~/.agents/skills', async () => {
+  // On Windows Codex asks Windows for the profile folder and does not take USERPROFILE, so it cannot
+  // be pointed at this test's home; the project install below shows it finds skills there too.
+  it.skipIf(!codex || process.platform === 'win32')('Codex sees it in ~/.agents/skills', async () => {
     const r = await run(codex!, ['debug', 'prompt-input', 'hello']);
     expect(r.stdout).toContain(`${NAME}/SKILL.md`);
   }, 120_000);

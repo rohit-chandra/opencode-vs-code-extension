@@ -140,7 +140,7 @@ const box = (s) => `- [ ] ${s}`;
 export function renderIssue({ claude = [], codex = [], copilot = [], versions = {}, prevVersions = {}, date }) {
   if (!claude.length && !codex.length && !copilot.length) return null;
   const out = [];
-  out.push(`What changed in the other chat extensions since the last check. Tick what OpenHub should get, then open a feature request for it (or comment \`@claude\` here and ask which of these fit OpenHub).`, '');
+  out.push(`What changed in the other chat extensions since the last check. Tick what OpenHub should get, then open a feature request for it. Claude reviews this digest in a comment below; comment \`@claude use the feature-scout skill\` to ask again.`, '');
 
   const rows = Object.entries(EXTENSIONS).map(([k, id]) => {
     const now = versions[k] ?? 'unknown';

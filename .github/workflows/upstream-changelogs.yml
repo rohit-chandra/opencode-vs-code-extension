@@ -6,6 +6,11 @@ name: Upstream changelogs
 # news opens no issue. Each issue ends with a hidden marker that says what this run saw, and the
 # next run starts from there. See "Watching the other chat extensions" in docs/MAINTAINING.md.
 #
+# When an issue is opened, the review job has Claude read it with the feature-scout skill
+# (.claude/skills/feature-scout/SKILL.md) and comment with the items worth bringing to OpenHub.
+# It can read the repository and comment on that issue, nothing else. It is skipped when the
+# CLAUDE_CODE_OAUTH_TOKEN secret is not set.
+#
 # To pause it: Actions → Upstream changelogs → ⋯ → Disable workflow.
 on:
   schedule:
@@ -23,6 +28,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      issue: ${{ steps.open.outputs.issue }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,6 +50,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }} # for the GitHub API's rate limit when reading openai/codex releases
         run: node scripts/upstream-changelogs.mjs --state "$RUNNER_TEMP/last.md" --vscode-docs "$RUNNER_TEMP/vscode-docs" --out "$RUNNER_TEMP/out"
       - name: Open the issue
+        id: open
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -53,3 +61,43 @@ jobs:
           gh label create upstream-changelog --color 5319E7 --description "Twice-weekly digest of other chat extensions' changelogs" 2>/dev/null || true
           url="$(gh issue create --title "$(cat "$RUNNER_TEMP/out/title.txt")" --body-file "$RUNNER_TEMP/out/body.md" --label upstream-changelog)"
           echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "issue=${url##*/}" >> "$GITHUB_OUTPUT"
+
+  # An issue opened with the workflow's own token starts no other workflow, so the review runs
+  # here rather than from an "issue opened" trigger in claude.yml.
+  review:
+    needs: check
+    if: needs.check.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write # the one review comment
+      id-token: write # the Claude action signs in as the Claude GitHub App
+    steps:
+      - name: Check that the agent is set up
+        id: setup
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set, so Claude did not review the issue. See docs/MAINTAINING.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          fetch-depth: 1
+      - name: Claude reviews the digest
+        if: steps.setup.outputs.ready == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: /feature-scout ${{ needs.check.outputs.issue }}
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(gh issue view:*),Bash(gh issue comment:*)"

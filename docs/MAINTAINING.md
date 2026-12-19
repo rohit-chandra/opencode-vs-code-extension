@@ -137,7 +137,9 @@ The **Upstream changelogs** workflow (`.github/workflows/upstream-changelogs.yml
 
 The issue also shows each extension's current Marketplace version next to the one at the last check.
 
-How to use it: tick the items OpenHub should get, then open a feature request for each one, or comment `@claude` on the issue and ask which items fit OpenHub (the Claude agent below answers). Close the issue when you're done with it.
+Right after opening the issue, the workflow's **review** job has Claude read it with the feature-scout skill (`.claude/skills/feature-scout/SKILL.md`) and post one comment: up to five top picks ranked by value to users, with the engines each applies to, effort (S/M/L) and whether it needs UI mocks first, then the other good fits, items that only need an engine mapping change, and what OpenHub already has or should skip. Claude checks each item against the code, changes no files and ticks no boxes. That job can only read the repository and comment on that issue, and it is skipped when `CLAUDE_CODE_OAUTH_TOKEN` is not set (see *The Claude agent* below). It runs here, not from an "issue opened" trigger in `claude.yml`, because an issue opened with a workflow's own token starts no other workflow.
+
+How to use it: read Claude's comment, tick the items OpenHub should get, then open a feature request for each one or ask Claude to start on one. To get the review again (for example after changing the skill), comment `@claude use the feature-scout skill` on the issue. To change how items are judged, edit the skill file. Close the issue when you're done with it.
 
 Each issue ends with a hidden `<!-- upstream-state: … -->` comment that records the newest version seen from each source. The next run reads it from the newest `upstream-changelog` issue, open or closed, and starts from there. The first run, with no such issue, covers the last five Claude Code versions, two Codex releases and one VS Code release. To start again from scratch, remove the label from the old issues. If a source can't be read, the issue says which one, and the next run picks that source up from where it was.
 

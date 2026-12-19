@@ -1,13 +1,15 @@
 name: Upstream changelogs
 
-# Twice a week, collects what changed in the chat extensions OpenHub sits beside (Claude Code,
-# Codex and GitHub Copilot Chat) and opens one issue with the new features as a checklist, so
-# ideas for OpenHub are not missed. Nothing is committed and nothing is released; a run without
+# Twice a week, collects what changed in the chat extensions and AI editors OpenHub sits beside
+# (Claude Code, Codex, GitHub Copilot Chat, OpenCode, Cline, Kilo Code, Antigravity, Cursor and
+# Devin Desktop) and opens one issue with the new features as a checklist, so ideas for OpenHub
+# and OpenHub Voice are not missed. Nothing is committed and nothing is released; a run without
 # news opens no issue. Each issue ends with a hidden marker that says what this run saw, and the
 # next run starts from there. See "Watching the other chat extensions" in docs/MAINTAINING.md.
 #
 # When an issue is opened, the review job has Claude read it with the feature-scout skill
-# (.claude/skills/feature-scout/SKILL.md) and comment with the items worth bringing to OpenHub.
+# (.claude/skills/feature-scout/SKILL.md): it reads the current code first, then comments with the
+# features worth building, ranked across all sources.
 # It can read the repository and comment on that issue, nothing else. It is skipped when the
 # CLAUDE_CODE_OAUTH_TOKEN secret is not set.
 #
@@ -48,6 +50,8 @@ jobs:
       - name: Collect the changes
         env:
           GITHUB_TOKEN: ${{ github.token }} # for the GitHub API's rate limit when reading openai/codex releases
+        # The other sources are read from raw.githubusercontent.com, antigravity.google, cursor.com
+        # and docs.devin.ai. One that can't be read is named in the issue; the rest still run.
         run: node scripts/upstream-changelogs.mjs --state "$RUNNER_TEMP/last.md" --vscode-docs "$RUNNER_TEMP/vscode-docs" --out "$RUNNER_TEMP/out"
       - name: Open the issue
         id: open
@@ -99,5 +103,5 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: /feature-scout ${{ needs.check.outputs.issue }}
           claude_args: |
-            --max-turns 40
-            --allowedTools "Read,Grep,Glob,Bash(gh issue view:*),Bash(gh issue comment:*)"
+            --max-turns 60
+            --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue comment:*)"

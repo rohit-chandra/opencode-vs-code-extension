@@ -85,6 +85,10 @@ jobs:
           fi
       - run: npm ci
         if: steps.plan.outputs.build == 'true'
+      # The add-on's own packages: its bundle needs them (unbzip2-stream, …). The native
+      # libraries for each platform are fetched by the packager itself.
+      - run: npm ci --prefix voice
+        if: steps.plan.outputs.build == 'true'
       - name: Tests (only when CI did not just run them for this commit)
         if: steps.plan.outputs.build == 'true' && github.event_name != 'workflow_run'
         run: |

@@ -10,7 +10,7 @@ import type { RemovedLine } from '../shared/gitAttribution';
  * and only the environment of the processes OpenHub starts for an engine points git at them
  * (`gitHookEnv`, applied by `Safety.env`): commits the user makes in a terminal are untouched.
  *
- * The folder holds a script for every standard hook name. `commit-msg` removes the AI lines
+ * The folder holds a script for every standard hook name but four (see `GIT_HOOK_NAMES`). `commit-msg` removes the AI lines
  * (the patterns of `src/shared/gitAttribution.ts`, in `ai-lines.txt`) and `post-commit` notes the
  * commit's hash in the log; every script then hands over to the repository's own hook, found
  * where git would have looked without OpenHub: `core.hooksPath` of the repository, else of the
@@ -21,7 +21,10 @@ import type { RemovedLine } from '../shared/gitAttribution';
 
 /**
  * The hooks git runs from `core.hooksPath` (githooks(5)), each handed over to the repository's own.
- * Left out on purpose: `push-to-checkout` and `proc-receive`, whose mere presence changes what git
+ * Left out on purpose: `reference-transaction` and `post-index-change`, which git runs for every ref
+ * and index update, so a script there would start several git processes for each of the thousands
+ * of updates an engine's own workspace snapshots make (opencode stalled under it); and
+ * `push-to-checkout` and `proc-receive`, whose mere presence changes what git
  * does (a push to a checked-out branch with `updateInstead`, `receive.procReceiveRefs`), and
  * `fsmonitor-watchman`, which git runs from `core.fsmonitor`, not from the hooks folder.
  */
@@ -42,7 +45,6 @@ export const GIT_HOOK_NAMES = [
   'update',
   'post-receive',
   'post-update',
-  'reference-transaction',
   'pre-auto-gc',
   'post-rewrite',
   'sendemail-validate',
@@ -50,8 +52,10 @@ export const GIT_HOOK_NAMES = [
   'p4-prepare-changelist',
   'p4-post-changelist',
   'p4-pre-submit',
-  'post-index-change',
 ] as const;
+
+/** The hooks git writes to on stdin (githooks(5)). */
+const STDIN_HOOKS = new Set<string>(['pre-push', 'pre-receive', 'post-receive', 'post-rewrite']);
 
 /** Where the hooks' folders and their log are, under the extension's storage. */
 export function hooksRoot(storageDir: string): string {
@@ -131,6 +135,8 @@ export function hookScript(name: string, dir: string, root: string): string {
     'if [ -f "$real/$hook_name" ] && [ -x "$real/$hook_name" ]; then',
     '  exec "$real/$hook_name" "$@"',
     'fi',
+    // With no hook of its own to hand over to, read what git writes to stdin, so git never writes to a closed pipe.
+    ...(STDIN_HOOKS.has(name) ? ['cat > /dev/null'] : []),
     'exit 0',
     '',
   );

@@ -13,6 +13,7 @@ Commits and pull requests an agent makes from OpenHub now carry only your name: 
 - **Limits.** A commit made through an API (a GitHub MCP tool that creates commits) or with `git commit --no-verify` skips the hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction apply. Codex has no attribution setting of its own yet, so it gets the instruction and the hook. An opencode server you started yourself (`serverUrl`) gets neither.
 - Settings: `opencodeHub.git.aiAttribution`, `opencodeHub.git.attributionPatterns`, `opencodeHub.git.checkPullRequests`.
 - **opencode stays up after a restart.** When opencode was restarted (as changing this setting does), the old server's exit could arrive after the new one had started and mark opencode as not running. Only the running server's exit counts now.
+- **Agents do not slow down git.** The hooks that remove AI lines no longer include `reference-transaction` and `post-index-change`, which git runs on every ref and index update, so the workspace snapshots opencode takes stay fast. A repository's own hooks of those two names do not run for git commands an agent starts from OpenHub while AI co-author lines are off.
 - **NEW tags.** New features carry a small NEW tag where they live (a `/` menu row, a button) until you click them once; then it goes away in every window.
 
 ## v0.31.1 - 2026-12-19

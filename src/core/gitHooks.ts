@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { AI_LINE_PATTERNS, inWorkspace, parseRemovedLog, posixPattern, usablePatterns } from '../shared/gitAttribution';
+import { AI_LINE_PATTERNS, parseRemovedLog, posixPattern, usablePatterns } from '../shared/gitAttribution';
 import type { RemovedLine } from '../shared/gitAttribution';
 
 /**
@@ -203,22 +203,3 @@ export function removedSince(storageDir: string, offset: number): RemovedLine[] 
   }
 }
 
-/**
- * Whether a repository the hook logged (git's own spelling of its top-level) is the workspace folder or
- * inside it. The two can name one folder differently: a link on the way (macOS's /var is /private/var),
- * a Windows short name (RUNNER~1) or a drive in MSYS form (/c/...). Both sides are compared as written
- * and as the real path.
- */
-export function repoInFolder(repo: string, folder: string | undefined): boolean {
-  if (!folder) return false;
-  const real = (p: string): string => {
-    try {
-      return fs.realpathSync.native(p);
-    } catch {
-      return p;
-    }
-  };
-  const repos = [repo, real(repo)];
-  const folders = [folder, real(folder)];
-  return repos.some((r) => folders.some((f) => inWorkspace(r, f)));
-}

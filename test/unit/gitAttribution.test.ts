@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { GIT_HOOK_NAMES, ensureHooks, gitHookEnv, hookScript, patternFile, readRemoved, removedLogSize, removedSince, repoInFolder } from '../../src/core/gitHooks';
+import { GIT_HOOK_NAMES, ensureHooks, gitHookEnv, hookScript, patternFile, readRemoved, removedLogSize, removedSince } from '../../src/core/gitHooks';
 import { AI_LINE_EXAMPLES, inWorkspace, isAiLine, parseRemovedLog, posixPattern, prFromTool, stripAiLines, usablePatterns } from '../../src/shared/gitAttribution';
 import type { ToolPart } from '../../src/shared/types';
 
@@ -86,18 +86,6 @@ describe('AI attribution lines', () => {
     expect(inWorkspace('/home/u/app2', '/home/u/app')).toBe(false);
     expect(inWorkspace('C:/w/app', 'c:\\w\\app')).toBe(true);
     expect(inWorkspace('/c/w/app', 'C:\\w\\app')).toBe(true);
-  });
-
-  it('matches a repository reached through a link, as on macOS where /var is /private/var', () => {
-    const real = mkdtempSync(path.join(os.tmpdir(), 'ochub-real-'));
-    const link = `${real}-link`;
-    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir');
-    mkdirSync(path.join(real, 'pkg'));
-    expect(repoInFolder(path.join(real, 'pkg'), link)).toBe(true);
-    expect(repoInFolder(link, real)).toBe(true);
-    expect(repoInFolder(path.join(real, 'pkg'), path.join(real, 'other'))).toBe(false);
-    expect(repoInFolder('/c/w/app', 'C:\\w\\app')).toBe(true);
-    expect(repoInFolder('/x', undefined)).toBe(false);
   });
 });
 
@@ -186,8 +174,8 @@ describe.skipIf(!hasGit)('the git hook (sh, real git)', () => {
     const sha = r.git(['rev-parse', '--short', 'HEAD']).stdout.trim();
     const fresh = removedSince(storage, before);
     expect(fresh.map((x) => x.line)).toEqual(['Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>', 'Assisted-by: robot', '🤖 Generated with [Claude Code](https://claude.com/claude-code)']);
-    // git names the folder its own way (macOS /private/var, Windows long names), so compare real paths too.
-    expect(fresh.every((x) => x.commit === sha && repoInFolder(x.repo, r.dir))).toBe(true);
+    // git names the folder by its real path (macOS /private/var, Windows long names), as VS Code does for a workspace.
+    expect(fresh.every((x) => x.commit === sha && inWorkspace(x.repo, realpathSync.native(r.dir)))).toBe(true);
     expect(readRemoved(storage).length).toBeGreaterThanOrEqual(3);
     // Without the environment, git does what it always did: the user's own commits are untouched.
     writeFileSync(path.join(r.dir, 'a.txt'), '2');

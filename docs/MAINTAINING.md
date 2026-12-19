@@ -23,11 +23,9 @@ A push that does not change the version releases nothing. To see what happened, 
 
 `voice/` is a second extension with its own version (`voice/package.json`) and changelog (`voice/CHANGELOG.md`, same `## vX.Y.Z - YYYY-MM-DD` headings). It releases the same way, through its own workflow **Release OpenHub Voice** (`release-voice.yml`): when CI is green on `main` and that version has no release yet, it builds six VSIXs (`win32-x64`, `win32-arm64`, `darwin-x64`, `darwin-arm64`, `linux-x64`, `linux-arm64`, each with only its own native libraries) on one Linux runner, creates the GitHub release `voice-vX.Y.Z` (not marked *latest*, so the README's Download button keeps fetching OpenHub) and publishes them to the stores with the same secrets as OpenHub. Raising OpenHub's version does not release the add-on, and the other way round. OpenHub's own Release workflow ignores `voice-v*` tags.
 
-Before the first release of the add-on:
+**Status:** listed as [rohit-chandra.openhub-voice](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice) since v0.1.0 (19 December 2026), published by **Release OpenHub Voice** with Trusted Publishing. A policy names one workflow file, so the publisher page has a second policy, *Voice release workflow*, with **Workflow** `release-voice.yml` (the other fields as for `release.yml`, below). The first run failed before that policy existed; the release was sent again with **Run workflow → Publish again**, which publishes an existing release without rebuilding it.
 
-1. Marketplace, Trusted Publishing: a policy names one workflow file, so add a second policy on the publisher page with **Workflow** `release-voice.yml` (the other fields as for `release.yml`, below). With `VSCE_PAT` instead, nothing more is needed.
-2. If the Marketplace refuses the first upload because `rohit-chandra.openhub-voice` does not exist yet, upload the six VSIXs from the GitHub release once by hand (**New extension → Visual Studio Code**, then **Update** with the other platforms).
-3. Try the microphone once on Windows, macOS and from a WSL window: dictation from a real microphone was never run before the first release (see `voice/README.md`).
+Still to do: try the microphone once on Windows, macOS and from a WSL window. Dictation from a real microphone was never run before the first release (see `voice/README.md`).
 
 ### Prices that update themselves
 

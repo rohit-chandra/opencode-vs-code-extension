@@ -12,6 +12,7 @@ import {
   VOICE_MODEL_IDS,
   applyVoiceText,
   cancelDraft,
+  downloadWave,
   clockLabel,
   draftView,
   finishDraft,
@@ -159,6 +160,15 @@ export function DictationLineView({ line }: { line: DictationLine }) {
   );
 }
 
+/** The two waves of the download ribbon, drawn once (wide enough for a maximised editor tab). */
+const DL_FRONT = downloadWave(3200, 80, 7, 13);
+const DL_BACK = downloadWave(3200, 60, 4.5, 13);
+
+/**
+ * The speech model's download: the recording pill's aurora ribbon drawn across the message box,
+ * alive up to how far the download is, a thin thread ahead and a breathing spark at its front.
+ * Only CSS moves it (`dictation.css`); with reduce motion it holds still.
+ */
 export function DownloadBar({ d }: { d: DictationView }) {
   const dl = d.download!;
   const pct = Math.max(0, Math.min(100, Math.floor((dl.received / Math.max(1, dl.total)) * 100)));
@@ -173,8 +183,24 @@ export function DownloadBar({ d }: { d: DictationView }) {
           Cancel
         </button>
       </div>
-      <div class="dict-bar">
-        <div style={{ width: `${pct}%` }} />
+      <div class="dict-dl-track" aria-hidden="true">
+        <div class="dict-dl-wave" style={{ width: `${pct}%` }}>
+          <svg class="dict-dl-front" width="3200" height="26">
+            <defs>
+              <linearGradient id="dict-dl-grad" x1="0" x2="520" gradientUnits="userSpaceOnUse" spreadMethod="reflect">
+                <stop offset="0" stop-color="var(--dict-orange)" />
+                <stop offset="0.5" stop-color="var(--dict-rose)" />
+                <stop offset="1" stop-color="var(--dict-violet)" />
+              </linearGradient>
+            </defs>
+            <path d={DL_FRONT} class="dict-dl-glow" />
+            <path d={DL_FRONT} class="dict-dl-line" />
+          </svg>
+          <svg class="dict-dl-back" width="3200" height="26">
+            <path d={DL_BACK} />
+          </svg>
+        </div>
+        <span class="dict-dl-spark" style={{ left: `${pct}%` }} />
       </div>
     </div>
   );

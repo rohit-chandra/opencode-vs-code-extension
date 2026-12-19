@@ -126,7 +126,11 @@ export default async function ({ test, open, sleep, menuRow, assert, fixtures })
     await t.host({ type: 'patch', patch: { dictation: dict({ addon: 'present', status: status(), download: { id: 'nemotron-en', received: 287_680_000, total: 464_000_000 } }) } });
     assert.equal(await t.page.$('.dict-card'), null);
     assert.match(await t.text('.dict-download'), /Getting the speech model\s*62% of 464 MB\s*Cancel/);
-    assert.equal(await t.page.$eval('.dict-bar > div', (el) => el.style.width), '62%');
+    // The aurora ribbon: alive up to 62%, a spark at its front, a thread ahead (v0.31.1).
+    assert.equal(await t.page.$eval('.dict-dl-wave', (el) => el.style.width), '62%');
+    assert.equal(await t.page.$eval('.dict-dl-spark', (el) => el.style.left), '62%');
+    assert.equal(await t.page.$eval('.dict-dl-front', (el) => getComputedStyle(el).animationName), 'dict-dl-slide');
+    assert.match(await t.page.$eval('.dict-dl-line', (el) => getComputedStyle(el).stroke), /url\(.*dict-dl-grad/);
     // Typing still works while it downloads.
     await t.page.focus('textarea');
     await t.page.keyboard.type('still typing');

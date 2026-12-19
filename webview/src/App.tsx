@@ -453,7 +453,7 @@ export function App() {
         {drag.dragging && <div class="drop-hint">Drop to attach (hold Shift when dragging from the Explorer)</div>}
       </div>
 
-      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} />}
+      {s.avatar.enabled && <Roamer mood={mood} work={work} style={s.avatar.style} accent={brand?.color} hidden={panel !== 'none' || !!detail} gaze={info.gazeHeld ? WAITING_GAZE : undefined} moves={s.avatar.moves} />}
       <Requests permissions={s.permissions} questions={s.questions} plan={s.plan} />
       <VaultAsks s={s} />
       {panel === 'none' && !detail && <AttentionBanner s={s} />}

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Agent Smith's moves</title>
+<link rel="icon" href="data:," />
+<style>
+  body { margin: 0; padding: 14px; background: #181818; color: #cfcfcf; font: 12px -apple-system, "Segoe UI", system-ui, "DejaVu Sans", sans-serif; }
+  .grid { display: grid; grid-template-columns: repeat(4, 208px); gap: 6px 10px; }
+  figure { margin: 0; text-align: center; }
+  canvas { width: 208px; height: 130px; display: block; }
+  figcaption { margin-top: -4px; }
+</style>
+<script>
+  // A clock the page steps (window.__advance), so every move is caught at the moment that shows it best.
+  let fakeNow = 1000;
+  const cbs = [];
+  performance.now = () => fakeNow;
+  window.requestAnimationFrame = (cb) => (cbs.push(cb), cbs.length);
+  window.cancelAnimationFrame = () => {};
+  document.hasFocus = () => true;
+  window.__advance = (ms) => {
+    fakeNow += ms;
+    const run = cbs.splice(0);
+    for (const cb of run) cb(fakeNow);
+  };
+</script>
+<script src="/dist/avatar.js"></script>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+  // Every move side by side, each paused at its key moment; used by the UI tests and for the feature gallery.
+  // ?renderer=2d draws them with the 2D fallback (the canvases get a 2D context first, so WebGL cannot start).
+  const q = new URLSearchParams(location.search);
+  const flat = q.get('renderer') === '2d';
+  const CLAUDE = '#D97757';
+  // [label, mood, work, accent, key moment (s), what to do at 0 s]
+  const cells = [
+    ['power-up', 'working', 'build', CLAUDE, 0.5, (h) => h.play('powerUp')],
+    ['afterimages', 'working', 'build', CLAUDE, 1.4, (h) => h.setClones(2)],
+    ['aura levels', 'working', 'build', CLAUDE, 1.6, (h) => h.setAura(2)],
+    ['victory shuffle', 'idle', '', CLAUDE, 1.62, (h) => h.play('victory')],
+    ['big dance', 'idle', '', CLAUDE, 0.9, (h) => h.play('bigDance')],
+    ['commit', 'working', 'build', CLAUDE, 0.6, (h) => h.play('commit')],
+    ['launch', 'idle', '', CLAUDE, 0.55, (h) => h.play('launch')],
+    ['pratfall', 'working', 'build', CLAUDE, 0.75, (h) => h.play('pratfall')],
+    ['halt', 'working', 'build', CLAUDE, 0.3, (h) => h.play('halt')],
+    ['pocket the key', 'listening', '', CLAUDE, 0.22, (h) => h.play('pocketKey')],
+    ['deep breath', 'working', 'build', CLAUDE, 0.6, (h) => h.play('deepBreath')],
+    ['colour sweep', 'idle', '', '#E8C547', 0.3, (h) => h.play('colourSweep', { to: CLAUDE })],
+    ['rewind', 'idle', '', CLAUDE, 0.3, (h) => h.play('rewind')],
+    ['sweat', 'idle', '', CLAUDE, 0.55, (h) => h.play('sweat')],
+    ['random dance', 'idle', '', CLAUDE, 0.55, (h) => h.play('danceFloss')],
+    ['singing', 'listening', '', CLAUDE, 1.2, (h) => h.setSinging(true, 0.8)],
+  ];
+  window.__handles = [];
+  window.__cells = cells.map((c) => c[0]);
+  const longest = Math.max(...cells.map((c) => c[4]));
+  const start = [];
+  for (const [label, mood, work, accent, key, act] of cells) {
+    const fig = document.createElement('figure');
+    const canvas = document.createElement('canvas');
+    const cap = document.createElement('figcaption');
+    cap.textContent = label;
+    fig.append(canvas, cap);
+    document.getElementById('grid').append(fig);
+    if (flat) canvas.getContext('2d');
+    const h = window.OkiAvatar.mount(canvas, { style: 'buddy', mood: 'idle', light: false });
+    if (work) h.setWork(work);
+    h.setMood(mood);
+    h.setAccent(accent);
+    window.__handles.push(h);
+    // Started so that every cell reaches its key moment together.
+    start.push({ at: longest - key, act, h, done: false });
+  }
+  /** Settles them, then plays every move up to its key moment, frame by frame. */
+  window.__play = () => {
+    for (let i = 0; i < 30; i++) window.__advance(1000 / 30);
+    const frames = Math.round(longest * 30);
+    for (let f = 0; f <= frames; f++) {
+      for (const s of start) if (!s.done && f / 30 >= s.at - 1e-6) (s.done = true), s.act(s.h);
+      window.__advance(1000 / 30);
+    }
+  };
+  /** Plays every move to its end and a little beyond, so all of them finish. */
+  window.__finish = () => {
+    for (let f = 0; f < 4 * 30; f++) window.__advance(1000 / 30);
+  };
+</script>
+</body>
+</html>

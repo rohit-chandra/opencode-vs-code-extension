@@ -54,7 +54,7 @@ The README is also the Marketplace page, so its pictures are what people see bef
 | `chat-right.png` | A real VS Code window (`npm run test:integration` or by hand). It still shows a version from before the rename to OpenHub, and the guide's caption says so |
 | `architecture.png`, `message-flow.png` | `npm run diagrams`, from `docs/diagrams/*.html` |
 
-Two more pages help when looking at a change: `test/ui/gallery.html?set=moves` (served by the UI test server, or opened from a local web server at the repository root) shows Agent Smith walking, carried and floating down, and `node test/ui/stream-bench.mjs` prints how evenly streamed text appears. Its numbers come from software rendering, so compare two builds on the same machine. For v0.21.0 the text of a stream that arrives a paragraph at a time ran about 0.25 seconds behind what had arrived (0.3 to 0.4 seconds before).
+Two more pages help when looking at a change: `test/ui/gallery.html?set=moves` (served by the UI test server, or opened from a local web server at the repository root) shows Agent Smith walking, carried and floating down, `test/ui/moves.html` shows each of his moves at its key moment (`18c-moves-buddy` in the UI tests, which is `docs/images/features/avatar-moves.png`), and `node test/ui/stream-bench.mjs` prints how evenly streamed text appears (`BENCH_AVATAR=on` with him on the message box, `BENCH_AVATAR=moves` with him playing his moves all through the stream). Its numbers come from software rendering, so compare two builds on the same machine. For v0.21.0 the text of a stream that arrives a paragraph at a time ran about 0.25 seconds behind what had arrived (0.3 to 0.4 seconds before).
 
 ## Visual Studio Marketplace
 

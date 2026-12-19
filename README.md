@@ -332,6 +332,12 @@ A new chat shows your recent sessions of this project, from every engine. One cl
   <sub>He stands on the message box, strolls along it when nothing happens, and falls asleep after two minutes (then he stops drawing and uses no CPU). Pick him up with the mouse and he floats back down under his antenna. Prefer quiet? The Agent Smith switch in the <code>/</code> menu, <code>/avatar dots</code> or <code>/avatar off</code>.</sub>
 </p>
 
+<p align="center">
+  <img src="docs/images/features/avatar-moves.png" alt="Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing" width="88%">
+  <br>
+  <sub><b>His moves.</b> A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate, and a dance when you double-click him. One at a time and never while you type; <b>Agent Smith moves</b> in the <code>/</code> menu makes them subtle or turns them off.</sub>
+</p>
+
 And there is more: **no AI co-author** on the commits and pull requests agents make, a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **status line that tells thinking from waiting** for a background command, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
 
 <br>

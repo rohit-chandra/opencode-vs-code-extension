@@ -967,6 +967,21 @@
           "default": "buddy",
           "description": "Companion style."
         },
+        "opencodeHub.avatar.moves": {
+          "type": "string",
+          "enum": [
+            "all",
+            "subtle",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Agent Smith plays short moves for what happens: a power-up when a big job starts, a shuffle when tests pass, a pratfall when they fail, a copy of himself for each running sub-agent, singing while you dictate, and more.",
+            "The short moves only: no dances, no aura and no copies of himself.",
+            "No moves; only his moods."
+          ],
+          "default": "all",
+          "description": "Agent Smith's moves (when the companion style is Agent Smith)."
+        },
         "opencodeHub.usage.statusBar": {
           "type": "boolean",
           "default": true,

@@ -1309,7 +1309,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   const sections = await t.page.$$eval('.cmd-section', (els) => els.map((e) => [e.querySelector('h3').textContent, [...e.querySelectorAll('[data-row]')].map((r) => r.dataset.row).join(' ')]));
   assert.deepEqual(sections, [
     // The mascot's switch comes first.
-    ['Companion', 'avatar avatar-style'],
+    ['Companion', 'avatar avatar-moves avatar-style'],
     ['Context', 'attach mention'],
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
@@ -1338,15 +1338,16 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
   assert.equal(await cursor(), 'avatar');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
+  await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
   assert.equal(await t.page.$eval('.cmd-filter', (el) => document.getElementById(el.getAttribute('aria-activedescendant'))?.dataset.row), 'attach');
   await t.page.keyboard.press('ArrowDown');
   await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'history');
-  for (let i = 0; i < 5; i++) await t.page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 6; i++) await t.page.keyboard.press('ArrowUp');
   assert.equal(await cursor(), 'feedback', 'the cursor wraps around');
   assert.ok(await t.page.$eval('.cmd-menu .cursor', (el) => { const r = el.getBoundingClientRect(); const l = document.querySelector('.cmd-list').getBoundingClientRect(); return r.top >= l.top && r.bottom <= l.bottom + 1; }), 'the cursor is scrolled into view');
-  for (let i = 0; i < 3; i++) await t.page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 4; i++) await t.page.keyboard.press('ArrowDown');
   assert.equal(await cursor(), 'attach');
   await t.clearPosted();
   await t.page.keyboard.press('Enter');
@@ -5025,7 +5026,7 @@ const suitesDir = path.join(root, 'test', 'ui', 'suites');
 if (existsSync(suitesDir)) {
   for (const f of readdirSync(suitesDir).filter((n) => n.endsWith('.mjs')).sort()) {
     const suite = await import(pathToFileURL(path.join(suitesDir, f)).href);
-    await suite.default({ test, open, sleep, slashMenu, menuRow, modelPopup, assert, fixtures, outDir, origin });
+    await suite.default({ test, open, sleep, slashMenu, menuRow, modelPopup, assert, fixtures, outDir, origin, browser });
   }
 }
 

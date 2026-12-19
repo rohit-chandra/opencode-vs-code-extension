@@ -69,6 +69,16 @@
     "from": 0,
     "to": 0.55
   },
+  "avatar-moves": {
+    "screenshot": "18c-moves-buddy",
+    "from": 0,
+    "to": 1
+  },
+  "avatar-moves-menu": {
+    "screenshot": "18d-moves-menu-row",
+    "from": 0.28,
+    "to": 0.54
+  },
   "awake-chip": {
     "screenshot": "84-awake-chip",
     "from": 0,

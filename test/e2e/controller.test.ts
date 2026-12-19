@@ -539,14 +539,20 @@ describe.skipIf(!bin)('ChatController with the real opencode engine', () => {
   });
 
   it('/avatar toggles the companion and writes the setting', async () => {
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy' });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'buddy', moves: 'all' });
     await controller.handleMessage({ type: 'send', text: '/avatar off' });
     expect(host.view!.avatar.enabled).toBe(false);
     expect(ctx.settings['avatar.enabled']).toBe(false);
     await controller.handleMessage({ type: 'send', text: '/avatar dots' });
-    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots' });
+    expect(host.view!.avatar).toEqual({ enabled: true, style: 'dots', moves: 'all' });
     await controller.handleMessage({ type: 'setAvatar', style: 'buddy' });
     expect(ctx.settings['avatar.style']).toBe('buddy');
+    // Agent Smith's moves: the / menu row cycles all, subtle, off; anything else reads as all.
+    await controller.handleMessage({ type: 'setAvatar', moves: 'subtle' });
+    expect(host.view!.avatar.moves).toBe('subtle');
+    expect(ctx.settings['avatar.moves']).toBe('subtle');
+    await controller.handleMessage({ type: 'setAvatar', moves: 'bogus' as never });
+    expect(ctx.settings['avatar.moves']).toBe('all');
   });
 
   it('offers Retry after a stopped reply and sends the same message again', async () => {

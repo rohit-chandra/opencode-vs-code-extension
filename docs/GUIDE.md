@@ -1202,9 +1202,40 @@ Agent Smith is a small 3D character who stands on the top edge of the message bo
 - **He strolls.** When nothing has happened for about 45 seconds he walks along the top of the message box and back: he turns, steps and swings his arms. He stops as soon as you type or a reply starts.
 - **He sleeps, and then costs nothing.** After two minutes without activity he falls asleep and stops drawing completely, so he uses no CPU until you type or a reply starts.
 - **Carry him.** Press him with the mouse and drag: you can take him anywhere in the chat. Let go and his antenna spins like a small propeller, he floats down and lands on the message box below. He stays where you put him along the box.
-- **Click him** to poke him.
+- **Click him** to poke him. **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
 - **Hide him** with the **Agent Smith** switch in the `/` menu, or `/avatar off`. **Companion style** in the same menu switches between the character and a minimal **dots** style that shows the same moods with five dots; `/avatar buddy` and `/avatar dots` do the same.
 - He is drawn with Three.js in a separate bundle that loads after the chat is usable. He stops rendering when the chat is hidden and while he sleeps, slows down when idle, and falls back to a flat drawing when WebGL is not available. With the *reduce motion* setting he neither strolls nor floats: he stays put, and a drop puts him straight back on the box.
+
+#### His moves
+
+On top of his moods Agent Smith has short moves for the moments worth noticing. Each plays once, for one to three seconds, and then he is back to what he was doing.
+
+![Agent Smith's sixteen moves: power-up, afterimages, aura levels, victory shuffle, big dance, commit, launch, pratfall, halt, pocket the key, deep breath, colour sweep, rewind, sweat, random dance and singing](images/features/avatar-moves.png)
+
+| When | Agent Smith |
+|---|---|
+| A big job starts: goal mode starts, an approved plan starts running, or a turn starts at the model's highest effort | **Power-up**: crouches and charges with crackles, then bursts up with a ring on the floor, shades on |
+| Sub-agents are running | **Afterimages**: a see-through copy of him beside him for each running agent (up to four), typing along. Each zips back into him when its agent reports |
+| 3 or more agents run at once | **Aura**: a glow and a ring on the floor around him. At 6 or more a second ring, orbs that circle him and rising sparks |
+| Tests pass | **Victory shuffle**: side steps, an arm pump, a spin and a tick |
+| A turn longer than five minutes ends well, or a goal is reached | **Big dance**: a moonwalk, two spins and confetti |
+| A commit is made | **Commit**: points at a small branch beside his head as a new dot joins it |
+| A push, or a pull request opened | **Launch**: throws a glowing packet off to the top right |
+| Tests or a build fail | **Pratfall**: trips, lands on his back with stars round his head, and hops up again |
+| The command guard stops a command | **Halt**: holds up a hand behind a shield |
+| A secret is caught in the message box and saved | **Pocket the key**: catches a key and tucks it away |
+| The conversation is compacted | **Deep breath**: floats up cross-legged while rings close in |
+| You switch the model or the engine | **Colour sweep**: a spin while a ring runs up him in the new model's colour, which he takes as it passes |
+| You rewind or fork | **Rewind**: spins backwards |
+| A budget warning | **Sweat**: a glance at the box and one big drop |
+| You double-click him | **Random dance**: the robot, the twist or the floss |
+| You dictate and speak | **Singing**: a mic at his mouth that glows with your voice, and notes. He sings only while you speak (with a short hold between words) and is back to listening in the pauses and when the recording stops |
+
+They have manners: one move at a time, at least 8 seconds between two (a newer one waits its turn, and is dropped if it waits more than 10 seconds), at most one dance per turn, and none while you type, while the chat is hidden behind a panel, while he sleeps or while you carry him. A double-click dance skips the 8 seconds. With *reduce motion* he plays none of them.
+
+**Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles through **All**, **Subtle** (the short moves only: no dances, no aura and no copies of him) and **Off**; it is the setting `opencodeHub.avatar.moves`. The moves are for the character: the dots style has none. Without WebGL the flat drawing plays simpler versions: his pose, the copies and the floor glow, the mic, but not the props around him.
+
+What he reacts to comes from what the engine reports. Tests, builds, commits and pushes are read from the commands an agent runs, so they work with every engine that reports its commands (opencode, Claude Code, Codex; Direct BYOK and Copilot run no commands of their own). A compaction counts when you run `/compact`, and when the engine compacts by itself where it says so (Claude Code, OpenCode 2).
 
 The character is an original design made for this project. Its name is a nod to the film *The Matrix*; the project is not affiliated with it.
 
@@ -1314,6 +1345,7 @@ The time between "CLI ready" and "first text" is the model itself. `/doctor` sho
 | `opencodeHub.sessions.autoName` | `true` | Name a new session once, after its first reply: the engine's own name, else a title from the session's model (one small extra request), else your first message, tidied. Off: the first 60 characters of the first message (see [Session names](#session-names)) |
 | `opencodeHub.suggestNext` | `true` | After a turn that did work and left something undone, show one **Suggested next** task under the answer (one small extra request). See [Suggested next](#suggested-next) |
 | `opencodeHub.avatar.enabled`, `.style` | `true`, `buddy` | Agent Smith on/off, and `buddy` (the character) or `dots` |
+| `opencodeHub.avatar.moves` | `all` | Agent Smith's moves: `all`, `subtle` (no dances, aura or copies of him) or `off`. See [His moves](#his-moves) |
 | `opencodeHub.chat.zoom` | `1` | Text size of the chat, from `0.8` to `1.6` |
 | `opencodeHub.chat.providerColors` | `true` | Colour the chat by the model's maker (Claude orange, OpenAI green, …) |
 | `opencodeHub.chat.htmlPreview` | `true` | Draw `html-preview` blocks in the chat and offer **Preview** on HTML and SVG code blocks |

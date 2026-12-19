@@ -1,5 +1,6 @@
 import type { NewFeature } from './newFeatures';
 import type { GitAction, GitAttributionView } from './gitAttribution';
+import type { MovesSetting } from './avatarMoves';
 import type { AttentionEvent, AttentionItem, NotifyLevel, NotifySettings } from './attention';
 import type { ChangesState } from './changes';
 import type { CompareAction, CompareRun, CompareState } from './compare';
@@ -88,7 +89,10 @@ export interface ViewState {
   scheduled: ScheduledMessage[];
   sessionUsage: SessionUsage | undefined;
   usage: UsageSummary | undefined;
-  avatar: { enabled: boolean; style: AvatarStyle };
+  /** `moves`: `opencodeHub.avatar.moves` (see `src/shared/avatarMoves.ts`); absent means all. */
+  avatar: { enabled: boolean; style: AvatarStyle; moves?: MovesSetting };
+  /** Something the companion shows that the rest of the state does not say: a rewind or fork, a compaction. Its `nonce` goes up each time. */
+  companionCue: { kind: 'rewind' | 'compact'; nonce: number } | undefined;
   /** Tint the chat's frame with the colour of the model's provider (Claude orange, OpenAI green, …). */
   providerColors: boolean;
   /** The file open in the editor (and its selected lines), offered as context with one click. */
@@ -326,7 +330,7 @@ export type WebviewToHost =
   | { type: 'insertCode'; text: string }
   /** Save a rendered preview as a self-contained HTML file. */
   | { type: 'saveHtml'; html: string }
-  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle }
+  | { type: 'setAvatar'; enabled?: boolean; style?: AvatarStyle; moves?: MovesSetting }
   | { type: 'moveView'; to: 'left' | 'right' | 'editor' }
   | { type: 'zoom'; delta: number }
   | { type: 'manageProviders' }

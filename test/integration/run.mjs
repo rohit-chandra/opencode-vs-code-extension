@@ -186,17 +186,18 @@ async function warmOpencode() {
       child.on('exit', () => reject(new Error('exited')));
     });
     await fetch(`${url}/config?directory=${encodeURIComponent(dir)}`, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
-    // Done when the folder has stopped growing for two looks in a row, and the server answers.
-    let last = -1;
-    let still = 0;
-    while (Date.now() - started < 150_000 && still < 2) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const n = count(configDir);
-      still = n > 0 && n === last ? still + 1 : 0;
-      last = n;
+    // Done when npm has written its lock file (it does that last) and opencode answers quickly again.
+    const done = () => existsSync(path.join(configDir, 'package-lock.json')) && existsSync(path.join(configDir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'));
+    while (Date.now() - started < 240_000 && !done()) await new Promise((r) => setTimeout(r, 1000));
+    let quick = 0;
+    while (Date.now() - started < 300_000 && quick < 2) {
+      const t = Date.now();
+      const ok = await fetch(`${url}/mcp?directory=${encodeURIComponent(dir)}`, { signal: AbortSignal.timeout(60_000) }).then((r) => r.ok, () => false);
+      quick = ok && Date.now() - t < 1000 ? quick + 1 : 0;
+      if (quick < 2) await new Promise((r) => setTimeout(r, 1000));
     }
-    await fetch(`${url}/mcp?directory=${encodeURIComponent(dir)}`, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
-    console.log(`opencode warmed up in ${Math.round((Date.now() - started) / 1000)} s (${last} files in its config folder)`);
+    const last = count(configDir);
+    console.log(`opencode warmed up in ${Math.round((Date.now() - started) / 1000)} s (${last} files in its config folder, ${done() ? 'install finished' : 'install NOT finished'})`);
   } catch (err) {
     console.log(`opencode warm-up skipped: ${err?.message ?? err}`);
   } finally {

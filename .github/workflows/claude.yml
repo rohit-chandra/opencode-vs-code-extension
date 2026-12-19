@@ -209,9 +209,11 @@ jobs:
       - name: Claude answers
         if: steps.setup.outputs.ready == 'true'
         uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only gh calls the feature-scout skill makes (issue view, pr list)
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           include_comments_by_actor: '${{ github.repository_owner }},claude[bot]'
           claude_args: |
             --max-turns 80
-            --allowedTools "Bash(npm ci),Bash(npm run lint),Bash(npm run typecheck),Bash(npm test),Bash(npm test:*),Bash(npm run test:unit),Bash(npm run build),Bash(npx vitest run:*),Bash(npm version patch --no-git-tag-version)"
+            --allowedTools "Bash(npm ci),Bash(npm run lint),Bash(npm run typecheck),Bash(npm test),Bash(npm test:*),Bash(npm run test:unit),Bash(npm run build),Bash(npx vitest run:*),Bash(npm version patch --no-git-tag-version),Bash(git log:*),Bash(gh issue view:*),Bash(gh pr list:*)"

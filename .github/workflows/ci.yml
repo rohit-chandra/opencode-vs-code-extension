@@ -8,17 +8,18 @@ permissions:
 
 jobs:
   integration:
-    name: hang ${{ matrix.variant }} ${{ matrix.n }}
+    name: hang ${{ matrix.ref }} ${{ matrix.n }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        variant: [main, asis, noexit]
+        ref: [main, 3b0e6e8, d3c247a, ac6c2a9]
         n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.variant == 'main' && 'main' || github.ref }}
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -26,7 +27,12 @@ jobs:
       - run: npm ci
       - run: npm install -g opencode-ai
       - run: npm run build
+      - name: Watch processes
+        run: |
+          nohup sh -c 'while sleep 3; do echo "== $(date +%T)"; ps -eo pid,ppid,stat,pcpu,rss,etime,args --sort=pid | grep -E "opencode|mock|git " | grep -v grep | cut -c1-220; done' > /tmp/ps.log 2>&1 &
       - run: xvfb-run -a npm run test:integration
         env:
           VSCODE_VERSION: stable
-          HANG_VARIANT: ${{ matrix.variant }}
+      - name: Processes around the hang
+        if: failure()
+        run: cat /tmp/ps.log | tail -400

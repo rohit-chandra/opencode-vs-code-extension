@@ -25,7 +25,7 @@ A push that does not change the version releases nothing. To see what happened, 
 
 **Status:** listed as [rohit-chandra.openhub-voice](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice) since v0.1.0 (19 December 2026), published by **Release OpenHub Voice** with Trusted Publishing. A policy names one workflow file, so the publisher page has a second policy, *Voice release workflow*, with **Workflow** `release-voice.yml` (the other fields as for `release.yml`, below). The first run failed before that policy existed; the release was sent again with **Run workflow → Publish again**, which publishes an existing release without rebuilding it.
 
-Still to do: try the microphone once on Windows, macOS and from a WSL window. Dictation from a real microphone was never run before the first release (see `voice/README.md`).
+Still to do: try the microphone once on Windows, macOS and from a WSL window. The same goes for v0.1.2's speech gate and options file (`onnxruntime.conf`): tested end to end with the real models on Linux with a WAV in place of the microphone, not yet with a real one; `node voice/scripts/bench.mjs` shows what a second of dictation costs on a machine. Dictation from a real microphone was never run before the first release (see `voice/README.md`).
 
 ### Prices that update themselves
 

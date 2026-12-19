@@ -27,7 +27,7 @@ import {
 } from './contract';
 import type { EngineLike } from './engineProcess';
 import type { FromChild, ModelLoad } from './engine/protocol';
-import { MODELS, chooseModel, languageFits, modelDir, recognitionThreads, tokeniseHotwords, vadPath } from './models';
+import { MODELS, ORT_CONFIG, ORT_CONFIG_FILE, chooseModel, cpuProvider, languageFits, modelDir, recognitionThreads, tokeniseHotwords, vadPath } from './models';
 import type { ModelStore } from './store';
 
 export interface VoiceOptions {
@@ -59,6 +59,9 @@ interface Session {
   silenceTimer?: NodeJS.Timeout;
   totalTimer?: NodeJS.Timeout;
   fallbackDecided: boolean;
+  /** The engine answered `loaded`: the model (and the options file) were accepted. */
+  loaded: boolean;
+  usedOptions: boolean;
   byok?: { cfg: ByokConfig; abort: AbortController; next: number; results: Map<number, string | Error>; pending: Set<Promise<void>> };
   flushed?: () => void;
   started?: (m: FromChild) => void;
@@ -71,12 +74,15 @@ export class Voice {
   private testing = false;
   private waiters: ((m: FromChild) => void)[] = [];
   private readonly limits: typeof LIMITS;
+  /** The engine ended while loading a model with the options file: the next recordings go without it. */
+  private optionsBroken = false;
 
   constructor(private readonly o: VoiceOptions) {
     this.limits = { ...LIMITS, ...o.limits };
     o.engine.onMessage((m) => this.onChild(m));
     o.engine.onExit((detail) => {
       const s = this.session;
+      if (s && s.usedOptions && !s.loaded) this.optionsBroken = true;
       if (s) void this.end(s, 'error', false, `The speech engine stopped unexpectedly (${detail}).`, true);
     });
   }
@@ -146,7 +152,7 @@ export class Voice {
     }
 
     const rid = ++this.rid;
-    const s: Session = { sessionId: args.sessionId, rid, args, model, finalText: '', partial: '', startedAt: Date.now(), stopping: false, fallbackDecided: !args.autoFallback || model === 'moonshine-en' || args.source === 'byok' };
+    const s: Session = { sessionId: args.sessionId, rid, args, model, finalText: '', partial: '', startedAt: Date.now(), stopping: false, fallbackDecided: !args.autoFallback || model === 'moonshine-en' || args.source === 'byok', loaded: false, usedOptions: false };
     if (args.source === 'byok' && args.byok) s.byok = { cfg: args.byok, abort: new AbortController(), next: 0, results: new Map(), pending: new Set() };
     this.session = s;
     this.o.engine.busy();
@@ -156,12 +162,14 @@ export class Voice {
       this.clear(s);
       return toFailure(e, 'internal');
     }
+    const options = await this.optionsFile();
+    s.usedOptions = !!options;
     try {
       const answer = await new Promise<FromChild>((resolve, reject) => {
         s.started = resolve;
         const t = setTimeout(() => reject(new Error('The microphone did not open within 10 seconds.')), this.o.startTimeoutMs ?? 10_000);
         t.unref?.();
-        this.o.engine.send({ t: 'start', rid, mode: args.source, model: load, language: args.language, hotwordsFile, vadPath: this.o.store.hasVad() ? vadPath(this.o.root) : undefined, threads: recognitionThreads(os.cpus().length) });
+        this.o.engine.send({ t: 'start', rid, mode: args.source, model: load, language: args.language, hotwordsFile, vadPath: this.o.store.hasVad() ? vadPath(this.o.root) : undefined, threads: recognitionThreads(os.cpus().length), provider: cpuProvider(options) });
       });
       s.started = undefined;
       if (answer.t === 'startFailed') {
@@ -213,6 +221,25 @@ export class Voice {
     const file = path.join(dir, `${model}-${createHash('sha256').update(body).digest('hex').slice(0, 16)}.txt`);
     if (!existsSync(file)) await fsp.writeFile(file, body);
     return file;
+  }
+
+  /**
+   * The onnxruntime options file (no thread spinning), written once into the storage folder.
+   * sherpa-onnx ends the process when it cannot read the file it was given, so it is only named
+   * when it is there, and never again after the engine ended while loading with it.
+   */
+  private async optionsFile(): Promise<string | undefined> {
+    if (this.optionsBroken) return undefined;
+    const file = path.join(this.o.root, ORT_CONFIG_FILE);
+    try {
+      if (!existsSync(file) || readFileSync(file, 'utf8') !== ORT_CONFIG) {
+        await fsp.mkdir(this.o.root, { recursive: true });
+        await fsp.writeFile(file, ORT_CONFIG);
+      }
+      return file;
+    } catch {
+      return undefined;
+    }
   }
 
   private ask(msg: Parameters<EngineLike['send']>[0], answer: FromChild['t'], timeoutMs: number): Promise<FromChild> {
@@ -272,6 +299,9 @@ export class Voice {
         return;
       case 'segment':
         this.sendSegment(s, m.seq, m.wav);
+        return;
+      case 'loaded':
+        s.loaded = true;
         return;
       case 'speed':
         this.checkSpeed(s, m.audioSec, m.decodeSec);

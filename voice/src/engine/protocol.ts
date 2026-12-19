@@ -21,6 +21,8 @@ export interface StartMsg {
   hotwordsFile?: string;
   vadPath?: string;
   threads: number;
+  /** sherpa-onnx provider string (`cpu` or `cpu:<options file>`). */
+  provider?: string;
 }
 
 export type ToChild =
@@ -49,7 +51,7 @@ export type FromChild =
 
 /** Main thread of the child → recogniser thread. */
 export type ToWorker =
-  | { t: 'begin'; rid: number; mode: 'local' | 'byok'; model?: ModelLoad; language?: string; hotwordsFile?: string; vadPath?: string; threads: number }
+  | { t: 'begin'; rid: number; mode: 'local' | 'byok'; model?: ModelLoad; language?: string; hotwordsFile?: string; vadPath?: string; threads: number; provider?: string }
   | { t: 'switch'; rid: number; model: ModelLoad }
   | { t: 'audio'; rid: number; samples: Float32Array; sampleRate: number }
   | { t: 'end'; rid: number; cancel: boolean };

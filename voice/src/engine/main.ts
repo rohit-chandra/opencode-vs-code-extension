@@ -5,7 +5,7 @@
 
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { LevelMeter, rmsToLevel } from '../audio';
+import { Batcher, LevelMeter, rmsToLevel } from '../audio';
 import { CaptureError, openCapture, probeMic, type CaptureHandle } from './capture';
 import type { FromChild, ToChild, ToWorker } from './protocol';
 
@@ -35,6 +35,8 @@ interface Rec {
   rid: number;
   capture?: CaptureHandle;
   meter: LevelMeter;
+  batch: Batcher;
+  sampleRate: number;
   zeroSince: number;
   anyNonZero: boolean;
   stopping: boolean;
@@ -57,10 +59,10 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
     toWorker({ t: 'end', rid: current.rid, cancel: true });
     current = undefined;
   }
-  const r: Rec = { rid: m.rid, meter: new LevelMeter(30), zeroSince: Date.now(), anyNonZero: false, stopping: false };
+  const r: Rec = { rid: m.rid, meter: new LevelMeter(30), batch: new Batcher(0.1), sampleRate: 16000, zeroSince: Date.now(), anyNonZero: false, stopping: false };
   current = r;
   // Load the model first: audio that arrives while it loads waits in the thread's queue.
-  toWorker({ t: 'begin', rid: m.rid, mode: m.mode, model: m.model, language: m.language, hotwordsFile: m.hotwordsFile, vadPath: m.vadPath, threads: m.threads });
+  toWorker({ t: 'begin', rid: m.rid, mode: m.mode, model: m.model, language: m.language, hotwordsFile: m.hotwordsFile, vadPath: m.vadPath, threads: m.threads, provider: m.provider });
   try {
     r.capture = await openCapture({
       onData: (samples, sampleRate) => {
@@ -75,8 +77,10 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
             send({ t: 'micError', rid: r.rid, code: 'denied', message: 'The microphone sends only silence. On macOS, allow Visual Studio Code in System Settings > Privacy & Security > Microphone, then restart VS Code.' });
           }
         }
-        const copy = Float32Array.from(samples);
-        toWorker({ t: 'audio', rid: r.rid, samples: copy, sampleRate }, [copy.buffer]);
+        // The device's buffer is reused after this call, so the batch keeps its own copy.
+        r.sampleRate = sampleRate;
+        const out = r.batch.push(Float32Array.from(samples), sampleRate);
+        if (out) toWorker({ t: 'audio', rid: r.rid, samples: out, sampleRate }, [out.buffer as ArrayBuffer]);
       },
       // A device reports errors while it is being closed; the recording has already ended by then.
       onError: (code, message) => {
@@ -105,6 +109,9 @@ async function stop(rid: number, cancel: boolean): Promise<void> {
   }
   r.stopping = true;
   await closeCapture(r);
+  // The last tenth of a second is still waiting in the batch.
+  const rest = cancel ? undefined : r.batch.flush();
+  if (rest) toWorker({ t: 'audio', rid, samples: rest, sampleRate: r.sampleRate }, [rest.buffer as ArrayBuffer]);
   toWorker({ t: 'end', rid, cancel });
 }
 

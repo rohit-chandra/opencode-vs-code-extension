@@ -7,7 +7,7 @@ OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed 
 ## What it records, and when
 
 - **Only while you dictate.** Recording starts when you press OpenHub's microphone button and stops when you press it again, cancel, send, or hide the chat. It also stops by itself after **60 seconds without a recognised word** and after **10 minutes** in total.
-- **Nothing is saved.** Audio stays in memory while it is turned into text and is then dropped. No recording, transcript or log of what you said is written to disk.
+- **Nothing is saved.** Audio stays in memory while it is turned into text and is then dropped. No recording, transcript or log of what you said is written to disk. (The storage folder holds the models you downloaded and `onnxruntime.conf`, two fixed lines of options for the speech engine.)
 - The microphone test in OpenHub's settings records 3 seconds and reports only how loud it was.
 
 ## Where the audio goes
@@ -28,7 +28,7 @@ Models are not part of this extension. You download the one you want from OpenHu
 | Nemotron Speech Streaming 0.6B (560 ms, int8) | English, the default. Punctuation and capitals, streams words as you speak. About 1 GB of memory while loaded. | 464 MB | [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). *Licensed by NVIDIA Corporation under the NVIDIA Open Model License.* |
 | Nemotron 3.5 ASR Streaming 0.6B (560 ms, int8) | About 80 other languages, chosen in OpenHub or detected automatically | 475 MB | [OpenMDW License Agreement 1.1](https://github.com/OpenMDW/openmdw) |
 | Moonshine Tiny (quantised) | English on slow or low-memory computers (about 200 MB of memory); OpenHub can switch to it by itself when Nemotron cannot keep up | 30 MB | [MIT](https://github.com/moonshine-ai/moonshine/blob/main/LICENSE) (English models) |
-| Silero VAD | Finding pauses, for Moonshine and BYOK | 0.6 MB | [MIT](https://github.com/snakers4/silero-vad/blob/master/LICENSE) |
+| Silero VAD | Finding pauses: for Moonshine and BYOK, and so that Nemotron only works while you speak | 0.6 MB | [MIT](https://github.com/snakers4/silero-vad/blob/master/LICENSE) |
 
 Recognition runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which ships inside the extension with ONNX Runtime. See `THIRD_PARTY_NOTICES.txt`.
 
@@ -91,6 +91,14 @@ VOICE_MODELS=/path/to/unpacked/models npm run test:voice:e2e
 npm run package:voice -- --target linux-x64   # voice/out/openhub-voice-linux-x64-<version>.vsix
 ```
 
+What dictation costs on a computer (processor seconds for each second of dictation, per model and thread count; add `--old` to compare with how 0.1.1 ran):
+
+```bash
+npm run build:voice && node voice/scripts/bench.mjs --models /path/to/unpacked/models
+```
+
+It plays a clip that is a little under half speech through the real recogniser thread at real-time pace. Real-time pace matters: the cost of threads that wait between pieces of audio does not show at full speed.
+
 `VOICE_MODELS` is a folder holding the unpacked model folders (as named in the release) and `silero_vad.onnx`; each suite skips when its model is missing. The end-to-end tests run the real engine process with a WAV file played at real-time pace in place of the microphone (`OPENHUB_VOICE_TEST_WAV`, read only by the test capture source) and BYOK against a server on 127.0.0.1.
 
-How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.
+How it is built: `src/extension.ts` registers the commands; `src/voice.ts` runs a recording; `src/engine/main.ts` is a child process forked with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`), which owns the microphone (`src/engine/capture.ts`) and a worker thread running sherpa-onnx (`src/engine/recognizer.ts`), so a crash in native code ends only that process. Audio goes to that thread in pieces of a tenth of a second (`Batcher`). In front of the streaming models a `SpeechGate` (`src/audio.ts`, Silero VAD) lets through only speech with 0.64 s before it and 2 s after it, because those models cost as much for silence as for speech; and onnxruntime runs without thread spinning (`ORT_CONFIG` in `src/models.ts`, handed to sherpa-onnx as `cpu:<file>`; `voice.ts` stops naming the file if the engine ever ends while loading with it). Downloads stream to disk in the extension host (so VS Code's proxy settings apply) and are unpacked in another child process.

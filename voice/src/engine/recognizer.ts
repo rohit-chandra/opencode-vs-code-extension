@@ -9,11 +9,13 @@
 //   with sherpa's LinearResampler first;
 // - never reset on endpoints during one recording (that ate the first word of the next phrase):
 //   the text keeps growing and GrowingText splits it into final and partial;
+// - a streaming model works as hard on silence as on speech, so a SpeechGate (Silero VAD) lets
+//   only speech and its edges through to it;
 // - `enableExternalBuffer = false` wherever sherpa hands back audio (Electron refuses external buffers).
 
 import { parentPort } from 'node:worker_threads';
-import { GrowingText, SAMPLE_RATE, Segmenter, encodeWav, type VadLike } from '../audio';
-import { moonshineConfig, onlineConfig, vadConfig } from '../models';
+import { GrowingText, SAMPLE_RATE, Segmenter, SpeechGate, encodeWav, type VadLike } from '../audio';
+import { GATE_THRESHOLD, moonshineConfig, onlineConfig, vadConfig } from '../models';
 import { nativeModule } from './capture';
 import type { FromChild, ModelLoad, ToWorker } from './protocol';
 
@@ -75,8 +77,10 @@ interface Run {
   threads: number;
   hotwordsFile?: string;
   vadPath?: string;
+  provider: string;
   // online
   on?: { rec: OnlineRecognizer; stream: OnlineStream };
+  gate?: SpeechGate;
   growing: GrowingText;
   lastPartial: string;
   // offline / byok
@@ -93,11 +97,11 @@ interface Run {
 
 let run: Run | undefined;
 
-function getVad(file: string, maxSpeech: number): VadLike {
-  const key = `${file}|${maxSpeech}`;
+function getVad(file: string, maxSpeech: number, threshold = 0.5): VadLike {
+  const key = `${file}|${maxSpeech}|${threshold}`;
   let v = vads.get(key);
   if (!v) {
-    v = new (lib().Vad)(vadConfig(file, maxSpeech), 60);
+    v = new (lib().Vad)(vadConfig(file, maxSpeech, threshold), 60);
     vads.set(key, v);
   }
   v.reset();
@@ -107,10 +111,10 @@ function getVad(file: string, maxSpeech: number): VadLike {
 function load(r: Run, model: ModelLoad): void {
   const t0 = Date.now();
   if (model.kind === 'online-transducer') {
-    const key = `${model.dir}|${r.threads}|${r.hotwordsFile ?? ''}`;
+    const key = `${model.dir}|${r.threads}|${r.hotwordsFile ?? ''}|${r.provider}`;
     let o = online.get(key);
     if (!o) {
-      const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, r.threads, r.hotwordsFile));
+      const rec = new (lib().OnlineRecognizer)(onlineConfig(model.dir, r.threads, r.hotwordsFile, r.provider));
       o = { rec, stream: rec.createStream() };
       online.set(key, o);
     }
@@ -118,18 +122,21 @@ function load(r: Run, model: ModelLoad): void {
     if (model.perStreamLanguage) o.stream.setOption('language', r.language && r.language !== 'auto' ? r.language : 'auto');
     if (model.leadSilenceSec > 0) o.stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: new Float32Array(Math.round(SAMPLE_RATE * model.leadSilenceSec)) });
     r.on = o;
+    // Without the pause detector's file (an install from before it was fetched) everything is decoded, as before.
+    r.gate = r.vadPath ? new SpeechGate(getVad(r.vadPath, 20, GATE_THRESHOLD)) : undefined;
     r.off = undefined;
     r.seg = undefined;
   } else {
-    const key = `${model.dir}|${r.threads}`;
+    const key = `${model.dir}|${r.threads}|${r.provider}`;
     let rec = offline.get(key);
     if (!rec) {
-      rec = new (lib().OfflineRecognizer)(moonshineConfig(model.dir, r.threads));
+      rec = new (lib().OfflineRecognizer)(moonshineConfig(model.dir, r.threads, r.provider));
       offline.set(key, rec);
     }
     if (!r.vadPath) throw new Error('The voice activity model (silero_vad.onnx) is missing. Download the model again.');
     r.off = rec;
     r.on = undefined;
+    r.gate = undefined;
     r.seg = new Segmenter(getVad(r.vadPath, 20));
   }
   r.model = model;
@@ -171,14 +178,23 @@ function feed(r: Run, samples: Float32Array): void {
     for (const seg of r.seg?.push(samples) ?? []) post({ t: 'segment', rid: r.rid, seq: r.seq++, wav: encodeWav(seg.samples), startSec: seg.startSec });
   } else if (r.on) {
     const { rec, stream } = r.on;
-    stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
-    while (rec.isReady(stream)) rec.decode(stream);
-    const out = r.growing.update(rec.getResult(stream).text, rec.isEndpoint(stream));
-    if (out.final) post({ t: 'final', rid: r.rid, text: out.final });
-    if (out.partial !== r.lastPartial) {
-      r.lastPartial = out.partial;
-      post({ t: 'partial', rid: r.rid, text: out.partial });
+    // In silence the gate hands back nothing and the model is left alone.
+    const heard = r.gate ? r.gate.push(samples) : samples;
+    if (heard) {
+      stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: heard });
+      while (rec.isReady(stream)) rec.decode(stream);
+      const out = r.growing.update(rec.getResult(stream).text, rec.isEndpoint(stream));
+      if (out.final) post({ t: 'final', rid: r.rid, text: out.final });
+      if (out.partial !== r.lastPartial) {
+        r.lastPartial = out.partial;
+        post({ t: 'partial', rid: r.rid, text: out.partial });
+      }
+      // "Can it keep up" compares the work with the audio the model was given, not with the silence it skipped.
+      r.audioSec += heard.length / SAMPLE_RATE;
+      r.decodeSec += now() - t0;
+      speed(r);
     }
+    return;
   } else if (r.off && r.seg) {
     const done = r.seg.push(samples);
     for (const seg of done) {
@@ -230,6 +246,7 @@ function finish(r: Run, cancel: boolean): number {
       if (rest) post({ t: 'final', rid: r.rid, text: rest });
     }
     rec.reset(stream);
+    r.gate?.reset();
   } else if (r.off && r.seg) {
     if (!cancel)
       for (const seg of r.seg.flush()) {
@@ -253,6 +270,7 @@ port.on('message', (m: ToWorker) => {
         threads: m.threads,
         hotwordsFile: m.hotwordsFile,
         vadPath: m.vadPath,
+        provider: m.provider ?? 'cpu',
         growing: new GrowingText(),
         lastPartial: '',
         sinceLastPartial: 0,

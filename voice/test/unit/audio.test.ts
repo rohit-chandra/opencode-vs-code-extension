@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GrowingText, LevelMeter, Segmenter, decodeWav, encodeWav, joinText, rmsToLevel, s16leToFloat, shouldFallBack, toFloat32, toMono, type VadLike } from '../../src/audio';
+import { Batcher, GrowingText, LevelMeter, Segmenter, SpeechGate, decodeWav, encodeWav, joinText, rmsToLevel, s16leToFloat, shouldFallBack, toFloat32, toMono, type VadLike } from '../../src/audio';
 
 describe('level meter', () => {
   it('maps RMS from -60 dBFS (0) to 0 dBFS (1)', () => {
@@ -179,6 +179,95 @@ describe('segmentation by pauses', () => {
     expect(cur.length / 16000).toBeLessThanOrEqual(1.6);
     seg.push(silence(0.5));
     expect(seg.currentSpeech()).toBeUndefined();
+  });
+});
+
+describe('speech gate: the streaming model only gets speech and its edges', () => {
+  const chunk = (fill: number) => new Float32Array(1600).fill(fill); // 100 ms
+  const total = (parts: (Float32Array | undefined)[]) => parts.reduce((n, p) => n + (p?.length ?? 0), 0);
+
+  it('hands on nothing in silence', () => {
+    const gate = new SpeechGate(new FakeVad());
+    const out = Array.from({ length: 50 }, () => gate.push(chunk(0)));
+    expect(out.every((o) => o === undefined)).toBe(true);
+    expect(gate.open).toBe(false);
+  });
+
+  it('opens with the audio from before the voice was heard, so the first word is whole', () => {
+    const gate = new SpeechGate(new FakeVad());
+    for (let i = 0; i < 20; i++) gate.push(chunk(0)); // 2 s of silence
+    const quietStart = chunk(0.01); // the soft start of a word, below the detector's threshold
+    expect(gate.push(quietStart)).toBeUndefined();
+    const first = gate.push(chunk(0.5)) as Float32Array;
+    expect(gate.open).toBe(true);
+    // About 0.64 s of pre-roll plus this chunk, ending with the quiet start and then the speech.
+    expect(first.length).toBeGreaterThanOrEqual(1600 + 0.64 * 16000);
+    expect(first.length).toBeLessThanOrEqual(1600 + 0.8 * 16000);
+    expect(first[first.length - 1]).toBeCloseTo(0.5);
+    expect(first[first.length - 1601]).toBeCloseTo(0.01);
+  });
+
+  it('passes speech on unchanged while open, and stays open for 2 s of trailing silence', () => {
+    const gate = new SpeechGate(new FakeVad());
+    gate.push(chunk(0.5));
+    const mid = chunk(0.5);
+    expect(gate.push(mid)).toBe(mid);
+    const after = Array.from({ length: 40 }, () => gate.push(chunk(0))); // 4 s of silence
+    const passed = total(after) / 16000;
+    expect(passed).toBeGreaterThanOrEqual(1.9);
+    expect(passed).toBeLessThanOrEqual(2.3);
+    expect(gate.open).toBe(false);
+    expect(after[39]).toBeUndefined();
+  });
+
+  it('a short pause between two sentences does not close it', () => {
+    const gate = new SpeechGate(new FakeVad());
+    const out = [gate.push(chunk(0.5)), ...Array.from({ length: 10 }, () => gate.push(chunk(0))), gate.push(chunk(0.5))];
+    expect(out.every((o) => o !== undefined)).toBe(true);
+    expect(total(out)).toBe(12 * 1600);
+  });
+
+  it('does not let the detector pile up segments, and starts closed again after a reset', () => {
+    const vad = new FakeVad();
+    const gate = new SpeechGate(vad);
+    for (let n = 0; n < 5; n++) {
+      gate.push(chunk(0.5));
+      for (let i = 0; i < 5; i++) gate.push(chunk(0));
+    }
+    expect(vad.isEmpty()).toBe(true);
+    gate.reset();
+    expect(gate.open).toBe(false);
+    expect(gate.push(chunk(0))).toBeUndefined();
+  });
+});
+
+describe('batches of audio', () => {
+  it('joins 10 ms chunks into pieces of at least 100 ms, in order, losing nothing', () => {
+    const b = new Batcher(0.1);
+    const out: Float32Array[] = [];
+    for (let i = 0; i < 100; i++) {
+      const o = b.push(new Float32Array(480).fill(i), 48000);
+      if (o) out.push(o);
+    }
+    expect(out.length).toBe(10);
+    expect(out.every((o) => o.length === 4800)).toBe(true);
+    expect(out[0][0]).toBe(0);
+    expect(out[0][4799]).toBe(9);
+    expect(out[9][4799]).toBe(99);
+  });
+
+  it('flush gives the rest once, in a buffer of its own', () => {
+    const b = new Batcher(0.1);
+    const src = new Float32Array(160).fill(0.25);
+    expect(b.push(src, 16000)).toBeUndefined();
+    const rest = b.flush() as Float32Array;
+    expect(rest.length).toBe(160);
+    expect(rest.buffer).not.toBe(src.buffer);
+    expect(b.flush()).toBeUndefined();
+  });
+
+  it('a chunk that is long enough goes through at once', () => {
+    expect(new Batcher(0.1).push(new Float32Array(3200), 16000)?.length).toBe(3200);
   });
 });
 

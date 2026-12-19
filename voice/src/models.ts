@@ -142,8 +142,23 @@ export function languageFits(id: ModelId, language: string | undefined): boolean
 /** onnxruntime threads: 2 was clearly faster than 1 on a 2-core machine; more than 4 does not help. */
 export const recognitionThreads = (cpus: number): number => (cpus <= 1 ? 1 : Math.max(2, Math.min(4, Math.floor(cpus / 2))));
 
+/**
+ * onnxruntime's worker threads keep a core busy for a while after each piece of work, waiting for
+ * the next one ("spinning"). Dictation hands them work for a fraction of every second, so that
+ * wait is most of what they do: measured with Nemotron on 2 threads, 1.12 s of CPU for each second
+ * of speech with spinning, 0.76 s without, at the same speed. sherpa-onnx reads onnxruntime
+ * session options from a file named after the provider (`cpu:<file>`), `SessionConfig.` lines.
+ */
+export const ORT_CONFIG_FILE = 'onnxruntime.conf';
+export const ORT_CONFIG = ['SessionConfig.session.intra_op.allow_spinning=0', 'SessionConfig.session.inter_op.allow_spinning=0', ''].join('\n');
+/** The provider string for a model config: with the options file when there is one. */
+export const cpuProvider = (configFile?: string): string => (configFile ? `cpu:${configFile}` : 'cpu');
+
+/** The speech gate listens a little more keenly than the pause detector: a missed quiet word is worse than some extra work. */
+export const GATE_THRESHOLD = 0.4;
+
 /** The sherpa-onnx `OnlineRecognizer` config for a transducer model (plain object). */
-export function onlineConfig(dir: string, threads: number, hotwordsFile?: string): Record<string, unknown> {
+export function onlineConfig(dir: string, threads: number, hotwordsFile?: string, provider = 'cpu'): Record<string, unknown> {
   return {
     featConfig: { sampleRate: 16000, featureDim: 128 },
     modelConfig: {
@@ -154,7 +169,7 @@ export function onlineConfig(dir: string, threads: number, hotwordsFile?: string
       },
       tokens: path.join(dir, 'tokens.txt'),
       numThreads: threads,
-      provider: 'cpu',
+      provider,
       debug: 0,
     },
     // Hotwords need beam search (measured: about 15% slower), so greedy otherwise.
@@ -168,22 +183,22 @@ export function onlineConfig(dir: string, threads: number, hotwordsFile?: string
   };
 }
 
-export function moonshineConfig(dir: string, threads: number): Record<string, unknown> {
+export function moonshineConfig(dir: string, threads: number, provider = 'cpu'): Record<string, unknown> {
   return {
     featConfig: { sampleRate: 16000, featureDim: 80 },
     modelConfig: {
       moonshine: { encoder: path.join(dir, 'encoder_model.ort'), mergedDecoder: path.join(dir, 'decoder_model_merged.ort') },
       tokens: path.join(dir, 'tokens.txt'),
       numThreads: threads,
-      provider: 'cpu',
+      provider,
       debug: 0,
     },
   };
 }
 
-export function vadConfig(model: string, maxSpeechSec = 30): Record<string, unknown> {
+export function vadConfig(model: string, maxSpeechSec = 30, threshold = 0.5): Record<string, unknown> {
   return {
-    sileroVad: { model, threshold: 0.5, minSpeechDuration: 0.25, minSilenceDuration: 0.5, maxSpeechDuration: maxSpeechSec, windowSize: 512 },
+    sileroVad: { model, threshold, minSpeechDuration: 0.25, minSilenceDuration: 0.5, maxSpeechDuration: maxSpeechSec, windowSize: 512 },
     sampleRate: 16000,
     debug: false,
     numThreads: 1,

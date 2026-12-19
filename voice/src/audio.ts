@@ -314,10 +314,128 @@ export class Segmenter {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Fewer, larger chunks
+
+/**
+ * Capture devices hand over about 10 ms at a time. Joining them into pieces of at least `minSec`
+ * means ten thread messages (and ten rounds of the recogniser's bookkeeping) a second instead of
+ * a hundred.
+ */
+export class Batcher {
+  private parts: Float32Array[] = [];
+  private length = 0;
+  constructor(private readonly minSec = 0.1) {}
+
+  /** Adds a chunk; returns a new buffer once at least `minSec` of audio is waiting. */
+  push(samples: Float32Array, sampleRate: number): Float32Array | undefined {
+    if (!samples.length) return undefined;
+    this.parts.push(samples);
+    this.length += samples.length;
+    return this.length >= this.minSec * sampleRate ? this.flush() : undefined;
+  }
+
+  /** What is waiting, as one new buffer (undefined when nothing is). */
+  flush(): Float32Array | undefined {
+    if (!this.length) return undefined;
+    const out = new Float32Array(this.length);
+    let at = 0;
+    for (const p of this.parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    this.parts = [];
+    this.length = 0;
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Only speech reaches the streaming model
+
+/**
+ * A streaming model costs as much for silence as for speech. This lets audio through to it only
+ * around speech: from `preRollSec` before the pause detector hears a voice (it needs a quarter of
+ * a second to be sure, and the first word must not be lost) until `hangSec` after the voice
+ * stopped (the model needs the trailing silence to finish its last chunk and to see the pause).
+ * In between, only the pause detector runs, which costs next to nothing.
+ */
+export class SpeechGate {
+  private pending = new Float32Array(0);
+  private recent: Float32Array[] = [];
+  private recentLen = 0;
+  private fed = 0;
+  private lastSpeech = -Infinity;
+  private isOpen = false;
+  constructor(
+    private readonly vad: VadLike,
+    private readonly window = 512,
+    private readonly preRollSec = 0.64,
+    private readonly hangSec = 2,
+  ) {}
+
+  get open(): boolean {
+    return this.isOpen;
+  }
+
+  /** The audio the model should get for this chunk: more than the chunk when speech starts, nothing in silence. */
+  push(samples: Float32Array): Float32Array | undefined {
+    const all = new Float32Array(this.pending.length + samples.length);
+    all.set(this.pending);
+    all.set(samples, this.pending.length);
+    let off = 0;
+    for (; off + this.window <= all.length; off += this.window) {
+      this.vad.acceptWaveform(all.slice(off, off + this.window));
+      this.fed += this.window;
+      if (this.vad.isDetected()) this.lastSpeech = this.fed;
+    }
+    this.pending = all.slice(off);
+    // The detector keeps the segments it found; nobody reads them here.
+    while (!this.vad.isEmpty()) this.vad.pop();
+
+    const wasOpen = this.isOpen;
+    this.isOpen = this.fed - this.lastSpeech <= this.hangSec * SAMPLE_RATE;
+    if (!this.isOpen) {
+      this.remember(samples);
+      return undefined;
+    }
+    if (wasOpen) return samples;
+    const out = new Float32Array(this.recentLen + samples.length);
+    let at = 0;
+    for (const c of this.recent) {
+      out.set(c, at);
+      at += c.length;
+    }
+    out.set(samples, at);
+    this.recent = [];
+    this.recentLen = 0;
+    return out;
+  }
+
+  reset(): void {
+    this.vad.reset();
+    this.pending = new Float32Array(0);
+    this.recent = [];
+    this.recentLen = 0;
+    this.fed = 0;
+    this.lastSpeech = -Infinity;
+    this.isOpen = false;
+  }
+
+  private remember(samples: Float32Array): void {
+    this.recent.push(samples);
+    this.recentLen += samples.length;
+    const max = this.preRollSec * SAMPLE_RATE;
+    while (this.recent.length > 1 && this.recentLen - this.recent[0].length >= max) {
+      this.recentLen -= (this.recent.shift() as Float32Array).length;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Can the model keep up?
 
 export interface SpeedSample {
-  /** Seconds of audio the recogniser has processed. */
+  /** Seconds of audio the recogniser has processed (for a streaming model, only what the speech gate let through). */
   audioSec: number;
   /** Seconds it spent decoding them. */
   decodeSec: number;

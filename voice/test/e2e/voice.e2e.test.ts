@@ -13,7 +13,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeWav } from '../../src/audio';
 import type { VoiceEvent } from '../../src/contract';
-import { MODELS } from '../../src/models';
+import { MODELS, ORT_CONFIG, ORT_CONFIG_FILE } from '../../src/models';
 import { ModelStore } from '../../src/store';
 import { DIST, available, built, composeWav, makeRoot, rig, sleep, vadAvailable, wer, type Rig } from './helpers';
 
@@ -72,6 +72,28 @@ describe.skipIf(!built() || !enDir)('Nemotron EN, streaming, from a WAV at real-
     expect(Math.max(...lv)).toBeGreaterThan(0.4);
     expect(Math.min(...lv)).toBeGreaterThanOrEqual(0);
   }, 90_000);
+
+  it('skips silence without losing the first word after it, and runs onnxruntime without thread spinning', async () => {
+    const src = path.join(enDir as string, 'test_wavs', '0.wav');
+    // Silence long enough to close the speech gate (2 s after the last word) before each sentence.
+    const wav = composeWav(path.join(mkdtempSync(path.join(os.tmpdir(), 'ohv-gate-')), 'gate.wav'), [3, src, 6, src, 1]);
+    const r = rig({ wav, root: makeRoot(['nemotron-en']) });
+    rigs.push(r);
+    const t0 = Date.now();
+    expect(await r.voice.start({ sessionId: 'g1', source: 'local', model: 'nemotron-en' })).toEqual({ ok: true });
+    await sleep(Math.max(0, durationOf(wav) * 1000 + 1500 - (Date.now() - t0)));
+    expect(await r.voice.stop({ sessionId: 'g1', cancel: false })).toEqual({ ok: true });
+    const text = finals(r).at(-1)?.text ?? '';
+    console.log('nemotron-en around silence:', text);
+    expect(wer(`${LIBRI0} ${LIBRI0}`, text)).toBeLessThan(0.15);
+    // Both sentences start with their first word.
+    expect(text.toLowerCase().match(/after early/g)?.length).toBe(2);
+    // The first sentence was final long before the second began: the pause was seen before the gate closed.
+    const first = finals(r)[0];
+    expect(wer(LIBRI0, first.text)).toBeLessThan(0.15);
+    expect(first.at - t0).toBeLessThan((3 + durationOf(src) + 4) * 1000);
+    expect(readFileSync(path.join(r.root, ORT_CONFIG_FILE), 'utf8')).toBe(ORT_CONFIG);
+  }, 120_000);
 
   it('a second recording on the same engine reuses the loaded model and the long-lived stream', async () => {
     const wav = composeWav(path.join(os.tmpdir(), 'ohv-two.wav'), [path.join(enDir as string, 'test_wavs', '0.wav')]);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { AI_LINE_PATTERNS, parseRemovedLog, posixPattern, usablePatterns } from '../shared/gitAttribution';
+import { AI_LINE_PATTERNS, inWorkspace, parseRemovedLog, posixPattern, usablePatterns } from '../shared/gitAttribution';
 import type { RemovedLine } from '../shared/gitAttribution';
 
 /**
@@ -209,3 +209,31 @@ export function removedSince(storageDir: string, offset: number): RemovedLine[] 
   }
 }
 
+const realPaths = new Map<string, string>();
+
+/**
+ * Whether a repository the hook logged (git's own spelling of its top-level) is the workspace folder or
+ * inside it. The two can name one folder differently: a link on the way (macOS's /var is /private/var),
+ * a Windows short name (RUNNER~1) or a drive in MSYS form (/c/...). Both sides are compared as written
+ * and as the real path, each resolved once.
+ */
+export function repoInFolder(repo: string, folder: string | undefined): boolean {
+  if (!folder) return false;
+  const real = (p: string): string => {
+    let r = realPaths.get(p);
+    if (r === undefined) {
+      try {
+        r = fs.realpathSync.native(p);
+      } catch {
+        r = p;
+      }
+      if (realPaths.size > 200) realPaths.clear();
+      realPaths.set(p, r);
+    }
+    return r;
+  };
+  if (inWorkspace(repo, folder)) return true;
+  const repos = [repo, real(repo)];
+  const folders = [folder, real(folder)];
+  return repos.some((r) => folders.some((f) => inWorkspace(r, f)));
+}

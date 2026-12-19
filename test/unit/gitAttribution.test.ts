@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { GIT_HOOK_NAMES, ensureHooks, gitHookEnv, hookScript, patternFile, readRemoved, removedLogSize, removedSince } from '../../src/core/gitHooks';
+import { GIT_HOOK_NAMES, ensureHooks, gitHookEnv, hookScript, patternFile, readRemoved, removedLogSize, removedSince, repoInFolder } from '../../src/core/gitHooks';
 import { AI_LINE_EXAMPLES, inWorkspace, isAiLine, parseRemovedLog, posixPattern, prFromTool, stripAiLines, usablePatterns } from '../../src/shared/gitAttribution';
 import type { ToolPart } from '../../src/shared/types';
 
@@ -86,6 +86,18 @@ describe('AI attribution lines', () => {
     expect(inWorkspace('/home/u/app2', '/home/u/app')).toBe(false);
     expect(inWorkspace('C:/w/app', 'c:\\w\\app')).toBe(true);
     expect(inWorkspace('/c/w/app', 'C:\\w\\app')).toBe(true);
+  });
+
+  it('matches a repository reached through a link, as on macOS where /var is /private/var', () => {
+    const real = mkdtempSync(path.join(os.tmpdir(), 'ochub-real-'));
+    const link = `${real}-link`;
+    symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir');
+    mkdirSync(path.join(real, 'pkg'));
+    expect(repoInFolder(path.join(real, 'pkg'), link)).toBe(true);
+    expect(repoInFolder(link, real)).toBe(true);
+    expect(repoInFolder(path.join(real, 'pkg'), path.join(real, 'other'))).toBe(false);
+    expect(repoInFolder('/c/w/app', 'C:\\w\\app')).toBe(true);
+    expect(repoInFolder('/x', undefined)).toBe(false);
   });
 });
 

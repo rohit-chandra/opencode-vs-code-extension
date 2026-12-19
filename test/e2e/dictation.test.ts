@@ -29,6 +29,7 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     controller.dictation.installPollMs = 5;
     controller.dictation.installTries = 5;
     controller.dictation.stopGraceMs = 50;
+    controller.dictation.watchMs = 5;
     await controller.handleMessage({ type: 'ready' });
     await controller.dictation.check();
     const d = () => host.view!.dictation;
@@ -36,6 +37,14 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     const voicePosts = () => host.posted.filter((m): m is Extract<HostToWebview, { type: 'voice' }> => m.type === 'voice').map((m) => m.event);
     return { ctx, host, controller, d, act, voicePosts, cwd };
   }
+  const until = async (what: string, fn: () => boolean, ms = 3000) => {
+    const start = Date.now();
+    while (!fn()) {
+      if (Date.now() - start > ms) throw new Error(`Timed out waiting for ${what}`);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  };
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   it('without the add-on: the welcome line, then the offer card; nothing is installed until Install', async () => {
     const t = await setup();
@@ -84,6 +93,62 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     expect(args).toMatchObject({ source: 'local', model: 'nemotron-en', language: 'en', autoFallback: true, useHotwords: false });
     expect(args.sessionId).toBe(t.d().recording!.sessionId);
     expect(args.byok).toBeUndefined();
+  });
+
+  it('installed from the Marketplace page or a terminal while the card asks: the card moves on to the model by itself', async () => {
+    const t = await setup();
+    await t.act({ kind: 'mic' });
+    expect(t.d().card).toBe('addon');
+    // No button of the card is pressed: the user installed it somewhere else.
+    t.host.voice.installed = true;
+    await until('the add-on to be found', () => t.d().addon === 'present');
+    await until('the model card', () => t.d().card === 'model');
+    expect(t.host.voice.of('install')).toHaveLength(0);
+    expect(t.d().status?.version).toBe('0.1.0');
+    // With the model there too, the recording the mic click asked for starts.
+    const u = await setup({ models: ['nemotron-en'] });
+    u.host.voice.installed = false;
+    await u.controller.dictation.check();
+    await u.act({ kind: 'mic' });
+    expect(u.d().card).toBe('addon');
+    u.host.voice.installed = true;
+    await until('the recording', () => !!u.d().recording);
+    expect(u.d().card).toBeUndefined();
+    expect(u.host.voice.of('start')).toHaveLength(1);
+  });
+
+  it('looks for the add-on only while its card is open, and leaves a failed install on screen', async () => {
+    const t = await setup();
+    await t.act({ kind: 'mic' });
+    await t.act({ kind: 'offer', answer: 'close' });
+    t.host.voice.installed = true;
+    await pause(60);
+    expect(t.d().addon).toBe('absent');
+    expect(t.host.voice.of('status')).toHaveLength(0);
+
+    const f = await setup();
+    f.host.voice.installWorks = false;
+    await f.act({ kind: 'mic' });
+    await f.act({ kind: 'offer', answer: 'install' });
+    expect(f.d().addon).toBe('failed');
+    await pause(60);
+    expect(f.d().addon).toBe('failed');
+    expect(f.d().addonError).toMatch(/has not started/);
+    // It starts after all (enabled in the Extensions view): found without another click.
+    f.host.voice.installed = true;
+    await until('the add-on to be found', () => f.d().addon === 'present');
+    expect(f.d().addonError).toBeUndefined();
+  });
+
+  it('the add-on saying it has started is enough: no card, no click, no change event from VS Code', async () => {
+    const t = await setup();
+    expect(t.d().welcome).toBe(true);
+    t.host.voice.installed = true;
+    t.controller.dictation.event({ type: 'ready', version: '0.1.1' });
+    await until('the add-on to be found', () => t.d().addon === 'present');
+    expect(t.d().welcome).toBe(false);
+    expect(t.d().card).toBeUndefined();
+    expect(t.host.voice.of('start')).toHaveLength(0);
   });
 
   it('a failed install says why and offers the Marketplace', async () => {
@@ -155,9 +220,17 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     t.host.voice.status.mic = 'denied';
     await t.controller.dictation.check();
     t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'stopped', reason: 'mic' });
+    await until('the line', () => !!t.d().line);
     expect(t.d().line).toMatchObject({ level: 'error', text: 'VS Code is not allowed to use the microphone.', fix: { kind: 'micSettings' } });
     await t.act({ kind: 'fix' });
     expect(t.host.opened.at(-1)).toBe('ms-settings:privacy-microphone');
+    // Worked, then a driver glitch ended it: the add-on's status still says the microphone is allowed.
+    t.host.voice.status.mic = 'ok';
+    await t.act({ kind: 'mic' });
+    t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'stopped', reason: 'mic', message: 'The microphone stopped (BACKEND_ERROR): reset' });
+    await until('the line', () => !!t.d().line);
+    expect(t.d().line?.text).toBe('The microphone stopped (BACKEND_ERROR): reset. Your text is kept.');
+    expect(t.d().line?.fix).toBeUndefined();
     // An error from start: no recording, one red line.
     t.host.voice.status.mic = 'none';
     t.host.voice.answers.start = { ok: false, error: { code: 'mic', message: 'No input device' } };

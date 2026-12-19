@@ -78,7 +78,11 @@ async function start(m: Extract<ToChild, { t: 'start' }>): Promise<void> {
         const copy = Float32Array.from(samples);
         toWorker({ t: 'audio', rid: r.rid, samples: copy, sampleRate }, [copy.buffer]);
       },
-      onError: (code, message) => send({ t: 'micError', rid: r.rid, code, message }),
+      // A device reports errors while it is being closed; the recording has already ended by then.
+      onError: (code, message) => {
+        if (r.stopping || current !== r) return;
+        send({ t: 'micError', rid: r.rid, code, message });
+      },
     });
     if (current !== r) {
       await closeCapture(r);

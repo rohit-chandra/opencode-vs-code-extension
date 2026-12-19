@@ -45,12 +45,14 @@ describe('OpenHub Voice privacy: where it can make a network request', () => {
 describe('OpenHub Voice package.json', () => {
   const pkg = JSON.parse(readFileSync(path.join(VOICE, 'package.json'), 'utf8')) as Record<string, unknown>;
   const root = JSON.parse(readFileSync(path.join(VOICE, '..', 'package.json'), 'utf8')) as Record<string, unknown>;
-  it('is a UI extension, activated only by its commands', () => {
+  it('is a UI extension, started with VS Code or by its commands, by nothing else', () => {
     expect(pkg.name).toBe('openhub-voice');
     expect(pkg.publisher).toBe(root.publisher);
     expect(pkg.extensionKind).toEqual(['ui']);
     expect((pkg.engines as { vscode: string }).vscode).toBe((root.engines as { vscode: string }).vscode);
-    expect((pkg.activationEvents as string[]).every((e) => e.startsWith('onCommand:openhubVoice.'))).toBe(true);
+    // `onStartupFinished` (0.1.1): OpenHub 0.31.0 could not find a 0.1.0 that had not started. Starting registers
+    // the commands and tells OpenHub; the microphone, the engine process and the network wait for a command.
+    expect((pkg.activationEvents as string[]).every((e) => e === 'onStartupFinished' || e.startsWith('onCommand:openhubVoice.'))).toBe(true);
     expect(pkg.extensionDependencies).toBeUndefined();
     expect(pkg.extensionPack).toBeUndefined();
   });

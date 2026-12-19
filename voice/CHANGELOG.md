@@ -2,6 +2,16 @@
 
 OpenHub Voice versions are released on their own, as `voice-vX.Y.Z`. OpenHub's own changes are in the [main changelog](https://github.com/rohit-chandra/openhub/blob/main/CHANGELOG.md).
 
+## v0.1.1 - 2026-12-19
+
+### Fixed
+- OpenHub 0.31.0 kept asking to install OpenHub Voice after it was installed. 0.1.0 started only when OpenHub called one of its commands, and OpenHub looked for those commands before calling them, which VS Code lists only once the add-on has started.
+
+- A recording no longer ends, and OpenHub no longer says the microphone is not allowed, when the system reports a hiccup on the microphone: a dropped buffer (`XRUN`, `INPUT_OVERFLOW`), a switch to another input device it already followed, no real-time priority for the audio thread, or an error while the microphone is being closed. Seen on Windows right after a dictation had worked. Real failures still end it, with the system's own words in the message.
+
+### Changed
+- Starts with VS Code (and right after an install, without a reload) and tells OpenHub it is there. Starting only registers its commands: the microphone, the speech engine and the network are still used only when you dictate or download a model.
+
 ## v0.1.0 - 2026-12-18
 
 ### Added

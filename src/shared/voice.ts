@@ -106,6 +106,8 @@ export interface VoiceTestResult {
 export type VoiceErrorCode = 'bad_args' | 'unknown_model' | 'not_installed' | 'language' | 'busy' | 'no_session' | 'no_openhub' | 'unsupported' | 'mic' | 'download' | 'internal';
 /** OpenHub's own code, never sent by the add-on: its command is not there (not installed, or turned off). */
 export const NO_ADDON = 'no_addon';
+/** VS Code's error for a command nobody registered ("command 'x' not found"), as opposed to one that failed. */
+export const isMissingCommand = (message: string): boolean => /not found|command .* not/i.test(message);
 export interface VoiceError {
   code: VoiceErrorCode | typeof NO_ADDON;
   message: string;
@@ -123,6 +125,8 @@ export type VoiceEvent =
   /** Everything final since the start: each one begins with the one before. */
   | { sessionId: string; type: 'final'; text: string }
   | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /** The add-on has started (0.1.1 and later): at VS Code's start, or right after it was installed. */
+  | { type: 'ready'; version: string }
   /** Download progress; `done` once it is there (at once when it already was), `error` (with `received: 0`) when it failed. */
   | { type: 'download'; id: VoiceModelId; received: number; total: number; done?: boolean; error?: string }
   /** The add-on switched to the light model by itself (`autoFallback`), once, 3 to 15 s into a recording. */
@@ -140,6 +144,8 @@ export function isVoiceEvent(v: unknown): v is VoiceEvent {
       return typeof e.sessionId === 'string' && typeof e.text === 'string';
     case 'stopped':
       return typeof e.sessionId === 'string' && typeof e.reason === 'string';
+    case 'ready':
+      return typeof e.version === 'string';
     case 'download':
       return typeof e.id === 'string' && typeof e.received === 'number' && typeof e.total === 'number';
     case 'fallback':
@@ -425,7 +431,18 @@ export function micSettingsUrl(platform: string | undefined): string | undefined
 
 const GO_ON = 'Click the mic to go on.';
 
-function micLine(mic: 'denied' | 'none', platform: string | undefined): DictationLine {
+/**
+ * The line for a microphone problem. Only the add-on's status says whether VS Code is not allowed
+ * (`denied`) or there is no microphone (`none`). Anything else (a driver glitch, a device that went
+ * away mid-sentence) is said as it is, with the add-on's own words: before v0.31.1 every one of them
+ * read "not allowed", even right after the microphone had worked.
+ */
+function micLine(mic: MicState | undefined, platform: string | undefined, message: string | undefined, during: boolean): DictationLine {
+  if (mic !== 'denied' && mic !== 'none') {
+    const msg = message?.trim().replace(/\.$/, '');
+    if (during) return { level: 'error', text: `${msg || 'The microphone stopped'}. Your text is kept.`, hint: GO_ON };
+    return { level: 'error', text: `${msg || 'Could not open the microphone'}. Check that it is not muted or held by another app.`, hint: GO_ON };
+  }
   if (mic === 'none') return { level: 'error', text: 'No microphone found. Plug one in, or choose one in the system’s sound settings.', hint: GO_ON };
   const url = micSettingsUrl(platform);
   if (url) return { level: 'error', text: 'VS Code is not allowed to use the microphone.', fix: { kind: 'micSettings', label: 'Open the system’s microphone settings' } };
@@ -437,7 +454,7 @@ export function errorLine(error: VoiceError, platform: string | undefined, mic?:
   const msg = error.message?.trim().replace(/\.$/, '');
   switch (error.code) {
     case 'mic':
-      return micLine(mic === 'none' ? 'none' : 'denied', platform);
+      return micLine(mic, platform, error.message, false);
     case 'not_installed':
       return { level: 'error', text: 'The speech model is not on this computer yet.', fix: { kind: 'settings', label: 'Get it in Dictation settings' } };
     case 'language':
@@ -467,7 +484,7 @@ export function stoppedLine(reason: StopReason, message: string | undefined, mic
     case 'hidden':
       return { level: 'warn', text: 'Dictation stopped because the chat was hidden. Your text is kept.', hint: GO_ON };
     case 'mic':
-      return micLine(mic === 'none' ? 'none' : 'denied', platform);
+      return micLine(mic, platform, message, true);
     case 'error':
       return errorLine({ code: 'internal', message: message ?? '' }, platform, mic);
     default:
@@ -542,6 +559,19 @@ export function lens(t: number, amp: number, f: number, sp: number, sh: number, 
     d += `L${x} ${(c + w).toFixed(2)}`;
   }
   return `${d}Z`;
+}
+
+/**
+ * The download's ribbon: a sine wave `amp` px high around `y`, one period every `period` px, `width`
+ * px long (whole periods, so sliding it left by one period loops without a seam). Drawn once; CSS
+ * moves it, so a download costs no script per frame.
+ */
+export function downloadWave(width: number, period: number, amp: number, y: number): string {
+  const half = period / 2;
+  const n = Math.max(2, Math.ceil(width / half));
+  let d = `M0 ${y} q${half / 2} ${-amp} ${half} 0`;
+  for (let i = 1; i < n; i++) d += ` t${half} 0`;
+  return d;
 }
 
 /** The lowest the ribbon goes: in a pause it is a calm thread, not nothing. */

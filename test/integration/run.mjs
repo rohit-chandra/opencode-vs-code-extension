@@ -106,7 +106,8 @@ try {
   await runTests({
     vscodeExecutablePath: process.env.VSCODE_BIN || undefined,
     version: process.env.VSCODE_BIN ? undefined : process.env.VSCODE_VERSION || 'stable',
-    extensionDevelopmentPath: process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root,
+    // OpenHub, and a stand-in for the Voice add-on that starts only when its command runs.
+    extensionDevelopmentPath: [process.env.EXTENSION_PATH ? path.resolve(process.env.EXTENSION_PATH) : root, path.join(root, 'test/fixtures/lazy-voice')],
     extensionTestsPath: process.env.OCHUB_TESTS_PATH || path.join(out, 'index.js'),
     extensionTestsEnv: env,
     launchArgs,

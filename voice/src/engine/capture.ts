@@ -26,6 +26,30 @@ export interface CaptureCallbacks {
   onError(code: 'mic' | 'none' | 'denied', message: string): void;
 }
 
+/**
+ * What a node-cpal stream error means for the recording. node-cpal reports warnings through the
+ * same callback as failures: a buffer the system dropped (`XRUN`, `INPUT_OVERFLOW`), a device
+ * switch it already followed (`DEVICE_CHANGED`), no real-time priority for its thread
+ * (`REALTIME_DENIED`), and the stream being closed while we stop it. Those keep the recording
+ * going. 0.1.0 ended the recording on any of them, and OpenHub said the microphone was not allowed.
+ */
+export function cpalErrorEffect(code: string | undefined): 'keep' | 'none' | 'denied' | 'mic' {
+  switch (code) {
+    case 'XRUN':
+    case 'INPUT_OVERFLOW':
+    case 'DEVICE_CHANGED':
+    case 'REALTIME_DENIED':
+    case 'STREAM_CLOSED':
+      return 'keep';
+    case 'PERMISSION_DENIED':
+      return 'denied';
+    case 'DEVICE_NOT_AVAILABLE':
+      return 'none';
+    default:
+      return 'mic';
+  }
+}
+
 export class CaptureError extends Error {
   constructor(
     readonly code: 'none' | 'denied' | 'mic',
@@ -146,7 +170,12 @@ async function openCpal(cpal: Cpal, cb: CaptureCallbacks): Promise<CaptureHandle
       // main thread room for a slow moment (GC, IPC) before anything is dropped.
       queueCapacityBuffers: 256,
       onData: (data: ArrayLike<number>) => cb.onData(toMono(toFloat32(data, sampleFormat), config.channels), config.sampleRate),
-      onError: (err: { code?: string; message: string }) => cb.onError(err.code === 'PERMISSION_DENIED' ? 'denied' : 'mic', `The microphone stopped: ${err.message}`),
+      onError: (err: { code?: string; message: string }) => {
+        const effect = cpalErrorEffect(err.code);
+        // On stderr, which the engine process keeps for its error reports; the recording goes on.
+        if (effect === 'keep') return void console.warn(`node-cpal ${err.code}: ${err.message}`);
+        cb.onError(effect, `The microphone stopped (${err.code ?? 'error'}): ${err.message}`);
+      },
     });
   } catch (e) {
     const err = e as { code?: string; message?: string };

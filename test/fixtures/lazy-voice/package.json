@@ -1,0 +1,12 @@
+{
+  "name": "openhub-voice-lazy-fixture",
+  "displayName": "OpenHub Voice (test stand-in)",
+  "description": "Starts only when its status command runs, as OpenHub Voice 0.1.0 did. For test/integration only.",
+  "publisher": "openhub-tests",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "vscode": "^1.98.0" },
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "activationEvents": ["onCommand:openhubVoice.status"]
+}

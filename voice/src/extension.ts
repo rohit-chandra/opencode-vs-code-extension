@@ -12,6 +12,7 @@ import * as vscode from 'vscode';
 import { OPENHUB_EVENT_COMMAND, parseModelArgs, toFailure, type VoiceEvent } from './contract';
 import { EngineProcess } from './engineProcess';
 import { MODELS } from './models';
+import { announceReady } from './ready';
 import { ModelStore } from './store';
 import { Voice } from './voice';
 
@@ -135,8 +136,14 @@ export function activate(context: vscode.ExtensionContext): void {
     return { ok: true };
   });
 
+  // Tell OpenHub the add-on is here. It starts with VS Code (`onStartupFinished`), which is also right
+  // after an install without a reload. Nothing else happens at start: no engine process, no model.
+  const version = String((context.extension.packageJSON as { version?: string }).version ?? '0.0.0');
+  const stopAnnouncing = announceReady({ hasOpenHub, send: () => sink.push({ type: 'ready', version }) });
+
   context.subscriptions.push({
     dispose: () => {
+      stopAnnouncing();
       voice.dispose();
       engine.dispose();
     },

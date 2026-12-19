@@ -128,8 +128,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dict-dot,
-  .dict-edge::before {
+  .dict-edge::before,
+  .dict-dl-front,
+  .dict-dl-back,
+  .dict-dl-spark {
     animation: none;
+  }
+  .dict-dl-wave,
+  .dict-dl-spark {
+    transition: none;
   }
 }
 
@@ -210,17 +217,84 @@
 .dict-dl-pct {
   font-variant-numeric: tabular-nums;
 }
-.dict-bar {
-  height: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--oh-muted) 22%, transparent);
-  overflow: hidden;
+.dict-dl-track {
+  position: relative;
+  height: 26px;
+  margin-top: -2px;
 }
-.dict-bar > div {
-  height: 100%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--dict-orange), var(--dict-rose), var(--dict-violet));
-  transition: width 0.3s;
+/* The thread ahead: what is still to come. */
+.dict-dl-track::before {
+  content: '';
+  position: absolute;
+  inset: 12.5px 0 auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--oh-muted) 30%, transparent);
+}
+.dict-dl-wave {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  transition: width 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.dict-dl-wave svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.dict-dl-front {
+  animation: dict-dl-slide 2.4s linear infinite;
+}
+.dict-dl-back {
+  animation: dict-dl-slide-back 1.7s linear infinite reverse;
+}
+.dict-dl-glow,
+.dict-dl-line,
+.dict-dl-back path {
+  fill: none;
+  stroke-linecap: round;
+}
+.dict-dl-glow {
+  stroke: url(#dict-dl-grad);
+  stroke-width: 6;
+  stroke-opacity: 0.28;
+}
+.dict-dl-line {
+  stroke: url(#dict-dl-grad);
+  stroke-width: 2.2;
+}
+.dict-dl-back path {
+  stroke: var(--dict-violet);
+  stroke-opacity: 0.7;
+  stroke-width: 1.3;
+}
+/* One period of each wave, so the loop has no seam. */
+@keyframes dict-dl-slide {
+  to {
+    transform: translateX(-80px);
+  }
+}
+@keyframes dict-dl-slide-back {
+  to {
+    transform: translateX(-60px);
+  }
+}
+.dict-dl-spark {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--dict-violet) 70%, #fff);
+  transform: translate(-50%, -50%);
+  transition: left 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+  animation: dict-dl-breathe 1.4s ease-in-out infinite;
+}
+@keyframes dict-dl-breathe {
+  50% {
+    opacity: 0.45;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
 }
 
 /* The add-on card and the speech model card: like the other popups of the box, with a way out. */

@@ -643,6 +643,28 @@ Engines that don't ask first (Codex) have the reply stopped as the command start
 <img src="images/features/codex-stop.png" alt="Reply stopped: dangerous command, git push --force origin main; Codex runs commands without asking, it may already have run; Leave stopped and Let it continue, and a note to keep the sandbox on workspace-write">
 
 </td>
+<td width="50%" valign="top">
+
+#### No AI co-author on commits
+<sub>Since v0.32 · <a href="GUIDE.md#no-ai-co-author-on-commits-and-pull-requests">In the guide</a></sub>
+
+Commits and pull requests an agent makes from OpenHub carry only your name, for every engine. `/` → **AI co-author** says how each engine keeps the line out, and switches it back on per workspace.
+
+<img src="images/features/ai-coauthor-sheet.png" alt="Commits and pull requests: Off (default) and On, how it stays off per engine (opencode, Claude Code, Codex, GitHub Copilot, your own endpoint), the git hook with 3 lines removed in this workspace, the pull request check, Outside OpenHub, and VS Code's own Add AI co-author setting">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### A pull request that still has the line
+<sub>Since v0.32 · <a href="GUIDE.md#no-ai-co-author-on-commits-and-pull-requests">In the guide</a></sub>
+
+A quiet line under the turn names the commit the hook cleaned. When an agent's pull request text still ends with "Generated with …", a card offers **Remove it** (`gh pr edit`) or **Keep it**.
+
+<img src="images/features/ai-coauthor-pr-card.png" alt="Under a turn: Commit 3f2a91c, removed Co-Authored-By: Claude Sonnet 5.5 struck through, and a card Pull request #42 has an AI line with the Generated with Claude Code line struck through, Remove it, Keep it and Don't check pull requests">
+
+</td>
 <td></td>
 </tr>
 </table>

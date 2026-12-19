@@ -438,6 +438,7 @@ export class ChatController {
       git: this.git.initial(),
     };
     this.state.secrets = this.secretsView();
+    this.gitModeStarted = this.state.git.mode;
     let had = this.vault.size > 0;
     this.subscriptions.push(
       this.vault.onDidChange(() => {
@@ -506,9 +507,19 @@ export class ChatController {
     this.guardKeeper.refresh();
   }
 
-  /** `opencodeHub.git.*` or VS Code's `git.addAICoAuthor` changed. */
+  /**
+   * `opencodeHub.git.*` or VS Code's `git.addAICoAuthor` changed. The opencode server read the AI
+   * co-author setting when it started (its environment and config), so a change of it restarts
+   * the server when it is the engine in use and no reply is running; the other engines read it
+   * with every message.
+   */
+  /** The AI co-author setting the running engines were started with. */
+  private gitModeStarted: string | undefined;
   onGitConfigChanged(): void {
+    const before = this.gitModeStarted;
     this.git.refresh();
+    this.gitModeStarted = this.git.mode();
+    if (this.gitModeStarted !== before && this.engine.id === 'opencode' && this.engine.status().state === 'ready' && this.state.activity === 'idle') void this.restartEngine();
   }
 
   /* ---------------------------------------------- worktrees and comparisons */

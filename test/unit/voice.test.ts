@@ -18,6 +18,7 @@ import {
   gestureUp,
   hotwordsFrom,
   isDictationKey,
+  downloadWave,
   isMissingCommand,
   isVoiceEvent,
   lens,
@@ -137,6 +138,15 @@ describe('how a recording ended', () => {
     expect(linux.fix).toBeUndefined();
     expect(linux.text).toMatch(/PulseAudio or PipeWire/);
     expect(stoppedLine('mic', undefined, 'none', 'darwin')?.text).toMatch(/^No microphone found/);
+  });
+
+  it('a microphone that worked and then stopped is not called "not allowed" (v0.31.1)', () => {
+    const line = stoppedLine('mic', 'The microphone stopped (BACKEND_ERROR): The device was reset.', 'ok', 'win32')!;
+    expect(line).toEqual({ level: 'error', text: 'The microphone stopped (BACKEND_ERROR): The device was reset. Your text is kept.', hint: 'Click the mic to go on.' });
+    expect(line.text).not.toMatch(/not allowed/);
+    expect(stoppedLine('mic', undefined, 'unknown', 'darwin')?.text).toBe('The microphone stopped. Your text is kept.');
+    expect(errorLine({ code: 'mic', message: 'Could not open the microphone: busy.' }, 'win32', 'ok').text).toBe('Could not open the microphone: busy. Check that it is not muted or held by another app.');
+    expect(errorLine({ code: 'mic', message: '' }, 'win32', undefined).fix).toBeUndefined();
   });
 
   it('maps the add-on’s errors to one plain line', () => {
@@ -325,5 +335,14 @@ describe('finding the add-on', () => {
   it('takes the ready event of OpenHub Voice 0.1.1', () => {
     expect(isVoiceEvent({ type: 'ready', version: '0.1.1' })).toBe(true);
     expect(isVoiceEvent({ type: 'ready' })).toBe(false);
+  });
+});
+
+describe('the download ribbon', () => {
+  it('is one wave of whole half periods, long enough to slide one period without a seam', () => {
+    const d = downloadWave(400, 80, 7, 13);
+    expect(d.startsWith('M0 13 q20 -7 40 0')).toBe(true);
+    expect(d.match(/ t40 0/g)).toHaveLength(9);
+    expect(downloadWave(10, 80, 7, 13).match(/ t/g)).toHaveLength(1);
   });
 });

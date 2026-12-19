@@ -426,9 +426,14 @@ export class Dictation {
     this.c.host.post({ type: 'voice', event: e });
     if (e.type === 'stopped') {
       clearTimeout(this.stopTimer);
-      this.c.host.log.info(`Dictation stopped (${e.reason}).`);
-      this.c.set({ ...this.v, recording: undefined, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) });
-      if (e.reason === 'mic' || e.reason === 'error') void this.refreshStatus();
+      this.c.host.log.info(`Dictation stopped (${e.reason})${e.message ? `: ${e.message}` : ''}.`);
+      this.c.set({ ...this.v, recording: undefined, line: undefined });
+      if (e.reason !== 'mic' && e.reason !== 'error') return this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) });
+      // Whether the microphone is not allowed or missing is in the add-on's status as it is now, not
+      // as it was before the recording.
+      void this.refreshStatus().then(() => {
+        if (!this.disposed && !this.v.recording) this.c.set({ ...this.v, line: stoppedLine(e.reason, e.message, this.v.status?.mic, this.v.status?.platform) });
+      });
     }
   }
 

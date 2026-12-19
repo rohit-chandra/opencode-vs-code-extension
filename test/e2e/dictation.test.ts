@@ -220,9 +220,17 @@ describe('dictation (ChatController with a fake OpenHub Voice)', () => {
     t.host.voice.status.mic = 'denied';
     await t.controller.dictation.check();
     t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'stopped', reason: 'mic' });
+    await until('the line', () => !!t.d().line);
     expect(t.d().line).toMatchObject({ level: 'error', text: 'VS Code is not allowed to use the microphone.', fix: { kind: 'micSettings' } });
     await t.act({ kind: 'fix' });
     expect(t.host.opened.at(-1)).toBe('ms-settings:privacy-microphone');
+    // Worked, then a driver glitch ended it: the add-on's status still says the microphone is allowed.
+    t.host.voice.status.mic = 'ok';
+    await t.act({ kind: 'mic' });
+    t.controller.dictation.event({ sessionId: t.d().recording!.sessionId, type: 'stopped', reason: 'mic', message: 'The microphone stopped (BACKEND_ERROR): reset' });
+    await until('the line', () => !!t.d().line);
+    expect(t.d().line?.text).toBe('The microphone stopped (BACKEND_ERROR): reset. Your text is kept.');
+    expect(t.d().line?.fix).toBeUndefined();
     // An error from start: no recording, one red line.
     t.host.voice.status.mic = 'none';
     t.host.voice.answers.start = { ok: false, error: { code: 'mic', message: 'No input device' } };

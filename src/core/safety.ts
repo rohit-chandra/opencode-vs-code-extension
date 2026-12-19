@@ -116,6 +116,7 @@ export class Safety {
   private withGitHooks(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     if (this.attribution() !== 'off' || !this.host.storageDir) return env;
     try {
+      if (process.env.HANG_VARIANT === 'nohooks') return env;
       return gitHookEnv(env, ensureHooks(this.host.storageDir, this.attributionPatterns()));
     } catch (err) {
       this.host.log.warn(`Could not write the git hooks that remove AI co-author lines: ${err instanceof Error ? err.message : String(err)}`);

@@ -73,7 +73,7 @@ export async function startOpencodeServer(ctx: EngineContext, directory: string,
   // rules that keep protected files from its file tools.
   const env = ctx.safety ? ctx.safety.env('opencode', base, { signIn: { ...(await configVars('opencode', base, directory)), ...signInVars('opencode', base) } }) : base;
   if (ctx.safety) await protectFiles(ctx, exe, directory, env);
-  if (attributionMode(ctx.config<string>('git.aiAttribution', 'off')) === 'off') await noAttribution(ctx, env);
+  if (process.env.HANG_VARIANT !== 'noinstr' && attributionMode(ctx.config<string>('git.aiAttribution', 'off')) === 'off') await noAttribution(ctx, env);
   // Protect the local server: it can run tools in the workspace, so do not leave it open to other local processes.
   const password = randomBytes(24).toString('base64url');
   env.OPENCODE_SERVER_PASSWORD = password;

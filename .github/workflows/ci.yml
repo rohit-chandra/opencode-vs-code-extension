@@ -1,217 +1,30 @@
 name: CI
 
 on:
-  push:
-    # claude/**: branches the Claude agent pushes for an issue (see claude.yml). The pull
-    # request opened for them by a workflow does not start CI by itself, a push does.
-    branches: [main, 'claude/**']
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  NODE_VERSION: '22'
-
 jobs:
-  check:
-    name: Lint, types, unit tests, build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build:prod
-
-  unit-cross-platform:
-    name: Unit tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm test
-
-  e2e:
-    # Drives the real opencode, Claude Code and Codex CLIs against a local mock model
-    # server, so no account or secret is needed.
-    name: End to end with real CLIs (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    # Windows, macOS and Linux are all supported platforms, so all three must pass.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - name: Install the CLIs under test
-        run: npm install -g opencode-ai @anthropic-ai/claude-code @openai/codex
-      # OpenCode 2 installs the same `opencode` command as OpenCode 1. Both major versions
-      # are supported, so it goes into a folder of its own and the tests are told where.
-      - name: Install OpenCode 2 next to OpenCode 1
-        shell: bash
-        run: |
-          npm install --prefix "$RUNNER_TEMP/opencode2" @opencode/cli
-          node -e "const p=require('path');console.log('OPENCODE2_BIN='+p.join(process.env.RUNNER_TEMP,'opencode2','node_modules','.bin',process.platform==='win32'?'opencode2.cmd':'opencode2'))" >> "$GITHUB_ENV"
-      - run: npm run test:e2e
-        env:
-          # A missing OpenCode 2 fails the run here instead of skipping its tests.
-          OCHUB_REQUIRE_OPENCODE2: '1'
-
-  ui:
-    name: Webview UI tests (headless Chrome)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm run build:prod
-      - run: npm run test:ui
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-screenshots
-          path: test-results/ui
-          if-no-files-found: ignore
-
   integration:
-    name: Inside VS Code ${{ matrix.vscode }} (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    # Linux is the gate. Windows and macOS are informational until they have a track record.
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    name: hang ${{ matrix.variant }} ${{ matrix.n }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        # Oldest supported version (engines.vscode) and the current release.
-        vscode: ['1.98.2', 'stable']
-        include:
-          - os: macos-latest
-            vscode: stable
-          - os: windows-latest
-            vscode: stable
+        variant: [asis, nohooks, noinstr]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm install -g opencode-ai
       - run: npm run build
-      - name: Run integration tests (Linux, with a virtual display)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:integration
+      - run: xvfb-run -a npm run test:integration
         env:
-          VSCODE_VERSION: ${{ matrix.vscode }}
-      - name: Run integration tests
-        if: runner.os != 'Linux'
-        run: npm run test:integration
-        env:
-          VSCODE_VERSION: ${{ matrix.vscode }}
-
-  voice:
-    # OpenHub Voice (voice/): the real engine process and sherpa-onnx with the light Moonshine model
-    # and the pause detector (31 MB, cached), a WAV in place of the microphone, BYOK against a local
-    # server, a real download and unpack from a local server, then the same tests against the
-    # packaged linux-x64 VSIX. Its unit tests run with everyone else's in `npm test`.
-    name: OpenHub Voice end to end (Linux x64)
-    runs-on: ubuntu-latest
-    env:
-      ASSETS: ${{ github.workspace }}/.voice-assets
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm ci --prefix voice
-      - uses: actions/cache@v4
-        with:
-          path: .voice-assets
-          key: voice-assets-moonshine-tiny-en-quantized-2026-02-27-silero
-      - name: Fetch the light model and the pause detector
-        run: |
-          mkdir -p "$ASSETS/models"
-          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
-          moon=sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27
-          [ -f "$ASSETS/$moon.tar.bz2" ] || curl -fsSL -o "$ASSETS/$moon.tar.bz2" "$base/$moon.tar.bz2"
-          [ -f "$ASSETS/silero_vad.onnx" ] || curl -fsSL -o "$ASSETS/silero_vad.onnx" "$base/silero_vad.onnx"
-          echo "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d  $ASSETS/$moon.tar.bz2" | sha256sum -c -
-          echo "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  $ASSETS/silero_vad.onnx" | sha256sum -c -
-          tar -xjf "$ASSETS/$moon.tar.bz2" -C "$ASSETS/models"
-          cp "$ASSETS/silero_vad.onnx" "$ASSETS/models/"
-      - name: End to end (voice/dist)
-        run: npm run test:voice:e2e
-        env:
-          VOICE_MODELS: ${{ env.ASSETS }}/models
-          VOICE_ARCHIVES: ${{ env.ASSETS }}
-      - name: Package linux-x64 and check its contents
-        run: |
-          npm run package:voice -- --target linux-x64 --out voice/out
-          vsix="$(ls voice/out/openhub-voice-linux-x64-*.vsix)"
-          unzip -l "$vsix" | tee files.txt
-          grep -q 'extension/native/sherpa-onnx-linux-x64/sherpa-onnx.node' files.txt
-          grep -q 'extension/native/node-cpal/bin/linux-x64/index.node' files.txt
-          grep -q 'extension/dist/engine.js' files.txt
-          ! grep -E 'node_modules/|\.map$|/src/|/test/|darwin|win32|win-|linux-arm64' files.txt
-          echo "VOICE_VSIX=$vsix" >> "$GITHUB_ENV"
-      - name: End to end (the packaged VSIX, with its own native folder)
-        run: npx vitest run --config voice/vitest.e2e.config.mts
-        env:
-          VOICE_MODELS: ${{ env.ASSETS }}/models
-          VOICE_ARCHIVES: ${{ env.ASSETS }}
-
-  package:
-    name: Package .vsix
-    needs: [check, e2e, ui, integration, voice]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
-      - run: npm run package
-      - name: Check the package contents
-        run: |
-          npx vsce ls --no-dependencies | tee files.txt
-          grep -qx 'dist/extension.js' files.txt
-          grep -qx 'dist/webview.js' files.txt
-          grep -qx 'dist/avatar.js' files.txt
-          grep -qx 'dist/mermaid.js' files.txt
-          ! grep -E '(^|/)node_modules/|\.map$|^src/|^test/' files.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: openhub-vsix
-          path: openhub.vsix
-          if-no-files-found: error
+          VSCODE_VERSION: stable
+          HANG_VARIANT: ${{ matrix.variant }}

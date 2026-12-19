@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.33.0 - 2026-12-19
+
+Agent Smith now has moves: short one-shot animations for the moments worth noticing, played on top of his mood. Each lasts one to three seconds and then he is back to what he was doing.
+
+- **A power-up when a big job starts.** Goal mode starts, an approved plan starts running, or a turn starts at the model's highest effort: he crouches and charges with crackles, then bursts up with a ring on the floor, shades on.
+- **A copy of him for each sub-agent.** While sub-agents run, a see-through copy of him stands beside him for each one (up to four) and types along. Each zips back into him when its agent reports. With 3 or more agents a glow and a ring show on the floor round him; with 6 or more a second ring, orbs that circle him and rising sparks. The canvas on the message box widens while copies are out, so none is cut, and shrinks back afterwards.
+- **Tests and builds.** Tests pass: a victory shuffle with a spin and a tick. Tests or a build fail: a pratfall, stars round his head, and he hops up again. A turn longer than five minutes that ends well, or a goal that is reached: the big dance, a moonwalk with confetti.
+- **Git.** A commit: he points at a small branch beside his head as a new dot joins it. A push or a pull request opened (`git push`, `gh pr create`, or an MCP tool that creates one): he throws a glowing packet off the screen.
+- **Safety.** The command guard stops a command: he holds up a hand behind a shield. A secret is caught in the message box and saved: he catches a key and pockets it. A budget warning: a sweat drop.
+- **Session events.** The conversation is compacted (`/compact`, or the engine compacting on its own where it reports it): a deep breath. You switch the model or the engine: a colour sweep that changes him to the new model's colour halfway round. A rewind or fork: a backwards spin.
+- **Double-click him** for a dance: the robot, the twist or the floss, picked at random.
+- **He sings while you dictate.** While a dictation records and you speak, he holds a mic to his mouth that glows with your voice, with notes rising. He sings only while you speak (with a short hold between words), listens in the pauses, and stops when the recording does.
+- **Manners.** One move at a time, at least 8 seconds between two (a newer one waits and is dropped after 10 seconds), at most one dance per turn, and none while you type, while a panel hides the chat, while he sleeps or while you carry him. With *reduce motion* he plays none.
+- **Agent Smith moves** in the `/` menu, right under the Agent Smith switch, cycles **All**, **Subtle** (the short moves only: no dances, no aura, no copies of him) and **Off**. It carries a NEW tag until you click it once. Setting: `opencodeHub.avatar.moves`.
+- Tests, builds, commits and pushes are read from the commands an agent runs, so they work with the engines that report their commands (opencode, Claude Code, Codex). Without WebGL the flat drawing plays simpler versions (his pose, the copies, the floor glow, the mic). His moods look exactly as before.
+
 ## v0.32.0 - 2026-12-19
 
 Commits and pull requests an agent makes from OpenHub now carry only your name: no `Co-Authored-By: Claude …` trailer and no "🤖 Generated with …" line, whichever engine did the work. Commits you make yourself are never touched.

@@ -1215,7 +1215,7 @@ The companion thinks while the model thinks, puts on his shades and types at a l
 <td width="50%" valign="top">
 
 #### Agent Smith's moves
-<sub>Since v0.32 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
+<sub>Since v0.33 · <a href="GUIDE.md#his-moves">In the guide</a></sub>
 
 Short moves for the moments worth noticing: a power-up when a big job starts, a see-through copy of him for each running sub-agent and an aura on the floor when many run, a victory shuffle when tests pass and a pratfall when they fail, a commit graph, a packet thrown for a push or a pull request, a shield when the command guard stops something, a key pocketed when a secret is saved, a deep breath when the conversation is compacted, a colour sweep when you switch models, a rewind spin, a sweat drop at a budget warning, and a dance when you double-click him. While you dictate he sings into a mic that glows with your voice. **Agent Smith moves** in the `/` menu cycles **All**, **Subtle** (no dances, aura or copies) and **Off**.
 

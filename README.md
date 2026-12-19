@@ -20,7 +20,7 @@
     <img src="docs/images/readme/install.png" alt="Download OpenHub: the latest .vsix for Windows, macOS, Linux and WSL" width="520">
   </a>
   <br>
-  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Windsurf</sub>
+  <sub><b><a href="https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub">Install from the VS Code Marketplace</a></b> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix">⬇ or download the .vsix</a> &nbsp;·&nbsp; <a href="https://github.com/rohit-chandra/openhub/releases/latest">release notes</a> &nbsp;·&nbsp; free and open source &nbsp;·&nbsp; VS Code 1.98+, Cursor, VSCodium, Devin Desktop, Antigravity IDE</sub>
 </p>
 
 <br>
@@ -46,7 +46,7 @@ It is for developers who use more than one AI tool, or who want to try a new one
 
 Prefer a terminal? `code --install-extension rohit-chandra.openhub`. VS Code then keeps it up to date by itself. It works on **Windows, macOS, Linux**, and in **WSL, SSH and dev-container** windows.
 
-**Cursor, VSCodium or Windsurf?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium`, `windsurf` for those editors).
+**Cursor, VSCodium, Devin Desktop (formerly Windsurf) or Antigravity IDE?** These editors search Open VSX, where OpenHub is not listed yet. Download **[openhub.vsix](https://github.com/rohit-chandra/openhub/releases/latest/download/openhub.vsix)** (the link always fetches the newest version), then in the Extensions view click **⋯** → **Install from VSIX…**, or run `cursor --install-extension openhub.vsix` (`codium` or `antigravity` for those editors). The **Copilot / VS Code models** engine shows only models that another installed extension provides, so outside VS Code it may have none; the other four engines work the same everywhere. Antigravity 2.0, the agent app, is not a VS Code editor and can't run extensions: use Antigravity IDE.
 
 Then connect the engine you already use, with the subscription you already pay for: see [Connect an engine](#-connect-an-engine) below.
 

@@ -98,11 +98,11 @@ A new listing is usually searchable within a few minutes; the Marketplace scans 
 
 To publish a release that already exists to a store you set up afterwards: **Actions → Release → Run workflow**, and tick **Publish again**. Versions that are already in a store are skipped.
 
-## Open VSX (Cursor, VSCodium, Windsurf, Gitpod)
+## Open VSX (Cursor, VSCodium, Devin Desktop, Antigravity IDE, Gitpod)
 
 Editors that are not Microsoft's own search Open VSX instead of the Marketplace.
 
-**Status:** not set up yet. The `OVSX_PAT` secret is empty, so the Release workflow skips Open VSX; until it is added, Cursor, VSCodium and Windsurf users install the `.vsix`.
+**Status:** not set up yet. The `OVSX_PAT` secret is empty, so the Release workflow skips Open VSX; until it is added, Cursor, VSCodium, Devin Desktop (formerly Windsurf) and Antigravity IDE users install the `.vsix`.
 
 1. Sign in at <https://open-vsx.org> with GitHub, and sign the publisher agreement (it asks for an Eclipse account).
 2. Create an access token under **Settings → Access Tokens**.

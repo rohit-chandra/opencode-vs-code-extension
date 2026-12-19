@@ -67,7 +67,7 @@ Installing takes about two minutes; connecting an engine takes a few more.
 
 ### What you need
 
-- **VS Code 1.98 or newer** (check under *Help → About*) on Windows, macOS or Linux. Editors built on that version or later, such as Cursor, VSCodium and Windsurf, can install it too.
+- **VS Code 1.98 or newer** (check under *Help → About*) on Windows, macOS or Linux. Editors built on that version or later, such as Cursor, VSCodium, Devin Desktop (formerly Windsurf) and Antigravity IDE, can install it too. Antigravity 2.0, the agent app, is not a VS Code editor and can't.
 - **At least one engine** from the table above. You can add more later.
 - **Node.js** only if you install a CLI with `npm` or build the extension yourself.
 
@@ -87,7 +87,7 @@ In VS Code open the Extensions view (`Ctrl+Shift+X`, `Cmd+Shift+X` on macOS), se
 code --install-extension rohit-chandra.openhub
 ```
 
-VS Code then updates it by itself. That is all for VS Code; skip to [Step 3](#step-3-open-the-chat). The `.vsix` steps that follow are for Cursor, VSCodium and Windsurf, which search Open VSX (OpenHub is not listed there yet), and for machines that cannot reach the Marketplace.
+VS Code then updates it by itself. That is all for VS Code; skip to [Step 3](#step-3-open-the-chat). The `.vsix` steps that follow are for Cursor, VSCodium, Devin Desktop and Antigravity IDE, which search Open VSX (OpenHub is not listed there yet), and for machines that cannot reach the Marketplace.
 
 ### Step 1b: Or download the `.vsix`
 
@@ -113,7 +113,7 @@ Then install it: in the Extensions view, click the **…** menu, choose **Instal
 code --install-extension openhub.vsix
 ```
 
-Use `cursor`, `codium` or `windsurf` in place of `code` for those editors. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.
+Use `cursor`, `codium` or `antigravity` in place of `code` for those editors; in Devin Desktop, use **Install from VSIX…**. If `code` is not found on macOS, run *Shell Command: Install 'code' command in PATH* from the Command Palette first. On Windows, quote the path if it contains spaces: `code --install-extension "D:\Downloads\openhub-0.19.0.vsix"`.
 
 ### Step 3: Open the chat
 
@@ -208,6 +208,8 @@ Your ChatGPT Plus or Pro plan is used, not per-token API billing; `CODEX_API_KEY
 1. Install the GitHub Copilot Chat extension and sign in.
 2. In the chat: `/engine`, then **Copilot / VS Code models**.
 3. The first message makes VS Code ask whether OpenHub may use Copilot's models. Choose **Allow**.
+
+This engine lists only the models that another installed extension provides. In editors other than VS Code (Cursor, Devin Desktop, Antigravity IDE) there may be none, and then the model list is empty; use one of the other engines there.
 
 </details>
 

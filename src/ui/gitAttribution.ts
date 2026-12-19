@@ -1,9 +1,9 @@
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { readRemoved, removedLogSize, removedSince, repoInFolder } from '../core/gitHooks';
+import { readRemoved, removedLogSize, removedSince } from '../core/gitHooks';
 import { findExecutable, runCapture } from '../core/process';
-import { ATTRIBUTION_INSTRUCTION, attributionMode, prsOfTurn, stripAiLines } from '../shared/gitAttribution';
+import { ATTRIBUTION_INSTRUCTION, attributionMode, inWorkspace, prsOfTurn, stripAiLines } from '../shared/gitAttribution';
 import type { AttributionMode, GitAction, GitAttributionView, GitNote } from '../shared/gitAttribution';
 import type { ChatMessage, EngineId } from '../shared/types';
 import type { ControllerHost } from './controller';
@@ -84,7 +84,7 @@ export class GitAttribution {
     const dir = this.storage();
     const cwd = this.host.cwd();
     if (!dir || !cwd) return 0;
-    return readRemoved(dir).filter((r) => repoInFolder(r.repo, cwd)).length;
+    return readRemoved(dir).filter((r) => inWorkspace(r.repo, cwd)).length;
   }
 
   /** Settings changed, the sheet opened: read everything again. */
@@ -120,7 +120,7 @@ export class GitAttribution {
     const dir = this.storage();
     const cwd = this.host.cwd();
     if (start && dir && cwd) {
-      const fresh = removedSince(dir, start.offset).filter((r) => repoInFolder(r.repo, cwd));
+      const fresh = removedSince(dir, start.offset).filter((r) => inWorkspace(r.repo, cwd));
       const byCommit = new Map<string, string[]>();
       for (const r of fresh) byCommit.set(r.commit, [...(byCommit.get(r.commit) ?? []), r.line]);
       for (const [commit, lines] of byCommit) notes.push({ id: `git_${++noteSeq}`, sessionId, replyId, kind: 'commit', commit, lines });

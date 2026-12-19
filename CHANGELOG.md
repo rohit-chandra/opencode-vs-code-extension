@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.31.1 - 2026-12-19
+
+OpenHub now sees the OpenHub Voice add-on once it is installed. Before, the card "Dictation needs one more piece" stayed and kept asking to install it.
+
+- **The cause.** OpenHub looked for the add-on in VS Code's list of commands, but VS Code lists an add-on's commands only once the add-on has started, and OpenHub Voice 0.1.0 started only when OpenHub called it. Each waited for the other. This affected every way of installing it: the card's **Install OpenHub Voice**, the Marketplace page, and `code --install-extension` in a terminal.
+- **Found by asking it.** OpenHub now runs the add-on's status command, which makes VS Code start the add-on wherever it lives (your own computer, also when OpenHub runs in WSL, over SSH or in a container). This works with OpenHub Voice 0.1.0 as it is.
+- **The card moves on by itself.** While the card is open, OpenHub looks again every two seconds. Install the add-on from the Marketplace page or a terminal and the card goes on to the speech model, or straight to recording when the model is already there, with no reload and no second click. A failed install stays on the card until you close it, and is cleared when the add-on turns up after all.
+- **OpenHub Voice 0.1.1** starts with VS Code and tells OpenHub at once, so the welcome line and the mic are right from the first moment after an install.
+
 ## v0.31.0 - 2026-12-18
 
 Talk instead of typing. Dictation puts what you say into the message box, at the cursor, through a small separate add-on that OpenHub offers and never installs by itself.

@@ -2,7 +2,7 @@
   "name": "openhub-voice",
   "displayName": "OpenHub Voice",
   "description": "Microphone and on-device speech-to-text for OpenHub's dictation. Installed only when you choose it in OpenHub.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "rohit-chandra",
   "license": "MIT",
   "private": true,
@@ -40,6 +40,7 @@
     "ui"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onCommand:openhubVoice.status",
     "onCommand:openhubVoice.downloadModel",
     "onCommand:openhubVoice.cancelDownload",

@@ -18,7 +18,8 @@ import { Safety } from './core/safety';
 import { McpManager } from './mcp/manager';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
-import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID } from './shared/voice';
+import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
+import { addonAnswers } from './ui/dictation';
 import type { VoiceResult } from './shared/voice';
 import type { McpServerConfig } from './mcp/manager';
 import { repoSlug } from './shared/feedback';
@@ -423,9 +424,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       return { snapshot };
     },
     voice: {
-      // In a remote window the add-on runs on the user's own computer, where `extensions.getExtension`
-      // from this side may not see it; its commands are visible from everywhere.
-      available: async () => (await vscode.commands.getCommands(true)).includes(VOICE_COMMANDS.status),
+      // By running its status command, not by listing commands: see `addonAnswers`. In a remote window the
+      // add-on runs on the user's own computer, where `extensions.getExtension` from this side does not see it.
+      available: () => addonAnswers(() => vscode.commands.executeCommand(VOICE_COMMANDS.status)),
       call: async <T extends object>(command: keyof typeof VOICE_COMMANDS, arg?: unknown): Promise<VoiceResult<T>> => {
         try {
           const answer = await vscode.commands.executeCommand<unknown>(VOICE_COMMANDS[command], ...(arg === undefined ? [] : [arg]));
@@ -433,7 +434,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
           return ('ok' in answer ? answer : { ok: true, ...answer }) as VoiceResult<T>;
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          return { ok: false, error: { code: /not found|command .* not/i.test(message) ? NO_ADDON : 'internal', message } };
+          return { ok: false, error: { code: isMissingCommand(message) ? NO_ADDON : 'internal', message } };
         }
       },
       // Only ever after the user clicked Install in the chat: OpenHub never depends on it or installs it otherwise.

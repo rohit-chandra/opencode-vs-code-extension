@@ -16,6 +16,7 @@ import {
   errorLine,
   fallbackLine,
   hotwordsFrom,
+  isMissingCommand,
   isModelId,
   isVoiceEvent,
   micSettingsUrl,
@@ -32,7 +33,7 @@ import type { ControllerHost } from './controller';
  * and the microphone are). `src/extension.ts` implements it; the tests use a fake add-on.
  */
 export interface VoiceBridge {
-  /** Whether the add-on's commands are there: installed and enabled for this window. */
+  /** Whether the add-on is there, installed and enabled for this window: see `addonAnswers`. */
   available(): Promise<boolean>;
   /** Run one of the add-on's commands. A command that is not there, or throws, comes back as `ok: false`. */
   call<T extends object>(command: VoiceCommand, arg?: unknown): Promise<VoiceResult<T>>;
@@ -42,6 +43,35 @@ export interface VoiceBridge {
   /** `accessibility.voice.speechLanguage` and VS Code's display language. */
   languages(): { speech?: string; display?: string };
   openKeybindings(query: string): Promise<void>;
+}
+
+/** How long the add-on gets to start and answer before a look counts as "not there". */
+export const ADDON_ANSWER_MS = 10_000;
+
+/**
+ * Whether the add-on is there, found by running its status command (`run`). Listing VS Code's
+ * commands cannot tell: the add-on registers its commands when it starts, and OpenHub Voice 0.1.0
+ * started only when one of them ran, so each side waited for the other and an installed add-on was
+ * never found. Running a command makes VS Code start the extension that owns it, on whichever side
+ * it lives. A command nobody registered means no add-on; any other outcome, a failure included,
+ * means it is there.
+ */
+export async function addonAnswers(run: () => PromiseLike<unknown>, timeoutMs = ADDON_ANSWER_MS): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), timeoutMs)));
+  const answer = (async () => {
+    try {
+      await run();
+      return true;
+    } catch (err) {
+      return !isMissingCommand(errorMessage(err));
+    }
+  })();
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** What dictation needs from the chat controller. */
@@ -73,9 +103,14 @@ export class Dictation {
   private pendingStart = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   private checking: Promise<void> | undefined;
+  private watchTimer: ReturnType<typeof setTimeout> | undefined;
+  private watchUntil = 0;
   /** The tests shorten these. */
   installPollMs = 500;
   installTries = 30;
+  /** While the add-on card is open: how often to look for the add-on, and for how long. */
+  watchMs = 2000;
+  watchForMs = 15 * 60_000;
   /** After the add-on answered a stop, its `stopped` event has this long to arrive. */
   stopGraceMs = 1000;
   /** A stop the add-on does not answer within this long counts as done. */
@@ -93,6 +128,7 @@ export class Dictation {
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.stopTimer);
+    clearTimeout(this.watchTimer);
     const rec = this.v.recording;
     if (rec) void this.bridge.call('stop', { sessionId: rec.sessionId, cancel: false, reason: 'hidden' }).catch(() => undefined);
   }
@@ -135,6 +171,26 @@ export class Dictation {
   check(): Promise<void> {
     this.checking ??= this.doCheck().finally(() => (this.checking = undefined));
     return this.checking;
+  }
+
+  /**
+   * The add-on card is open and the add-on is not there: look for it every `watchMs` until it is
+   * found or the card closes. An install from the Marketplace page or a terminal is seen this way;
+   * VS Code's own change event does not reach this side in WSL, over SSH or in a container.
+   */
+  private watchAddon(): void {
+    const wanted = () => !this.disposed && this.v.card === 'addon' && this.v.addon !== 'present';
+    if (!wanted()) return;
+    this.watchUntil = Date.now() + this.watchForMs;
+    if (this.watchTimer) return;
+    const tick = async () => {
+      this.watchTimer = undefined;
+      if (!wanted() || Date.now() > this.watchUntil) return;
+      // The Install button has its own wait. Nothing is written while the add-on is still missing.
+      if (this.v.addon !== 'installing' && (await this.bridge.available().catch(() => false))) await this.check();
+      if (wanted() && !this.watchTimer) this.watchTimer = setTimeout(() => void tick(), this.watchMs);
+    };
+    this.watchTimer = setTimeout(() => void tick(), this.watchMs);
   }
 
   private async doCheck(): Promise<void> {
@@ -190,6 +246,14 @@ export class Dictation {
   }
 
   async handle(a: DictationAction): Promise<void> {
+    try {
+      await this.run(a);
+    } finally {
+      this.watchAddon();
+    }
+  }
+
+  private async run(a: DictationAction): Promise<void> {
     switch (a.kind) {
       case 'mic':
         return this.mic();
@@ -239,6 +303,14 @@ export class Dictation {
 
   /** The mic button or the shortcut. `again`: carrying on after the add-on or the model arrived. */
   async mic(again = false): Promise<void> {
+    try {
+      await this.micPressed(again);
+    } finally {
+      this.watchAddon();
+    }
+  }
+
+  private async micPressed(again: boolean): Promise<void> {
     if (this.v.recording) return this.stop(false, 'user');
     if (!again && this.v.download) return;
     this.c.set({ ...this.v, line: undefined });
@@ -340,6 +412,8 @@ export class Dictation {
   event(raw: unknown): void {
     if (this.disposed || !isVoiceEvent(raw)) return;
     const e: VoiceEvent = raw;
+    // It has just started, perhaps installed a moment ago: no need to wait for the next look.
+    if (e.type === 'ready') return void this.check();
     if (e.type === 'download') return this.downloadEvent(e);
     const rec = this.v.recording;
     if (!rec || e.sessionId !== rec.sessionId) return;

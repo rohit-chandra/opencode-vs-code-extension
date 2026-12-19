@@ -18,6 +18,7 @@ import {
   gestureUp,
   hotwordsFrom,
   isDictationKey,
+  isMissingCommand,
   isVoiceEvent,
   lens,
   micSettingsUrl,
@@ -31,6 +32,7 @@ import {
   wordCount,
 } from '../../src/shared/voice';
 import type { DictationDraft, VoiceEvent } from '../../src/shared/voice';
+import { addonAnswers } from '../../src/ui/dictation';
 
 const feed = (d: DictationDraft, ...events: VoiceEvent[]) => events.reduce(applyVoiceText, d);
 
@@ -296,5 +298,32 @@ describe('settings, languages and the rest', () => {
     expect(clockLabel(-5)).toBe('0:00');
     expect(hotwordsFrom('/work/openhub-voice', 'claude/dictation-ui')).toEqual(['openhub-voice', 'openhub', 'voice', 'dictation']);
     expect(hotwordsFrom(undefined, 'main')).toEqual([]);
+  });
+});
+
+describe('finding the add-on', () => {
+  it('an answer to its status command means it is there', async () => {
+    expect(await addonAnswers(async () => ({ version: '0.1.0' }))).toBe(true);
+  });
+
+  it('a command nobody registered means it is not installed, or turned off', async () => {
+    expect(await addonAnswers(() => Promise.reject(new Error("command 'openhubVoice.status' not found")))).toBe(false);
+    expect(isMissingCommand("command 'openhubVoice.status' not found")).toBe(true);
+  });
+
+  it('an add-on that fails is still there', async () => {
+    expect(await addonAnswers(() => Promise.reject(new Error('The speech engine stopped unexpectedly.')))).toBe(true);
+    expect(await addonAnswers(() => Promise.reject('boom'))).toBe(true);
+  });
+
+  it('one that never answers counts as not there, instead of holding every later look up', async () => {
+    const started = Date.now();
+    expect(await addonAnswers(() => new Promise(() => undefined), 30)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('takes the ready event of OpenHub Voice 0.1.1', () => {
+    expect(isVoiceEvent({ type: 'ready', version: '0.1.1' })).toBe(true);
+    expect(isVoiceEvent({ type: 'ready' })).toBe(false);
   });
 });

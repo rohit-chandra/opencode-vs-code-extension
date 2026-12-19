@@ -905,14 +905,14 @@ Talk instead of typing: what you say goes into the message box, at the cursor, a
 
 #### The OpenHub Voice add-on
 
-VS Code does not let a chat panel use the microphone. And OpenHub runs where your project is: in WSL, over SSH or in a container that is another machine, with no microphone. So recording happens in a small separate extension, **OpenHub Voice** (`rohit-chandra.openhub-voice`), by the same publisher and open source, which VS Code always runs on your own computer. It records only while you dictate. It is a separate item on the Marketplace with its own version (v0.1.0 at the time of OpenHub v0.31.0). Recording from a real microphone has not been verified yet on Windows, macOS or in WSL; please [report](https://github.com/rohit-chandra/openhub/issues) what you see.
+VS Code does not let a chat panel use the microphone. And OpenHub runs where your project is: in WSL, over SSH or in a container that is another machine, with no microphone. So recording happens in a small separate extension, **OpenHub Voice** (`rohit-chandra.openhub-voice`), by the same publisher and open source, which VS Code always runs on your own computer. It records only while you dictate. It is a separate item on the Marketplace with its own version (v0.1.1 at the time of OpenHub v0.31.1). Recording from a real microphone has not been verified yet on Windows, macOS or in WSL; please [report](https://github.com/rohit-chandra/openhub/issues) what you see.
 
 ![A card over the message box: Dictation needs one more piece, with Install OpenHub Voice, See it on the Marketplace and Cancel](images/features/dictation-addon.png)
 
 It is **never installed by itself**. OpenHub does not list it as a dependency or in an extension pack, so installing OpenHub does not install it. It is offered twice, and both times you choose:
 
 - On the welcome screen, once: "Talk instead of typing · optional" with **Add dictation…**, **Not now** (it comes back after a week) and **Don't show again** (the mic and the `/` menu still offer it).
-- When you click the mic without it: a card with **Install OpenHub Voice** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), **See it on the Marketplace** and **Cancel**. No reload is needed: the card moves on to the speech model. If the install fails, the card says why.
+- When you click the mic without it: a card with **Install OpenHub Voice** (VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub-voice), only on this click), **See it on the Marketplace** and **Cancel**. No reload is needed: the card moves on to the speech model. The same happens when you install it yourself from the Marketplace page or with `code --install-extension rohit-chandra.openhub-voice` while the card is open: OpenHub looks every two seconds and carries on. If the install fails, the card says why.
 
 To leave: **Dictation settings › Uninstall add-on**, or uninstall it in the Extensions view. Uninstalling it never touches OpenHub, and OpenHub never puts it back.
 

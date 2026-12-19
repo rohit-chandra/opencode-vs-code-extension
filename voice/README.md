@@ -2,7 +2,7 @@
 
 Microphone and on-device speech-to-text for [OpenHub](https://marketplace.visualstudio.com/items?itemName=rohit-chandra.openhub)'s dictation. Installed only when you choose it in OpenHub.
 
-OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed to), and OpenHub itself may run in WSL, over SSH or in a container, where there is no microphone. OpenHub Voice is a small companion that always runs on your own computer, next to the microphone, and sends the text to OpenHub. It does nothing on its own: it has no buttons, no settings and no views. OpenHub offers it when you first press the microphone button; OpenHub never installs it for you and does not depend on it.
+OpenHub's chat view cannot use the microphone (VS Code webviews are not allowed to), and OpenHub itself may run in WSL, over SSH or in a container, where there is no microphone. OpenHub Voice is a small companion that always runs on your own computer, next to the microphone, and sends the text to OpenHub. It does nothing on its own: it has no buttons, no settings and no views. It starts with VS Code only to register its commands and tell OpenHub it is there; the microphone, the speech engine and the network are used only when you dictate or download a model. OpenHub offers it when you first press the microphone button; OpenHub never installs it for you and does not depend on it.
 
 ## What it records, and when
 
@@ -46,7 +46,7 @@ One package per platform, each with only its own native libraries: Windows x64 a
 
 On macOS the first recording asks for microphone permission for Visual Studio Code. If it was refused, allow it in System Settings → Privacy & Security → Microphone and restart VS Code.
 
-> **Status of 0.1.0:** recognition, downloads and BYOK were tested end to end on Linux x64, with sound files instead of a microphone. Recording from a real microphone has not been tested on any system yet, and nothing has been run on Windows or macOS. Please report what happens: [issues](https://github.com/rohit-chandra/openhub/issues).
+> **Status of 0.1.1:** recognition, downloads and BYOK were tested end to end on Linux x64, with sound files instead of a microphone. Recording from a real microphone has not been tested on any system yet, and nothing has been run on Windows or macOS. Please report what happens: [issues](https://github.com/rohit-chandra/openhub/issues).
 
 ## For OpenHub: the contract
 
@@ -63,6 +63,8 @@ Commands work across the local and remote extension hosts; extension exports do 
 | `openhubVoice.test` | none | `{ ok, mic, peakLevel, message? }` after recording 3 s |
 
 Model ids: `nemotron-en`, `nemotron-multi`, `moonshine-en`. Without `model`, English (or no language) uses Nemotron EN, then Moonshine, then the multilingual model, whichever is installed; another language uses the multilingual model. English-only models refuse another language with `language`.
+
+The add-on starts with VS Code (`onStartupFinished`, which is also right after an install without a reload) and by any of its commands, and sends `{ type: 'ready', version }` once OpenHub's command exists (a few tries over 25 s). OpenHub also finds it by running `openhubVoice.status`.
 
 Events go to OpenHub's command `openhub.voiceEvent`, one object per call, in order. When that command does not exist, `start` fails with `no_openhub` and nothing is recorded.
 

@@ -91,6 +91,8 @@ export type VoiceEvent =
   | { sessionId: string; type: 'partial'; text: string }
   | { sessionId: string; type: 'final'; text: string }
   | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /** Sent once when the add-on starts, so OpenHub sees it at once after an install. OpenHub 0.31.0 ignores it. */
+  | { type: 'ready'; version: string }
   | { type: 'download'; id: ModelId; received: number; total: number; done?: boolean; error?: string }
   | { sessionId: string; type: 'fallback'; to: 'moonshine-en'; why: string };
 

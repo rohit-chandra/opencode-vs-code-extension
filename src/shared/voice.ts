@@ -106,6 +106,8 @@ export interface VoiceTestResult {
 export type VoiceErrorCode = 'bad_args' | 'unknown_model' | 'not_installed' | 'language' | 'busy' | 'no_session' | 'no_openhub' | 'unsupported' | 'mic' | 'download' | 'internal';
 /** OpenHub's own code, never sent by the add-on: its command is not there (not installed, or turned off). */
 export const NO_ADDON = 'no_addon';
+/** VS Code's error for a command nobody registered ("command 'x' not found"), as opposed to one that failed. */
+export const isMissingCommand = (message: string): boolean => /not found|command .* not/i.test(message);
 export interface VoiceError {
   code: VoiceErrorCode | typeof NO_ADDON;
   message: string;
@@ -123,6 +125,8 @@ export type VoiceEvent =
   /** Everything final since the start: each one begins with the one before. */
   | { sessionId: string; type: 'final'; text: string }
   | { sessionId: string; type: 'stopped'; reason: StopReason; message?: string }
+  /** The add-on has started (0.1.1 and later): at VS Code's start, or right after it was installed. */
+  | { type: 'ready'; version: string }
   /** Download progress; `done` once it is there (at once when it already was), `error` (with `received: 0`) when it failed. */
   | { type: 'download'; id: VoiceModelId; received: number; total: number; done?: boolean; error?: string }
   /** The add-on switched to the light model by itself (`autoFallback`), once, 3 to 15 s into a recording. */
@@ -140,6 +144,8 @@ export function isVoiceEvent(v: unknown): v is VoiceEvent {
       return typeof e.sessionId === 'string' && typeof e.text === 'string';
     case 'stopped':
       return typeof e.sessionId === 'string' && typeof e.reason === 'string';
+    case 'ready':
+      return typeof e.version === 'string';
     case 'download':
       return typeof e.id === 'string' && typeof e.received === 'number' && typeof e.total === 'number';
     case 'fallback':

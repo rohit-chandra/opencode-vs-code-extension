@@ -36,6 +36,7 @@ Everything about [OpenHub](../README.md): installing it, connecting each engine,
 |  | [Keep the computer awake](#keep-the-computer-awake) |  |  |
 |  | [Visual answers](#visual-answers-html-previews) |  |  |
 |  | [The message box](#the-message-box) |  |  |
+|  | [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) |  |  |
 |  | [Dictation](#dictation) |  |  |
 |  | [What the agent is doing right now](#what-the-agent-is-doing-right-now) |  |  |
 |  | [Ask or Auto](#ask-or-auto) |  |  |
@@ -919,6 +920,37 @@ The `/` menu has everything that is not the message itself. Type to filter it; t
 
 While the agent works, waits for you or has failed, one dim line above the message box says so. When nothing is going on there is no line.
 
+### Skills and MCP servers (agent setup)
+
+Optional. OpenHub can install **skills** (folders of instructions an agent loads when a task needs them) and add **MCP servers** for all your engines at once, from a short catalog the OpenHub maintainers have read and pinned. Nothing is installed unless you choose.
+
+Open it from the welcome screen's **Set up your agents** line (**Choose…**; **Not now** asks again in a week, **Don't show again** hides it), or from **Skills and MCP** under *Customize* in the `/` menu. Both carry a **NEW** tag until you first open it.
+
+**Choosing.** Tick what you want. The **Token saving** group is ticked for everyone (token-efficiency, caveman and ponytail; Serena is offered but not ticked). **I work as** pre-ticks a small bundle for a role (software developer, AI engineer, ML engineer, data engineer, data analyst, lead or reviewer, manager, security-minded); the rest of the catalog is grouped by category, with a search box. Each item shows who publishes it (**Official**, **Maintainer** or **Community**), its licence, and pills for what to know: **Has scripts**, **Needs sub-agents**, **Posts or pushes** (it can comment on pull requests or file issues), **Via Databricks CLI**, **Heavy**, **Runs when asked**. Click a name for its details: source repository, folder, licence, the commit it is pinned to, what it needs (and whether that is on this computer), its files, its context cost, which engines see it, and anything to know before you add it. **Read SKILL.md** opens the pinned file on GitHub, or your installed copy.
+
+**Install for** picks where skills go:
+
+| Scope | Folder | Who reads it |
+|---|---|---|
+| **All my projects** (default) | `~/.agents/skills/<name>` | opencode (1 and 2) and Codex read it themselves. Claude Code reads only `~/.claude/skills`, so OpenHub links each skill there (a junction on Windows, a symbolic link elsewhere, a copy where neither is allowed). Copilot and Direct BYOK get them from OpenHub |
+| **This project** | `.agents/skills/<name>` in the open folder | The same, with `.claude/skills` in the folder for Claude Code |
+
+The Claude Code link is made only when Claude Code is installed; **Link to Claude Code** in *Manage* adds it later. opencode reads both folders, but it lists a skill once (tested with OpenCode 1.19.6 and 2.6.4).
+
+**Cost.** Every skill costs about 100 tokens in every session (its name and description) and its SKILL.md when an agent uses it. An MCP server's tool definitions are sent in every session: Context7 is about 1k tokens (2 tools), Playwright MCP about 3.8k (25 tools), GitHub's default set about 11k (OpenHub adds it read-only with three toolsets, which is less). The footer adds up your selection.
+
+**What happens on Install.** For each skill OpenHub downloads GitHub's archive of the pinned commit (the only request this feature makes, and only on your click), keeps the skill's folder and its licence file, checks it against the pinned checksum (a mismatch installs nothing), and runs the secret check and the command guard over its files. Lines that were flagged and read when the version was pinned are fine; anything more holds the skill back until you have read it (**Install anyway**). Nothing in a skill is run. You can keep chatting while it works; the result lists what each engine now sees and what still **needs you** (a sign-in, a variable to set, a program to install).
+
+**MCP servers** are added to every engine you have, for all projects: opencode's `opencode.json` (OpenCode 1's `mcp` or OpenCode 2's `mcp.servers`), `claude mcp add-json --scope user`, Codex's `~/.codex/config.toml` (through `codex mcp add`), and `opencodeHub.mcp.servers` for Direct BYOK and Copilot. A server that is already there is left as it is. They start in their safest mode: GitHub read-only with the repos, issues and pull requests toolsets, Postgres in restricted (read-only) mode, Supabase and Linear read-only, Chrome DevTools without usage statistics and with its small tool set. Remote servers sign in per engine on first use. A server that needs a key or a connection string (Postgres's `DATABASE_URI`) reads it from a variable you set in your environment; OpenHub writes only the variable's name.
+
+**Databricks** skills are licensed for use with Databricks only, so OpenHub does not copy them: choosing one runs `databricks aitools install <name>` in a terminal when the Databricks CLI is installed (update them with `databricks aitools update`).
+
+**Manage** (the `/` menu row once something is installed) lists what OpenHub installed, with the engines that see each one, **Update · reviewed** when a newer OpenHub ships a reviewed new version of a skill, **Show**, **Remove** and **Open folder**. **Found on this computer** lists skills installed some other way, read-only: OpenHub never changes or removes them, but it can link one from `~/.agents/skills` into Claude Code's folder.
+
+**Missing something?** **Request a skill or MCP server** (in the setup sheet and in *Manage*) opens a pre-filled GitHub issue in your browser with its name, a link, what it is for and which engines; OpenHub sends nothing itself. Each request is reviewed (licence, SKILL.md, scripts) before it is pinned in a release.
+
+**Copilot and Direct BYOK** have no skills of their own, so OpenHub lists the installed skills (from `~/.agents/skills` and the project's `.agents/skills`, whoever installed them) in the system prompt and gives the model a `skill` tool that returns a skill's SKILL.md, or one file inside its folder. It reads only inside the skill folders.
+
 ### Dictation
 
 Talk instead of typing: what you say goes into the message box, at the cursor, as you speak.
@@ -1113,7 +1145,7 @@ A model can hand parts of a job to sub-agents that work on their own, often seve
 
 ### MCP servers
 
-**MCP servers** in the `/` menu (or `/mcp`) says how many servers are connected. Open it to see each server's status and switch servers on or off. A red dot on the `/` button means a server failed or needs a sign-in.
+**MCP servers** in the `/` menu (or `/mcp`) says how many servers are connected. **Add from OpenHub's catalog…** adds a checked server to every engine at once (see [Skills and MCP servers](#skills-and-mcp-servers-agent-setup)). Open it to see each server's status and switch servers on or off. A red dot on the `/` button means a server failed or needs a sign-in.
 
 | Engine | Where servers are defined | What the toggle does |
 |---|---|---|
@@ -1406,7 +1438,7 @@ A custom provider looks like this:
 
 - API keys for Direct BYOK, and for Claude Code or Codex in API-key mode, live in VS Code Secret Storage (your OS keychain), never in settings files. Account logins (Claude, ChatGPT, opencode) stay with each CLI; the extension only asks the CLI whether it is signed in (`claude auth status`, `codex login status`) and does not read the credentials.
 - The opencode server the extension starts listens on `127.0.0.1` only and is protected with a random password for each run.
-- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with two exceptions you start yourself: a GitHub issue or pull request you add as context, and requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it. Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
+- Your prompts and attachments go only to the engine and model you selected, after the [secret check](#tokens-and-passwords-in-messages). The extension has no telemetry and makes no other network requests, with three exceptions you start yourself: a GitHub issue or pull request you add as context, requests to the one site you saved a secret for, made only when an agent calls `openhub_request` and your approval rules allow it, and GitHub's archive of a pinned commit when you click **Install** or **Update** in [Skills and MCP servers](#skills-and-mcp-servers-agent-setup) (nothing about you or your project is sent). Feedback opens a pre-filled GitHub issue in your browser, which you submit yourself.
 - Saved secrets are kept in VS Code Secret Storage (values) and VS Code's global state (names, sites, dates). The tool the agents call (`dist/vaultServer.js`) holds no values: it forwards each call to the extension over a private socket (a named pipe on Windows) with a random token.
 - With AI co-author off, the git hooks OpenHub writes live in its storage folder, never in a repository, and only the processes OpenHub starts for an engine point git at them. A pull request is checked from the agent's own tool call; nothing is fetched from GitHub, and **Remove it** runs `gh pr edit` only when you click it.
 - Engines start without secret-looking environment variables, their file tools are refused protected files, and dangerous commands are stopped or asked about: see [Engines start without your secrets](#engines-start-without-your-secrets), [Protected files](#protected-files) and [Command guard](#command-guard). None of this is a sandbox. What it protects, and what it doesn't, is in [SECURITY.md](../SECURITY.md#what-openhub-protects-and-what-it-doesnt).
@@ -1417,6 +1449,7 @@ A custom provider looks like this:
 - A GitHub issue or pull request is read only when you add one, through the GitHub CLI (`gh`) or VS Code's GitHub sign-in, from GitHub's API and nowhere else. Terminal output stays in memory in this window and goes to a model only when you add it.
 - Side questions go to the engine and model of the chat, like any message; on engines that cannot branch a session they carry a copy of the conversation. Nothing of them is saved.
 - Dictation: OpenHub sends no audio anywhere. The OpenHub Voice add-on records on your computer only while you dictate; with a model on your computer the speech becomes text there, and with your own key it goes to the service you chose. That key is handed to the add-on for one recording at a time and never stored outside Secret Storage. The add-on is installed only when you click **Install OpenHub Voice** (see [The OpenHub Voice add-on](#the-openhub-voice-add-on)).
+- Agent setup writes only into the skill folders (`.agents/skills`, links in `.claude/skills`) and the engines' MCP configuration, and records what it installed in its own manifest (`agent-setup.json` in the extension's storage). It never runs a skill's scripts, never changes or removes what it did not install, and writes no key anywhere: servers that need one read it from a variable you set. A catalog request opens a pre-filled GitHub issue in your browser.
 - Keeping the computer awake starts the system's own tool (`caffeinate`, `systemd-inhibit`, PowerShell) and nothing else.
 - Scheduled messages (Send later) are stored in VS Code's own storage on your machine, with the attachments you chose. They are sent only from this window, at their time.
 - The saved model lists (for an instant picker) are plain files in the extension's storage folder. They hold model names and capabilities only, and an engine you have not selected is never asked for its list in the background.
@@ -1444,6 +1477,7 @@ A custom provider looks like this:
 - The secret check sees what OpenHub sends: what you type, paste or attach as text. A file the agent opens with its own tools, and a file attached by path, are not checked. A token you **Send anyway** stays in the chat's history and the CLI's history files.
 - No AI co-author: a commit made through an API (a GitHub MCP tool) or with `git commit --no-verify` skips the git hook, and the hook needs git 2.31 or later; there only the engine's setting and the instruction line apply.
 - Protected files do not stop shell commands, and the command guard sees opencode's commands only when your opencode config asks about them. With Codex (and Claude Code when it does not ask) a stopped command may already have run.
+- Agent setup: skills that start sub-agents or run scripts work fully only where the agent can (opencode, Claude Code, Codex); Copilot and Direct BYOK read their instructions but run no scripts. A remote MCP server signs in per engine, and one that needs a key reads it from your environment, not from Saved secrets (yet). A skill updated outside OpenHub shows "Its files were changed" in *Manage* and is not updated by it.
 - **Fix with OpenHub** in the Testing view gets the test's name, suites, file and line, not its failure message: VS Code does not let extensions read it. The failure output comes from a failing test run in the terminal in the last 30 minutes, when there is one.
 - Dictation needs the OpenHub Voice add-on, on a desktop VS Code (not VS Code for the Web). The shortcut's hold-to-talk needs the chat to have the keyboard focus; from elsewhere the keybinding is a tap.
 - Goals live in the window: a reload ends them. An engine whose replies carry no cost has only the round limit.

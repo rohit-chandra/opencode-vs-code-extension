@@ -194,3 +194,11 @@ describe('guard cards', () => {
     expect(blockedVerb('read')).toBe('read');
   });
 });
+
+describe('environment for catalog skills', () => {
+  it('turns Archify’s own update check off unless the user set it', async () => {
+    const { withSkillEnv } = await import('../../src/core/safety');
+    expect(withSkillEnv({}).ARCHIFY_UPDATE_CHECK_DISABLED).toBe('1');
+    expect(withSkillEnv({ ARCHIFY_UPDATE_CHECK_DISABLED: '0' }).ARCHIFY_UPDATE_CHECK_DISABLED).toBe('0');
+  });
+});

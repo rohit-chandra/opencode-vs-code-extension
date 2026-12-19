@@ -1,0 +1,416 @@
+/* Agent setup: skills and MCP servers from OpenHub's catalog (components/AgentSetup.tsx). */
+.as-offer {
+  margin-top: 10px;
+}
+.as-offer .dict-offer-title > .icon {
+  color: var(--oh-accent);
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.link-btn:disabled {
+  color: var(--oh-muted);
+  cursor: default;
+}
+.as-sheet {
+  display: flex;
+  flex-direction: column;
+}
+.as-h {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--oh-muted);
+}
+.as-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.as-wrap {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.as-row > .spacer,
+.as-actions > .spacer {
+  flex: 1;
+}
+.as-sub {
+  color: var(--oh-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.as-ok {
+  color: var(--oh-ok);
+}
+.as-warn {
+  color: var(--oh-warn);
+}
+.as-muted {
+  color: var(--oh-muted);
+}
+.as-small {
+  font-size: 12px;
+}
+.as-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.as-chip {
+  border: 1px solid var(--oh-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--vscode-foreground);
+  background: none;
+  cursor: pointer;
+}
+.as-chip:hover {
+  background: var(--oh-hover);
+}
+.as-chip.on {
+  border-color: var(--oh-accent);
+  color: var(--oh-accent);
+  background: color-mix(in srgb, var(--oh-accent) 10%, transparent);
+}
+.as-scope {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.as-scope .segmented,
+.as-tabs {
+  margin-bottom: 0;
+}
+.as-scope .segmented > button,
+.segmented.as-tabs > button {
+  flex: none;
+}
+.as-card {
+  border: 1px solid var(--oh-border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin: 10px 0;
+}
+.as-card.good {
+  border-color: color-mix(in srgb, var(--oh-ok) 45%, transparent);
+}
+.as-card-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+.as-card-title .icon {
+  color: var(--oh-ok);
+}
+.as-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0 0;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+.as-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 16px 0 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--oh-border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--oh-muted);
+}
+.as-count {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.as-item {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--oh-border);
+  align-items: flex-start;
+}
+.as-group + .as-item,
+.as-section > .as-item:first-of-type {
+  border-top: 0;
+}
+.as-item-main {
+  flex: 1;
+  min-width: 0;
+}
+.as-item-name {
+  font-weight: 600;
+}
+.as-name-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.as-name-btn:hover {
+  text-decoration: underline;
+}
+.as-pub,
+.as-installed {
+  color: var(--oh-muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.as-installed {
+  color: var(--oh-ok);
+}
+.as-box {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  padding: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--oh-muted);
+  border-radius: 3px;
+  background: none;
+  color: var(--vscode-button-foreground, #fff);
+  cursor: pointer;
+}
+.as-box.on {
+  background: var(--oh-accent);
+  border-color: var(--oh-accent);
+}
+.as-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--oh-muted);
+}
+.as-pill {
+  font-size: 10px;
+  border-radius: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--oh-border);
+  color: var(--oh-muted);
+  white-space: nowrap;
+}
+.as-pill.official {
+  color: var(--oh-ok);
+  border-color: color-mix(in srgb, var(--oh-ok) 50%, transparent);
+}
+.as-pill.warn {
+  color: var(--oh-warn);
+  border-color: color-mix(in srgb, var(--oh-warn) 50%, transparent);
+}
+.as-cost {
+  font-variant-numeric: tabular-nums;
+}
+.as-input,
+.as-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--oh-muted);
+}
+.as-field {
+  margin-top: 10px;
+}
+.as-input input,
+.as-field input,
+.as-field textarea {
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, var(--oh-border));
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+  font-size: 12px;
+}
+.as-footer {
+  position: sticky;
+  /* Down over the sheet's bottom padding, so nothing scrolls by underneath it. */
+  bottom: -16px;
+  margin: 12px -12px -16px;
+  padding: 10px 12px 14px;
+  border-top: 1px solid var(--oh-border);
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+.as-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.as-caveat {
+  font-size: 12px;
+  color: var(--oh-muted);
+  line-height: 1.45;
+  border-left: 2px solid var(--oh-border);
+  padding-left: 8px;
+  margin: 14px 0 4px;
+}
+.as-desc {
+  margin: 10px 0 4px;
+}
+.as-findings {
+  border: 1px solid color-mix(in srgb, var(--oh-warn) 40%, transparent);
+  background: color-mix(in srgb, var(--oh-warn) 7%, transparent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.as-findings-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.as-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.as-dl dt {
+  color: var(--oh-muted);
+}
+.as-dl dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.as-needs {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+}
+.as-engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+.as-engines > span {
+  color: var(--c, var(--oh-muted));
+}
+.as-engines > span::before {
+  content: '● ';
+}
+.as-engines > span.as-noDot::before {
+  content: '';
+}
+.as-engines > span.as-warn {
+  color: var(--oh-warn);
+}
+.as-works {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.as-works li {
+  padding: 3px 0;
+  color: var(--oh-muted);
+}
+.as-works li > span:first-child {
+  color: var(--c);
+}
+.as-works li > span:first-child::before {
+  content: '● ';
+}
+.as-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--oh-border);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.as-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--oh-accent);
+  transition: width 0.2s;
+}
+.as-rows {
+  margin-top: 10px;
+}
+.as-progress {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--oh-border);
+  font-size: 13px;
+}
+.as-progress-name {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-progress > .as-sub {
+  margin: 0 0 0 auto;
+  text-align: right;
+}
+.as-spin {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--oh-border);
+  border-top-color: var(--oh-accent);
+  border-radius: 50%;
+  display: inline-block;
+  animation: as-spin 0.9s linear infinite;
+  flex: none;
+}
+@keyframes as-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-spin {
+    animation: none;
+  }
+}
+/* The MCP servers sheet's buttons (Add from OpenHub's catalog…, Open settings). */
+.mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}

@@ -107,11 +107,11 @@ The chat takes the colour of the model's maker: <b>Claude orange</b>, OpenAI gre
 
 | Version | What you get |
 |---|---|
+| **v0.34** | 🧰 **Set up your agents**: optional skills and MCP servers from a catalog OpenHub checks and pins (security reviews, PR and code review, diagrams, token savers, Databricks, official Anthropic, OpenAI, Google and Cloudflare skills; Context7, GitHub, Playwright and more), installed once for opencode, Claude Code, Codex, Copilot and your own endpoint. Each shows its token cost; checksum and secret checks before anything is written. Missing something? Request it from the sheet |
 | **v0.33** | 🕺 **Agent Smith has moves**: a power-up when a big job starts, a see-through copy of him for each sub-agent (and a glowing floor at 3+ and 6+ agents), a shuffle when tests pass and a pratfall when they fail, a new dot on a branch for a commit, a packet thrown for a push, a shield when the guard steps in, and he sings into a mic while you speak during dictation. Double-click him to dance. `/` › Agent Smith moves: All, Subtle or Off |
 | **v0.32** | ✍️ **Commits and pull requests carry only your name**: no `Co-Authored-By: Claude …` and no "Generated with …" line, whichever engine did the work. Each engine's own switch, one instruction and a git hook for the agent's own git commands keep it off; your repo's hooks still run, and a card offers to remove an AI line from a pull request. Turn it back on in `/` › Options › AI co-author |
 | **v0.31** | 🎙️ **Dictation**: talk instead of typing. A mic next to Send (or `Ctrl+Shift+Space`, hold to talk) puts your words in the message box as you speak, with an aurora ribbon while it listens. Speech becomes text on your computer with a free model (464 MB, nothing sent anywhere) or with your own OpenAI or Groq key, through the optional **OpenHub Voice** add-on that OpenHub offers and never installs by itself |
 | **v0.30** | 🗂️ **The changed-files card folds to one line**: "Changed 16 files +415 −15" with **Keep all** and **Review**; click it for the files, each with **Keep** and **Undo** always in view, and **Undo all…** asking in the card's last row. A turn you have decided on becomes a quiet "✓ Kept 16 files" line. `opencodeHub.changes.cardStartsOpen` keeps the old open card |
-| **v0.29** | ⏳ **A turn says what it is doing**: *Thinking* only while the model thinks, *Running* with the command, and when the reply has ended but a background command or agents still run, a strip says "Waiting for 1 background task" with the command, its last output and **Details** (with **Stop this task** on Claude Code). Each state has its own timer. History marks such sessions *Waiting*, never *Needs you* |
 
 Full history in the [changelog](CHANGELOG.md).
 
@@ -318,6 +318,19 @@ A new chat shows your recent sessions of this project, from every engine. One cl
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+#### Skills and MCP servers for every engine, if you want them
+Optional: pick skills and MCP servers from a short catalog the maintainers read and pinned, and one install works in opencode, Claude Code, Codex, Copilot and your own endpoint. Token savers come ticked, a role pre-ticks a small bundle, and every item shows its licence and token cost. Each skill is checked against its pin before anything is written; MCP servers start read-only where they can. Missing something? Request it in one click.
+
+</td>
+<td valign="top">
+
+<img src="docs/images/features/agent-setup.png" alt="Set up your agents: role chips, All my projects or This project, the Safety in OpenHub card, and the Token saving group with three skills ticked">
+
+</td>
+</tr>
 </table>
 
 <p align="center">
@@ -338,7 +351,7 @@ A new chat shows your recent sessions of this project, from every engine. One cl
   <sub><b>His moves.</b> A power-up when a big job starts, a copy of himself for each running sub-agent, a shuffle when tests pass and a pratfall when they fail, a packet thrown for a push, a shield when the command guard steps in, a mic while you dictate, and a dance when you double-click him. One at a time and never while you type; <b>Agent Smith moves</b> in the <code>/</code> menu makes them subtle or turns them off.</sub>
 </p>
 
-And there is more: **no AI co-author** on the commits and pull requests agents make, a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **status line that tells thinking from waiting** for a background command, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
+And there is more: **no AI co-author** on the commits and pull requests agents make, a **secret check** before every send and **saved secrets** an agent uses without seeing them, **protected files** and a **command guard**, a **status line that tells thinking from waiting** for a background command, a **monthly budget**, the **debugger** and **failing tests** as context, **`/goal`**, **Compare with…** (your next message to two models, or two agents in worktrees of their own), **worktree sessions**, **plans as documents** you comment on, forms for MCP servers that need details, optional **skills and MCP servers** for every engine from a pinned catalog, terminal output, GitHub issues and PDFs as context, `/` commands (engine commands and skills included), `@` file mentions and image paste, **Ask / Auto** approvals, questions from the agent, MCP servers with a toggle each, HTML previews, LaTeX math, a line in the log that says how soon each reply started, **Explain / Fix Selection** and a lightbulb fix, the chat on the left, the right or in an editor tab, and `/doctor` when something is off. All of it is in the **[full guide](docs/GUIDE.md)**, and every feature has a picture in the **[feature gallery](docs/FEATURES.md)**.
 
 <br>
 
@@ -360,7 +373,7 @@ Step-by-step instructions for each engine are in the guide: **[Connect an engine
 
 ## 🛡️ The privacy promise
 
-- **No telemetry**, and no network request other than to the engine and model you chose (and to GitHub, only when you add an issue or pull request as context, and to a site you saved a secret for, only when an agent asks and your approval rules allow it).
+- **No telemetry**, and no network request other than to the engine and model you chose (and to GitHub, only when you add an issue or pull request as context or click **Install** in agent setup, which downloads the pinned skill, and to a site you saved a secret for, only when an agent asks and your approval rules allow it).
 - **Tokens in your messages are caught before they are sent**, engines start without your secret variables, and agents' file tools are kept from `.env` and keys. These help a lot but are not a wall: read [what OpenHub protects, and what it doesn't](SECURITY.md#what-openhub-protects-and-what-it-doesnt).
 - **Sessions stay on your computer**, in each CLI's own store or your VS Code profile.
 - **Keys go to VS Code Secret Storage** (your OS keychain), never to settings files.

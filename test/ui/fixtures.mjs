@@ -113,6 +113,7 @@ export const base = {
   },
   newFeatures: [],
   git: { mode: 'off', workspaceScoped: false, checkPullRequests: true, outside: false, removed: 0, userPatterns: [], notes: [] },
+  agentSetup: { offer: false, scope: 'user', hasProject: true, engines: [], installed: [], found: [], tools: {} },
 };
 
 const md = `The middleware re-validates the token on every request. Two changes fix it:

@@ -19,7 +19,7 @@ import type { EngineId, SessionInfo } from '../../../src/shared/types';
 import { IconAsked, IconDone, IconHold, IconResume, IconStar, IconTriangle } from '../sessionIcons';
 import '../styles/sessions.css';
 
-export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git';
+export type PanelName = 'none' | 'background' | 'sessions' | 'mcp' | 'usage' | 'feedback' | 'agents' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup';
 
 export function Sheet({ title, onClose, onBack, actions, children }: { title: string; onClose: () => void; onBack?: () => void; actions?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -405,11 +405,16 @@ export function McpPanel({ s, onClose }: { s: ViewState; onClose: () => void }) 
         ))}
       </ul>
       {s.mcp.length > 0 && <p class="sheet-foot">{MCP_HELP[s.engine]}</p>}
-      {(s.engine === 'direct' || s.engine === 'vscode-lm') && (
-        <button type="button" class="btn small" onClick={() => send({ type: 'openSettings' })}>
-          Open settings
+      <div class="mcp-actions">
+        <button type="button" class="btn small" onClick={() => send({ type: 'agentSetup', action: { kind: 'open', view: 'setup' } })}>
+          Add from OpenHub's catalog…
         </button>
-      )}
+        {(s.engine === 'direct' || s.engine === 'vscode-lm') && (
+          <button type="button" class="btn small" onClick={() => send({ type: 'openSettings' })}>
+            Open settings
+          </button>
+        )}
+      </div>
     </Sheet>
   );
 }

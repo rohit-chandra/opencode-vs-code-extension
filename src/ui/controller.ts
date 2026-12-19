@@ -16,6 +16,8 @@ import { NextTasks } from './nextTask';
 import { MoreContext } from './moreContext';
 import { Workflow } from './workflow';
 import { Dictation } from './dictation';
+import { AgentSetup } from './agentSetup';
+import type { AgentSystem } from './agentSetup';
 import type { VoiceBridge } from './dictation';
 import type { DebugSnapshot } from '../core/debugContext';
 import { handoffMessage, lastTurn, messageText as followUpText } from '../shared/followUp';
@@ -195,6 +197,8 @@ export interface ControllerHost {
   safety?: Safety;
   /** The OpenHub Voice add-on, through its commands (see `src/ui/dictation.ts`). */
   voice: VoiceBridge;
+  /** The machine agent setup installs on (home, archive download, file manager); absent where it cannot run (see `src/ui/agentSetup.ts`). */
+  agentSystem?: AgentSystem;
 }
 
 /** Where the scheduled messages of a workspace are kept (VS Code's own storage, on this machine). */
@@ -281,6 +285,8 @@ export class ChatController {
   readonly dictation: Dictation;
   /** No AI co-author on commits and pull requests (see `src/ui/gitAttribution.ts`). */
   readonly git: GitAttribution;
+  /** Optional agent setup: skills and MCP servers from the pinned catalog (see `agentSetup.ts`). */
+  readonly agentSetup: AgentSetup;
   /** Star, hold, done, "asked you a question" and turns a reload cut off (see `sessionMarks.ts`). */
   readonly marks: SessionMarks;
   /** Saved secrets: names and sites in the global state, values in Secret Storage (see `src/core/vault.ts`). */
@@ -362,6 +368,13 @@ export class ChatController {
       set: (git) => this.set({ git: { ...this.state.git, ...git } }),
       notify: (level, text) => this.notify(level, text),
     });
+    this.agentSetup = new AgentSetup({
+      host,
+      state: () => this.state,
+      set: (agentSetup) => this.set({ agentSetup: { ...this.state.agentSetup, ...agentSetup } }),
+      openSheet: () => this.openPanel('agentSetup'),
+      notify: (level, text) => this.notify(level, text),
+    });
     this.marks = new SessionMarks({
       log: host.log,
       state: host.state,
@@ -437,6 +450,7 @@ export class ChatController {
       secrets: NO_SECRETS,
       guard: GUARD_DEFAULT,
       dictation: this.dictation.initial(),
+      agentSetup: this.agentSetup.initial(),
       newFeatures: unseenFeatures((host.globalState ?? host.state).get<string[]>(SEEN_FEATURES_KEY)),
       git: this.git.initial(),
     };
@@ -642,6 +656,8 @@ export class ChatController {
     if (run === 1) this.attention.restore(this.host.state.get<UnseenRecord[]>(UNSEEN_KEY) ?? []);
     // Is the OpenHub Voice add-on there? Asks VS Code only; nothing is installed.
     if (run === 1) void this.dictation.check().then(() => this.dictation.configChanged());
+    // Whether the welcome screen offers agent setup: reads OpenHub's own manifest, installs nothing.
+    if (run === 1) void this.agentSetup.check().catch(() => undefined);
     // Turns a reload cut off and replies that asked something need the user from the start.
     if (run === 1 && Object.keys(this.marks.marks).length) this.attentionChanged();
     const engine = this.engine;
@@ -708,6 +724,7 @@ export class ChatController {
     this.comparer.dispose();
     this.workflow.dispose();
     this.dictation.dispose();
+    this.agentSetup.dispose();
     this.awake.release();
     if (this.awakeTimer) clearTimeout(this.awakeTimer);
     this.host.awakeStatus(undefined);
@@ -3892,6 +3909,8 @@ export class ChatController {
         return this.seeFeature(msg.id);
       case 'git':
         return this.git.handle(msg.action);
+      case 'agentSetup':
+        return this.agentSetup.handle(msg.action);
       case 'reviewChanges':
         return this.changeTracker.review(msg.turnId, msg.path);
       case 'keepChanges':

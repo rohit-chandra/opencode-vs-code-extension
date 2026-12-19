@@ -54,8 +54,10 @@ interface Asker {
 /** Tools OpenHub serves itself, without a process (the saved-secrets tool for Direct BYOK and Copilot). */
 export interface BuiltinTools {
   server: string;
-  /** Whether the tools are offered now (only while a secret is saved). */
+  /** Whether the tools are offered now (the saved-secrets tools only while a secret is saved). */
   active(): boolean;
+  /** What a call gets when the tools were offered but are not active any more. */
+  inactive?: string;
   tools: { name: string; description: string; inputSchema: Record<string, unknown> }[];
   call(caller: { engine: EngineId; sessionId?: string }, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
 }
@@ -87,17 +89,16 @@ export class McpManager {
 
   constructor(private readonly host: McpHost) {}
 
-  private builtin: BuiltinTools | undefined;
+  private builtins: BuiltinTools[] = [];
 
-  /** Serve these tools too (set once, by the extension). */
+  /** Serve these tools too (set once per server, by the extension): saved secrets, installed skills. */
   setBuiltin(builtin: BuiltinTools | undefined): void {
-    this.builtin = builtin;
+    if (!builtin) return;
+    this.builtins = [...this.builtins.filter((b) => b.server !== builtin.server), builtin];
   }
 
   private builtinTools(): McpTool[] {
-    const b = this.builtin;
-    if (!b?.active()) return [];
-    return b.tools.map((t) => ({ name: exposedName(b.server, t.name), server: b.server, tool: t.name, description: t.description, inputSchema: t.inputSchema, builtin: true }));
+    return this.builtins.filter((b) => b.active()).flatMap((b) => b.tools.map((t) => ({ name: exposedName(b.server, t.name), server: b.server, tool: t.name, description: t.description, inputSchema: t.inputSchema, builtin: true })));
   }
 
   /** Reconcile live connections with the configuration. Never throws. */
@@ -291,9 +292,10 @@ export class McpManager {
    * until the turn stops).
    */
   async call(tool: McpTool, args: unknown, signal?: AbortSignal, elicit?: Elicit, callId?: string, caller?: { engine: EngineId; sessionId?: string }): Promise<{ text: string; isError: boolean }> {
-    if (tool.builtin && this.builtin && tool.server === this.builtin.server) {
-      if (!this.builtin.active()) return { text: 'No secrets are saved in OpenHub any more.', isError: true };
-      return this.builtin.call(caller ?? { engine: 'direct' }, tool.tool, (args ?? {}) as Record<string, unknown>, signal ?? new AbortController().signal);
+    const builtin = tool.builtin ? this.builtins.find((b) => b.server === tool.server) : undefined;
+    if (builtin) {
+      if (!builtin.active()) return { text: builtin.inactive ?? 'This tool is not available any more.', isError: true };
+      return builtin.call(caller ?? { engine: 'direct' }, tool.tool, (args ?? {}) as Record<string, unknown>, signal ?? new AbortController().signal);
     }
     const conn = this.connections.get(tool.server);
     if (!conn?.client) return { text: `MCP server "${tool.server}" is not connected.`, isError: true };

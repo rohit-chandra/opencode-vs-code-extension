@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.34.0 - 2026-12-19
+
+Set up your agents in a few clicks, if you want to: skills and MCP servers from a short catalog that OpenHub checks and pins, installed once for every engine.
+
+- **Set up your agents (optional).** A new sheet installs skills and MCP servers for every engine at once, from a short catalog the OpenHub maintainers read and pinned: 60 skills (Sentry, Trail of Bits, Cloudflare, Anthropic, OpenAI, Matt Pocock, Vercel, Google, AWS, OWASP and others) and 13 MCP servers (Context7, GitHub, Playwright, Chrome DevTools, Sentry, Postgres, Supabase, Linear, Notion, Atlassian, Figma, Databricks, Serena). Open it from the welcome screen's **Set up your agents** line or **Skills and MCP** under Customize in the `/` menu; both show **NEW** until you first open it.
+- The **Token saving** group (token-efficiency, caveman, ponytail) is ticked for everyone; **I work as** pre-ticks a small bundle for your role (software developer, AI engineer, ML engineer, data engineer, data analyst, lead or reviewer, manager, security-minded). Each item shows its publisher, licence, what it needs, whether it has scripts or posts to GitHub, and what it costs in tokens; the footer adds up your selection. Click a name for its source, pinned commit and the engines that see it.
+- **One install for every engine.** Skills go once into `~/.agents/skills` (or this project's `.agents/skills`), which opencode and Codex read; OpenHub links each into `~/.claude/skills` for Claude Code, and lists them for Copilot and Direct BYOK itself (a `skill` tool reads one when the model needs it).
+- **Checked before anything is written.** Each skill is downloaded at its pinned commit from GitHub, compared with the pinned checksum, and scanned with the secret check and the command guard; nothing in it is run. A skill with more flagged lines than the maintainers reviewed is held back for you to read.
+- **MCP servers in every engine, safest first.** A server is added to opencode, Claude Code, Codex, and Direct BYOK/Copilot together, for all projects: GitHub read-only with three toolsets, Postgres in restricted mode, Supabase and Linear read-only, Chrome DevTools without usage statistics. The result says what still needs you (a sign-in per engine, a variable to set). Also from **Add from OpenHub's catalog…** in the MCP servers sheet.
+- **Manage**: what OpenHub installed with the engines that see each one, **Update · reviewed** when a release ships a reviewed new version, Remove, Open folder, and skills found on this computer (never changed; **Link to Claude Code** for one Claude Code does not see).
+- **Missing something?** **Request a skill or MCP server** opens a pre-filled GitHub issue in your browser. OpenHub sends nothing itself.
+- Databricks skills are installed by the Databricks CLI (`databricks aitools install`) in a terminal, as their licence asks.
+- **No surprise updates.** A skill changes only when a new OpenHub release ships a reviewed pin. Archify's own update check is turned off in the agents OpenHub starts (`ARCHIFY_UPDATE_CHECK_DISABLED=1`).
+
 ## v0.33.0 - 2026-12-19
 
 Agent Smith now has moves: short one-shot animations for the moments worth noticing, played on top of his mood. Each lasts one to three seconds and then he is back to what he was doing.

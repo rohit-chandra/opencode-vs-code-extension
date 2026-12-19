@@ -1,0 +1,37 @@
+name: Skill or MCP server for the catalog
+description: Ask for a skill or MCP server that OpenHub's agent setup does not offer yet.
+title: 'Catalog request: '
+labels: [catalog-request, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OpenHub's catalog is curated: every skill is read (its SKILL.md and any scripts), its licence checked, and it is pinned to a commit before it ships. Tell us what is missing; a maintainer reviews each request (see docs/MAINTAINING.md, "Skills catalog").
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: The skill or MCP server, as its project calls it.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the repository or docs
+      description: Where its source, licence and instructions are.
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What it is for
+      description: What would your agents do with it? Who else would want it?
+    validations:
+      required: true
+  - type: input
+    id: engines
+    attributes:
+      label: Which engines
+      description: opencode, Claude Code, Codex, Copilot, your own endpoint (Direct BYOK), or all.
+    validations:
+      required: false

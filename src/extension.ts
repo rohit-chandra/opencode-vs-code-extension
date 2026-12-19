@@ -16,6 +16,8 @@ import { OpencodeEngine } from './engines/opencode/engine';
 import { VscodeLmEngine } from './engines/vscodeLm/engine';
 import { Safety } from './core/safety';
 import { McpManager } from './mcp/manager';
+import { SKILLS_SERVER, SkillLoader } from './core/skillLoader';
+import { downloadArchive } from './core/skillDownload';
 import { VaultBridge } from './core/vaultBridge';
 import { VAULT_SERVER, VAULT_TOOLS } from './shared/vault';
 import { NO_ADDON, VOICE_COMMANDS, VOICE_EVENT_COMMAND, VOICE_EXTENSION_ID, isMissingCommand } from './shared/voice';
@@ -93,7 +95,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
     },
     storageDir: context.globalStorageUri.fsPath,
     vaultServer: (engine) => vaultBridge.launch(engine),
+    skillsPrompt: (dir) => skillLoader.prompt(dir ?? cwd()),
   };
+
+  // Installed skills for Direct BYOK and Copilot, which have no skills of their own (src/core/skillLoader.ts).
+  const skillLoader = new SkillLoader(() => os.homedir(), cwd);
 
   // Saved secrets: the tool server each engine starts talks to this window over a local channel.
   const ref: { controller?: ChatController } = {};
@@ -431,6 +437,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
       );
       return { snapshot };
     },
+    agentSystem: {
+      home: os.homedir(),
+      platform: process.platform,
+      env: process.env,
+      // The one request agent setup makes, on the user's click: GitHub's archive of a pinned commit.
+      fetchArchive: (repo, commit, signal) => downloadArchive(repo, commit, signal),
+      reveal: async (folder) => {
+        await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folder));
+      },
+      copilot: async () => (vscode.lm?.selectChatModels ? (await vscode.lm.selectChatModels({ vendor: 'copilot' })).length > 0 : false),
+    },
     voice: {
       // By running its status command, not by listing commands: see `addonAnswers`. In a remote window the
       // add-on runs on the user's own computer, where `extensions.getExtension` from this side does not see it.
@@ -471,7 +488,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<OpenHu
   const controller = new ChatController(engines, ledger, host);
   ref.controller = controller;
   // Direct BYOK and Copilot call the saved-secrets tool in this process, with the same rules.
-  mcp.setBuiltin({ server: VAULT_SERVER, active: () => controller.vault.size > 0, tools: VAULT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : 'openhub_request', args, signal) });
+  mcp.setBuiltin({ server: VAULT_SERVER, active: () => controller.vault.size > 0, inactive: 'No secrets are saved in OpenHub any more.', tools: VAULT_TOOLS, call: (caller, tool, args, signal) => controller.vaultCall(caller, tool === 'openhub_saved_secrets' ? 'openhub_saved_secrets' : 'openhub_request', args, signal) });
+  mcp.setBuiltin({ server: SKILLS_SERVER, active: () => skillLoader.any, inactive: 'No skills are installed any more.', tools: skillLoader.tools, call: (_caller, _tool, args) => skillLoader.call(args) });
   if (controller.vault.size > 0) void vaultBridge.start().catch(() => undefined);
   context.subscriptions.push(controller.vault.onDidChange(() => controller.vault.size > 0 && void vaultBridge.start().catch(() => undefined)));
   view.controller = controller;

@@ -244,6 +244,8 @@ export class DirectEngine extends LocalEngine {
     for (const r of resolved) if (r.image) blocks.push({ type: 'image', mime: r.image.mime, data: r.image.data });
     wire.push({ role: 'user', blocks });
 
+    // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
+    const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
     const mcpTools = await this.mcp.tools().catch(() => [] as McpTool[]);
     const byName = new Map(mcpTools.map((t) => [t.name, t]));
     const modelKey = `${provider.id}/${input.model.modelId}`;
@@ -252,7 +254,7 @@ export class DirectEngine extends LocalEngine {
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
     let effort = input.effort && !this.noEffort.has(modelKey) ? input.effort : undefined;
     const cwd = this.cwdOf(turn.session);
-    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
     const stream = provider.type === 'anthropic' ? streamAnthropic : streamOpenAi;
     const pricing = provider.pricing?.[input.model.modelId];
 

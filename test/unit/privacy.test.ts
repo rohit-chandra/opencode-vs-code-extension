@@ -18,6 +18,9 @@ const MAY_REQUEST = [
   'src/engines/direct/wire.ts',
   // Claude Code's permission prompts: a request to the extension's own listener on 127.0.0.1.
   'src/engines/cli/claudeApprover.ts',
+  // Agent setup, only when the user clicks Install or Update: GitHub's archive of a commit pinned in
+  // the shipped catalog (codeload.github.com). No account, no token, nothing about the user.
+  'src/core/skillDownload.ts',
 ];
 
 const walk = (dir: string): string[] =>
@@ -42,6 +45,15 @@ describe('privacy: where the extension can make a network request', () => {
     for (const f of ['src/core/localSessions.ts', 'src/core/localEngine.ts', 'src/engines/cli/cliHistory.ts', 'src/core/usageLedger.ts']) {
       const code = readFileSync(f, 'utf8');
       expect(code, f).not.toMatch(/fetch\(|https?:\/\/|node:https?|node:net/);
+    }
+  });
+
+  it('agent setup downloads only GitHub archives of pinned commits, and nothing else talks to the network', () => {
+    const code = readFileSync('src/core/skillDownload.ts', 'utf8');
+    const urls = [...code.matchAll(/https?:\/\/[^\s`'"]+/g)].map((m) => m[0]);
+    expect(urls).toEqual(['https://codeload.github.com/${repo}/tar.gz/${commit}']);
+    for (const f of ['src/core/skillInstaller.ts', 'src/core/skillArchive.ts', 'src/core/skillLoader.ts', 'src/core/mcpInstall.ts', 'src/ui/agentSetup.ts']) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/fetch\(|node:https?|node:net/);
     }
   });
 

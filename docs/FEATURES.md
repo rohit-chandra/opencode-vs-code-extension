@@ -21,7 +21,7 @@ The pictures are the real chat view, taken by the UI tests (`npm run test:ui`) w
 - ⌨️ [The message box](#message-box)
 - 🎙️ [Dictation](#dictation)
 - 💰 [Spend, debugger, tests and goals](#workflow)
-- 📊 [Usage, MCP and help](#usage)
+- 📊 [Usage, MCP, skills and help](#usage)
 - 🎨 [Look and feel](#look)
 
 <a name="start"></a>
@@ -1123,7 +1123,7 @@ After a test command fails in the terminal, a card offers **Fix with OpenHub**; 
 
 <a name="usage"></a>
 
-## 📊 Usage, MCP and help
+## 📊 Usage, MCP, skills and help
 
 <table>
 <tr>
@@ -1173,6 +1173,30 @@ Every MCP server with its status, its tool count and a toggle each. A server tha
 <img src="images/features/feedback.png" alt="The Send feedback form: Bug, Idea or Other, a title, details and the diagnostics to include">
 
 <img src="images/features/help.png" alt="The /help card with a close button">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+#### Skills and MCP servers, set up once
+<sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
+
+An optional sheet installs skills and MCP servers for every engine at once, from a short catalog the maintainers read and pinned to a commit. Token savers are ticked for everyone, a role pre-ticks a small bundle, and each item shows its publisher, licence and token cost. Missing something? Request it as a GitHub issue.
+
+<img src="images/features/agent-setup.png" alt="Set up your agents: role chips, All my projects or This project, the Safety in OpenHub card, and the Token saving group with token-efficiency, caveman and ponytail ticked">
+
+</td>
+<td width="50%" valign="top">
+
+#### What each engine sees, and what OpenHub installed
+<sub>Since v0.34 · <a href="GUIDE.md#skills-and-mcp-servers-agent-setup">In the guide</a></sub>
+
+Each skill is checked against its pinned checksum, scanned, and installed once in `~/.agents/skills` (linked for Claude Code). The result says what each engine now sees and what still needs you. **Manage** lists what OpenHub installed, reviewed updates, and the skills it found but never touches.
+
+<img src="images/features/agent-setup-result.png" alt="Your agents are set up: 6 skills and 1 MCP server installed, a line per engine, and Serena under Needs you with Run in terminal">
+
+<img src="images/features/agent-setup-manage.png" alt="Skills and MCP servers: caveman with Update · reviewed, ponytail and Context7 with the engines that see them, and two skills found on this computer, one with Link to Claude Code">
 
 </td>
 </tr>

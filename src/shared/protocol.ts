@@ -1,3 +1,4 @@
+import type { AgentSetupAction, AgentSetupView } from './agentSetup';
 import type { NewFeature } from './newFeatures';
 import type { GitAction, GitAttributionView } from './gitAttribution';
 import type { MovesSetting } from './avatarMoves';
@@ -111,7 +112,7 @@ export interface ViewState {
   auth: AuthStatus | undefined;
   /** Ask before tools run (default), or proceed without asking. */
   approvals: ApprovalMode;
-  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git'; nonce: number };
+  panel: { name: 'none' | 'sessions' | 'mcp' | 'usage' | 'models' | 'feedback' | 'bookmarks' | 'notifications' | 'changes' | 'secrets' | 'protected' | 'dictation' | 'git' | 'agentSetup'; nonce: number };
   /** Ids of the replies bookmarked in the open session, oldest bookmark first. Kept on this machine. */
   bookmarks: string[];
   /** What the feedback form would attach: versions, OS and engine states. Filled when the form opens. */
@@ -160,6 +161,8 @@ export interface ViewState {
   newFeatures: NewFeature[];
   /** No AI co-author on commits and pull requests: the setting, what the hook removed, notes under turns (`src/shared/gitAttribution.ts`). */
   git: GitAttributionView;
+  /** Optional agent setup: skills and MCP servers from OpenHub's pinned catalog (see `src/shared/agentSetup.ts`). */
+  agentSetup: AgentSetupView;
 }
 
 export type HostToWebview =
@@ -196,6 +199,8 @@ export type WebviewToHost =
   | { type: 'seenFeature'; id: NewFeature }
   /** The "Commits and pull requests" sheet and the chat's notes about commits and pull requests. */
   | { type: 'git'; action: GitAction }
+  /** Agent setup: open the sheet, install, remove, link, ask for a catalog entry (see `src/ui/agentSetup.ts`). */
+  | { type: 'agentSetup'; action: AgentSetupAction }
   /** Spend and budget, debugger and test context, goal mode. */
   | { type: 'workflow'; action: WorkflowAction }
   /** Start the next session in a git worktree of its own (made when its first message is sent); `false` takes it back. */

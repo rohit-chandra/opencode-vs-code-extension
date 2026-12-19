@@ -6,6 +6,7 @@ import type { ChatMessage } from '../../src/shared/types';
 import { NO_SECRETS } from '../../src/shared/vault';
 import { NO_DICTATION } from '../../src/shared/voice';
 import { GIT_ATTRIBUTION_DEFAULT } from '../../src/shared/gitAttribution';
+import { NO_AGENT_SETUP } from '../../src/shared/agentSetup';
 
 interface VsCodeApi {
   postMessage(message: WebviewToHost): void;
@@ -84,6 +85,7 @@ const EMPTY: ViewState = {
   dictation: NO_DICTATION,
   newFeatures: [],
   git: GIT_ATTRIBUTION_DEFAULT,
+  agentSetup: NO_AGENT_SETUP,
 };
 
 /** A side question as the sheet shows it. */

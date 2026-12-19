@@ -51,22 +51,33 @@ export function feedbackTitle(input: Pick<FeedbackInput, 'kind' | 'title' | 'des
  * is editable, so the user can paste the rest.
  */
 export function buildIssueUrl(slug: string, input: FeedbackInput): string {
-  const base = `https://github.com/${slug}/issues/new`;
-  const title = feedbackTitle(input);
+  const fields: Record<string, string> = { description: input.description.trim() };
   const diagnostics = (input.diagnostics ?? '').trim();
-  const make = (description: string): string => {
-    const q = new URLSearchParams({ template: FEEDBACK_KINDS[input.kind].template });
+  if (diagnostics) fields.diagnostics = diagnostics;
+  return prefilledIssueUrl(slug, FEEDBACK_KINDS[input.kind].template, feedbackTitle(input), fields, 'description');
+}
+
+/**
+ * A link to the issue form `template` with `title` and form fields filled in (empty ones left out).
+ * When the link would be too long, the `cut` field is shortened, with a note to paste the rest.
+ */
+export function prefilledIssueUrl(slug: string, template: string, title: string, fields: Record<string, string>, cut: string, max = MAX_ISSUE_URL): string {
+  const base = `https://github.com/${slug}/issues/new`;
+  const make = (cutText: string): string => {
+    const q = new URLSearchParams({ template });
     if (title) q.set('title', title);
-    if (description) q.set('description', description);
-    if (diagnostics) q.set('diagnostics', diagnostics);
+    for (const [k, v] of Object.entries(fields)) {
+      const value = k === cut ? cutText : v;
+      if (value) q.set(k, value);
+    }
     return `${base}?${q.toString()}`;
   };
-  const full = input.description.trim();
+  const full = (fields[cut] ?? '').trim();
   const note = '\n\n(cut to fit the link: paste the rest here)';
   let keep = full.length;
   let url = make(full);
   // Encoded length is what counts, and it depends on the characters; shrink until it fits.
-  while (url.length > MAX_ISSUE_URL && keep > 0) {
+  while (url.length > max && keep > 0) {
     keep = Math.floor(keep * 0.8) - 1;
     url = make(keep > 0 ? full.slice(0, keep).trimEnd() + note : '');
   }

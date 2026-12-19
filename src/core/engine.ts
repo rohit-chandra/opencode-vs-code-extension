@@ -56,6 +56,12 @@ export interface EngineContext {
    */
   vaultServer?(engine: EngineId): { command: string; args: string[]; env: Record<string, string> } | undefined;
   /**
+   * For engines without skills of their own (Direct BYOK, Copilot): the system prompt's list of
+   * installed skills, or undefined when there are none. The `skill` tool that reads them is one of
+   * McpManager's built-in tools. See `src/core/skillLoader.ts`.
+   */
+  skillsPrompt?(cwd: string | undefined): Promise<string | undefined>;
+  /**
    * The clean environment, protected files and the command guard (`src/core/safety.ts`). Engines
    * start their processes through `safety.env` and check tool calls with it. Absent in tests that
    * do not exercise it: then nothing is removed or refused.

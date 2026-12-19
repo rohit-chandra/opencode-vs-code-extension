@@ -4,6 +4,7 @@ import type { Attachment, EngineId } from '../../src/shared/types';
 import type { TerminalRun } from '../../src/shared/context';
 import type { HostToWebview, ViewState } from '../../src/shared/protocol';
 import type { ControllerHost, PickItem } from '../../src/ui/controller';
+import type { AgentSystem } from '../../src/ui/agentSetup';
 import type { DiffSide } from '../../src/ui/changeTracker';
 import type { CompareRun } from '../../src/shared/compare';
 import type { DebugSnapshot } from '../../src/core/debugContext';
@@ -36,6 +37,32 @@ export class FakeHost implements ControllerHost {
   files: { path: string; relative: string }[] = [];
   /** A pretend OpenHub Voice add-on: not installed unless a test installs it. */
   voice = new FakeVoice();
+  /**
+   * Agent setup's machine: a home inside the test's folder, and no network (a test that installs
+   * sets `archives` to local `.tar.gz` files by `repo@commit`). Folders "revealed" are recorded.
+   */
+  archives = new Map<string, Uint8Array>();
+  revealed: string[] = [];
+  private system: AgentSystem | undefined;
+  get agentSystem(): AgentSystem {
+    const home = path.join(path.dirname(this.ctx.storageDir), 'home');
+    this.system ??= {
+      home,
+      platform: process.platform,
+      env: { PATH: process.env.PATH ?? '', HOME: home },
+      fetchArchive: async (repo, commit) => {
+        const a = this.archives.get(`${repo}@${commit}`);
+        if (!a) throw new Error(`No archive for ${repo}@${commit} in this test (the tests make no requests).`);
+        return a;
+      },
+      reveal: async (folder) => void this.revealed.push(folder),
+      copilot: async () => false,
+    };
+    return this.system;
+  }
+  set agentSystem(v: AgentSystem) {
+    this.system = v;
+  }
 
   constructor(private readonly ctx: TestContext) {}
 

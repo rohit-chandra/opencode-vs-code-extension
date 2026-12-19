@@ -1,3 +1,6 @@
+import { NewTag } from './NewTag';
+import type { NewFeature } from '../../../src/shared/newFeatures';
+import { openAgentSetup } from './AgentSetup';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { filterCommands } from '../../../src/core/slashCommands';
@@ -37,6 +40,8 @@ interface Row {
   on?: boolean;
   /** Stays open after it ran. */
   keep?: boolean;
+  /** A "NEW" tag after the label until the user first clicks the row. */
+  tag?: NewFeature;
   /** Greyed out, with the reason as its hint. */
   disabled?: boolean;
   run: () => void;
@@ -163,6 +168,7 @@ export function CommandMenu({ s, model, onClose, onMention, onPanel, onModels, o
     {
       title: 'Customize',
       rows: [
+        { id: 'agentSetup', label: 'Skills and MCP', tag: 'agentSetup', hint: 'Set up your agents', value: s.agentSetup.installed.length ? String(s.agentSetup.installed.length) : undefined, more: true, run: done(() => openAgentSetup(s)) },
         { id: 'mcp', label: 'MCP servers', hint: mcpBad ? 'Some need attention' : 'Connected tools', value: s.mcp.length ? `${mcpOn} of ${s.mcp.length}` : undefined, alert: mcpBad, more: true, run: done(() => (send({ type: 'mcpRefresh' }), onPanel('mcp'))) },
         { id: 'providers', label: 'Providers', hint: 'Sign in, API keys', more: true, run: done(() => send({ type: 'manageProviders' })) },
         { id: 'notifications', label: 'Notifications', hint: 'When a session needs you', more: true, run: done(() => onPanel('notifications')) },

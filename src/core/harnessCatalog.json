@@ -1,0 +1,1933 @@
+{
+  "$comment": "OpenHub’s curated catalog of skills and MCP servers. Pins are written by scripts/catalog-pin.mjs; see docs/MAINTAINING.md.",
+  "version": 1,
+  "entries": [
+    {
+      "id": "cloudflare-security-audit",
+      "kind": "skill",
+      "name": "security-audit",
+      "publisher": "Cloudflare",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Audits a codebase or one change for security defects, with a second check per finding",
+      "licence": "MIT",
+      "source": {
+        "repo": "cloudflare/security-audit-skill",
+        "path": "skills/security-audit",
+        "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+        "date": "2026-12-17",
+        "checksum": "sha256:d7f7446f90796058d6c8ee3521b96aee8d2f30e90ca53f3f4511e4cc4933bdd8",
+        "files": 86,
+        "bytes": 2019362,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 9960,
+      "needs": [
+        "node>=18",
+        "git"
+      ],
+      "flags": [
+        "scripts",
+        "subAgents",
+        "heavy"
+      ],
+      "note": "A full audit of a medium repo takes 1 to 2.5 hours and about $17 to $51 in model cost (its README). Cloudflare suggests running it in a container. It asks before starting agents or sending package names to an advisory database. On Codex its reviewers need the full-access sandbox."
+    },
+    {
+      "id": "sentry-security-review",
+      "kind": "skill",
+      "name": "security-review",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Reviews code for injection, XSS, auth and crypto issues and reports by confidence",
+      "licence": "Apache-2.0 (reference files CC-BY-SA-4.0, from OWASP)",
+      "source": {
+        "repo": "getsentry/skills",
+        "path": "skills/security-review",
+        "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+        "date": "2026-12-11",
+        "checksum": "sha256:5e93a122e27817c83fb3e237e95697488402da0914711e298aac8f2b276e2e03",
+        "files": 23,
+        "bytes": 227367
+      },
+      "tokens": 2950,
+      "note": "Its allowed-tools field uses Claude Code’s tool names; other engines ignore the field. The reference files are CC-BY-SA-4.0 (from OWASP); their notice stays in the folder."
+    },
+    {
+      "id": "sentry-find-bugs",
+      "kind": "skill",
+      "name": "find-bugs",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "code-review",
+      "description": "Looks for bugs, security holes and quality issues in the current branch's changes",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "getsentry/skills",
+        "path": "skills/find-bugs",
+        "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+        "date": "2026-12-11",
+        "checksum": "sha256:753904fd8f07c6e5781cde6808aafc13fe60c85c709e07ea7c33961273356db7",
+        "files": 2,
+        "bytes": 13615,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 710
+    },
+    {
+      "id": "sentry-gha-security-review",
+      "kind": "skill",
+      "name": "gha-security-review",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Checks GitHub Actions workflows for injection, pwn-request and secret-theft risks",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "getsentry/skills",
+        "path": "skills/gha-security-review",
+        "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+        "date": "2026-12-11",
+        "checksum": "sha256:45c3dc79d3fdd068f316d7906d99d6c6a63b336f07903689611604e1ccecb449",
+        "files": 11,
+        "bytes": 87057,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2240,
+      "note": "Its reference files contain attack examples (attacker.com addresses) as text to look for."
+    },
+    {
+      "id": "sentry-skill-scanner",
+      "kind": "skill",
+      "name": "skill-scanner",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Scans an agent skill for prompt injection, risky scripts and secret leaks before use",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "getsentry/skills",
+        "path": "skills/skill-scanner",
+        "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+        "date": "2026-12-11",
+        "checksum": "sha256:093a5bcc2712f0d7e405a409777e1be0c42be1e2ce7f8ba7793777919b5e4d2c",
+        "files": 6,
+        "bytes": 67629,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2480,
+      "needs": [
+        "python",
+        "uv"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Useful to check any other skill before you add it."
+    },
+    {
+      "id": "sentry-iterate-pr",
+      "kind": "skill",
+      "name": "iterate-pr",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "code-review",
+      "description": "Loops on a PR until CI passes and review comments are addressed",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "getsentry/skills",
+        "path": "skills/iterate-pr",
+        "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+        "date": "2026-12-11",
+        "checksum": "sha256:4b330702f8eb43499402c53f64e2386872eff13019c3cce12f29774b2b7ace0c",
+        "files": 8,
+        "bytes": 57420,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1260,
+      "needs": [
+        "gh CLI (signed in)",
+        "python",
+        "uv"
+      ],
+      "flags": [
+        "scripts",
+        "outward"
+      ],
+      "note": "It replies on pull request threads and pushes without waiting for your approval."
+    },
+    {
+      "id": "tob-differential-review",
+      "kind": "skill",
+      "name": "differential-review",
+      "publisher": "Trail of Bits",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Security review of a diff or PR, with blast radius and git history",
+      "licence": "CC-BY-SA-4.0",
+      "source": {
+        "repo": "trailofbits/skills",
+        "path": "plugins/differential-review/skills/differential-review",
+        "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+        "date": "2026-12-10",
+        "checksum": "sha256:cd376fb323bb5e0487dc7b153d0b51396241acbd3cd8e26d5a07291115ccb4dc",
+        "files": 8,
+        "bytes": 56704,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1860,
+      "needs": [
+        "git"
+      ],
+      "note": "CC-BY-SA-4.0: keep the attribution, and changes you share must stay under the same licence."
+    },
+    {
+      "id": "tob-sharp-edges",
+      "kind": "skill",
+      "name": "sharp-edges",
+      "publisher": "Trail of Bits",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Finds error-prone APIs, unsafe defaults and footgun configs",
+      "licence": "CC-BY-SA-4.0",
+      "source": {
+        "repo": "trailofbits/skills",
+        "path": "plugins/sharp-edges/skills/sharp-edges",
+        "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+        "date": "2026-12-10",
+        "checksum": "sha256:c3ec4a23a940425f0400ef38a150e439a4549f3e3198fe5c24801f41bae5023c",
+        "files": 20,
+        "bytes": 150658,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2950,
+      "note": "Uses read-only tools only."
+    },
+    {
+      "id": "tob-supply-chain-risk-auditor",
+      "kind": "skill",
+      "name": "supply-chain-risk-auditor",
+      "publisher": "Trail of Bits",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Audits npm, PyPI and Go dependencies for advisories, dead upstreams and install scripts",
+      "licence": "CC-BY-SA-4.0",
+      "source": {
+        "repo": "trailofbits/skills",
+        "path": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor",
+        "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+        "date": "2026-12-10",
+        "checksum": "sha256:891c3bcff3ea3a85e87cec1e34c5b361bc97b98bd9775dc2eccd32826ccfafcf",
+        "files": 14,
+        "bytes": 250042,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1750,
+      "needs": [
+        "python",
+        "uv",
+        "network (OSV, deps.dev, npm, PyPI, Scorecard, GitHub APIs)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Sends public package names to public advisory services (OSV, deps.dev, npm, PyPI, Scorecard, GitHub). No source code leaves your computer."
+    },
+    {
+      "id": "gitguardian-scan-secrets",
+      "kind": "skill",
+      "name": "scan-secrets",
+      "publisher": "GitGuardian",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Scans files, commits, history or images for hard-coded secrets with ggshield",
+      "licence": "MIT",
+      "source": {
+        "repo": "GitGuardian/agent-skills",
+        "path": "skills/scan-secrets",
+        "commit": "e318d1591721a36a9144b7826e23330e6fccd7eb",
+        "date": "2026-12-15",
+        "checksum": "sha256:ac1da57320b6d7d13e4bed157b6d4f7a497d089f918d80cb0bada895b64d69a8",
+        "files": 15,
+        "bytes": 105685,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1520,
+      "needs": [
+        "ggshield >=1.49",
+        "GitGuardian account"
+      ],
+      "note": "Needs ggshield and a GitGuardian account (free tier). Only the skill folder is copied, not the repository’s test fixtures."
+    },
+    {
+      "id": "owasp-agent-security-audit",
+      "kind": "skill",
+      "name": "agent-security-audit",
+      "publisher": "OWASP",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Checks agent setups (CLAUDE.md, MCP configs) for excess permissions and injection paths",
+      "licence": "CC-BY-4.0",
+      "source": {
+        "repo": "OWASP/secure-agent-playbook",
+        "path": "plugins/ai-security-skills/skills/agent-security-audit",
+        "commit": "65d4efd2cd0b081d52101e9708792b944e4ddebb",
+        "date": "2026-10-15",
+        "checksum": "sha256:7e10d6fac900ae4205af1545f8e395f721760565e83e73e57253ff2f68a667f1",
+        "files": 2,
+        "bytes": 2366,
+        "licenceFiles": [
+          "LICENSE.md"
+        ]
+      },
+      "tokens": 540,
+      "note": "A short checklist: thin, but cheap."
+    },
+    {
+      "id": "owasp-mcp-server-review",
+      "kind": "skill",
+      "name": "mcp-server-review",
+      "publisher": "OWASP",
+      "publisherType": "official",
+      "category": "security",
+      "description": "Reviews an MCP server's code or config for over-permission, injection and data exposure",
+      "licence": "CC-BY-4.0",
+      "source": {
+        "repo": "OWASP/secure-agent-playbook",
+        "path": "plugins/ai-security-skills/skills/mcp-server-review",
+        "commit": "65d4efd2cd0b081d52101e9708792b944e4ddebb",
+        "date": "2026-10-15",
+        "checksum": "sha256:bf5465a5235943dd34f2b7a22657f77a610143fcb993bb19dba18c45de92b571",
+        "files": 2,
+        "bytes": 2495,
+        "licenceFiles": [
+          "LICENSE.md"
+        ]
+      },
+      "tokens": 580,
+      "note": "A short checklist; worth running before you add any MCP server."
+    },
+    {
+      "id": "archify",
+      "kind": "skill",
+      "name": "archify",
+      "publisher": "tt-a1i (Archify)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "description": "Turns code, Mermaid or a description into an interactive HTML diagram you can export",
+      "licence": "Apache-2.0 (older releases MIT)",
+      "source": {
+        "repo": "tt-a1i/archify",
+        "path": "archify",
+        "commit": "7c60afd49a38c8b3475acd426df907494669e956",
+        "date": "2026-12-19",
+        "checksum": "sha256:330f05d85f16e6a5fdf2782c079c5686f19c9d448777b8bfd39014e5292da160",
+        "files": 789,
+        "bytes": 27609015
+      },
+      "tokens": 6150,
+      "needs": [
+        "node"
+      ],
+      "flags": [
+        "scripts",
+        "heavy"
+      ],
+      "note": "Large: about 29 MB and 1,100 script files. Look-alike names and websites are not this project; OpenHub pins tt-a1i/archify only."
+    },
+    {
+      "id": "archify-pr",
+      "kind": "skill",
+      "name": "archify-pr",
+      "publisher": "tt-a1i (Archify)",
+      "publisherType": "maintainer",
+      "category": "diagrams",
+      "description": "Explains a branch, PR or MR with architecture, flow or schema diagrams",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "tt-a1i/archify",
+        "path": "archify-pr",
+        "commit": "7c60afd49a38c8b3475acd426df907494669e956",
+        "date": "2026-12-19",
+        "checksum": "sha256:b0f1afe98f79f476fab71e103bdeda9b6a18840776934fec80377cd8b46993f6",
+        "files": 4,
+        "bytes": 36639
+      },
+      "tokens": 1750,
+      "needs": [
+        "node",
+        "gh or GitLab access for PRs"
+      ],
+      "flags": [
+        "scripts",
+        "outward"
+      ],
+      "requires": [
+        "archify"
+      ],
+      "note": "Uses the GitHub API for pull request data. Attaching a diagram to a pull request is visible to others; the skill asks first."
+    },
+    {
+      "id": "mermaid-diagrams",
+      "kind": "skill",
+      "name": "mermaid-diagrams",
+      "publisher": "softaworks",
+      "publisherType": "community",
+      "category": "diagrams",
+      "description": "Writes Mermaid class, sequence, flow, ERD and C4 diagrams in Markdown",
+      "licence": "MIT",
+      "source": {
+        "repo": "softaworks/agent-toolkit",
+        "path": "skills/mermaid-diagrams",
+        "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
+        "date": "2026-03-05",
+        "checksum": "sha256:1b9c6067434be80b98e8f67785604cd83349725c2570a6e8725b09b4b930f916",
+        "files": 10,
+        "bytes": 86712,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1870,
+      "note": "The light alternative to Archify: plain Mermaid in Markdown, no scripts. Last changed in March 2026; the content is reference material."
+    },
+    {
+      "id": "mp-setup",
+      "kind": "skill",
+      "name": "setup-matt-pocock-skills",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "workflow",
+      "description": "One-time per-repo setup: issue tracker, triage labels and doc folder for the other skills",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/setup-matt-pocock-skills",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:54829fd592c350d9bbb7a9d4a279aa35e3ea51f71d0a51dd7a3338343eee7c75",
+        "files": 8,
+        "bytes": 22962,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1880,
+      "note": "Needed by code-review, to-spec and to-tickets: it sets your issue tracker, labels and doc folder."
+    },
+    {
+      "id": "mp-grill-me",
+      "kind": "skill",
+      "name": "grill-me",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "description": "Interviews you about a plan until every branch of the decision is settled",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/productivity/grill-me",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:4df3211bf6c60645c51d2a03e81ceb57a1e79805ab10342d2b4577dbdb2a1b0f",
+        "files": 3,
+        "bytes": 1362,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 40,
+      "flags": [
+        "manual"
+      ],
+      "requires": [
+        "mp-grilling"
+      ],
+      "note": "Runs only when you ask for it. It hands over to the grilling skill, which is added with it."
+    },
+    {
+      "id": "mp-grilling",
+      "kind": "skill",
+      "name": "grilling",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "description": "The question-by-question interview that grill-me runs",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/productivity/grilling",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:efa49524c40f01eec2cb6554af6dda6a9b897d0ea8b60033417d826a8b65dcad",
+        "files": 3,
+        "bytes": 3102,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 480,
+      "flags": [
+        "manual"
+      ],
+      "note": "Used by grill-me."
+    },
+    {
+      "id": "mp-tdd",
+      "kind": "skill",
+      "name": "tdd",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "workflow",
+      "description": "Test-first loop: red, green, refactor, with guidance on mocks and integration tests",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/tdd",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:df1e5644871c0cdfe25c960952d5b9938ab14ba952d2736cd482585b05b22127",
+        "files": 5,
+        "bytes": 8776,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 980
+    },
+    {
+      "id": "mp-diagnosing-bugs",
+      "kind": "skill",
+      "name": "diagnosing-bugs",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "workflow",
+      "description": "A step-by-step diagnosis loop for hard bugs and slowdowns",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/diagnosing-bugs",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:b199d4be982b31dcbab00cefb2b277f5288e190e8ec31c3262f1359199cda7b4",
+        "files": 4,
+        "bytes": 11151,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2170,
+      "flags": [
+        "scripts"
+      ],
+      "note": "Ships one shell template the agent fills in."
+    },
+    {
+      "id": "mp-code-review",
+      "kind": "skill",
+      "name": "code-review",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "description": "Reviews changes against repo standards and the original spec, side by side",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/code-review",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:55e9eacf9b43cb250ea5ed1f87fc1a31165bc8eefc39d1ad53dad7c8dba13b4a",
+        "files": 3,
+        "bytes": 7840,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1670,
+      "flags": [
+        "subAgents"
+      ],
+      "requires": [
+        "mp-setup"
+      ],
+      "note": "Needs setup-matt-pocock-skills, which is added with it."
+    },
+    {
+      "id": "mp-pr",
+      "kind": "skill",
+      "name": "pr",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "description": "Writes a clear PR description",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/pr",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:861b122295e2cbce41a5a4c962ff50e9f89e32653f34c040aaf10ceab63a4166",
+        "files": 4,
+        "bytes": 5934,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1040
+    },
+    {
+      "id": "mp-to-spec",
+      "kind": "skill",
+      "name": "to-spec",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "description": "Turns the current conversation into a spec and files it in your issue tracker",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/to-spec",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:83050aa891ce1ac3e2258b63c66adf9a12b59e6cf78415dca36733d5af76713f",
+        "files": 3,
+        "bytes": 4246,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 760,
+      "flags": [
+        "outward",
+        "manual"
+      ],
+      "requires": [
+        "mp-setup"
+      ],
+      "note": "Files an issue in your tracker. Runs only when you ask for it."
+    },
+    {
+      "id": "mp-to-tickets",
+      "kind": "skill",
+      "name": "to-tickets",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "planning",
+      "description": "Breaks a plan into small tickets with blocking links and files them",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/to-tickets",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:622ff087e96183435b51fd004926eacdc3764f6d666c0070cb6d4bd8969a73ef",
+        "files": 3,
+        "bytes": 6989,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1440,
+      "flags": [
+        "outward",
+        "manual"
+      ],
+      "requires": [
+        "mp-setup"
+      ],
+      "note": "Creates issues in your tracker. Runs only when you ask for it."
+    },
+    {
+      "id": "mp-handoff",
+      "kind": "skill",
+      "name": "handoff",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "workflow",
+      "description": "Compacts the chat into a handoff note for the next session or agent",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/productivity/handoff",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:88694ccb4aedfa021479e85fdeeb4739a25e806a42575d9bd98c307ca35f5577",
+        "files": 3,
+        "bytes": 2345,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 280,
+      "flags": [
+        "manual"
+      ],
+      "note": "Runs only when you ask for it."
+    },
+    {
+      "id": "mp-writing-for-agents",
+      "kind": "skill",
+      "name": "writing-for-agents",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "ai-engineering",
+      "description": "Guidance for writing skills and AGENTS.md / CLAUDE.md files",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/productivity/writing-for-agents",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:e48ea6029ff9a4e393adf4288eb4b9fd0118bee162cf7b4410e7e5d1184b8883",
+        "files": 4,
+        "bytes": 14685,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2720
+    },
+    {
+      "id": "mp-improve-architecture",
+      "kind": "skill",
+      "name": "improve-codebase-architecture",
+      "publisher": "Matt Pocock",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "description": "Finds places to simplify module boundaries and shows them in an HTML report",
+      "licence": "MIT",
+      "source": {
+        "repo": "mattpocock/skills",
+        "path": "skills/engineering/improve-codebase-architecture",
+        "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+        "date": "2026-12-18",
+        "checksum": "sha256:86c11ed62b9fb255ae83d8b0270b6a877c45b4ba7f8748d40034e0164e82294f",
+        "files": 4,
+        "bytes": 13846,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1490,
+      "flags": [
+        "subAgents",
+        "manual"
+      ],
+      "note": "Runs only when you ask for it. Its HTML report loads Tailwind and a library from public CDNs when you open it."
+    },
+    {
+      "id": "openai-gh-fix-ci",
+      "kind": "skill",
+      "name": "gh-fix-ci",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "code-review",
+      "description": "Reads failing GitHub Actions checks on a PR, summarises them and proposes a fix",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/gh-fix-ci",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:40662e9d4177f242fb571c9c60395ee9677a07fa45ce36dc7f533412db93c060",
+        "files": 6,
+        "bytes": 32642
+      },
+      "tokens": 910,
+      "needs": [
+        "gh CLI (signed in)",
+        "python"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "openai/skills is deprecated and this skill has not changed since June 2026. It asks before changing code. sentry-iterate-pr is the maintained alternative."
+    },
+    {
+      "id": "openai-gh-address-comments",
+      "kind": "skill",
+      "name": "gh-address-comments",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "code-review",
+      "description": "Fetches review comments on the current branch's PR and helps address them",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/gh-address-comments",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:7b51448a101d2281c15a2e7180281a9fad1d646168ebb79b20b5f028b0c9dad6",
+        "files": 6,
+        "bytes": 22166
+      },
+      "tokens": 320,
+      "needs": [
+        "gh CLI (signed in)",
+        "python"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "openai/skills is deprecated; this copy is frozen."
+    },
+    {
+      "id": "openai-jupyter-notebook",
+      "kind": "skill",
+      "name": "jupyter-notebook",
+      "publisher": "OpenAI",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Creates or edits Jupyter notebooks from clean experiment and tutorial templates",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "openai/skills",
+        "path": "skills/.curated/jupyter-notebook",
+        "commit": "49f948faa9258a0c61caceaf225e179651397431",
+        "date": "2026-06-23",
+        "checksum": "sha256:f36a800ddf42b8bac87a3f317b139ce4e1f43272048b93affacce4ce387aa935",
+        "files": 12,
+        "bytes": 30864
+      },
+      "tokens": 1040,
+      "needs": [
+        "python",
+        "jupyterlab (optional)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "openai/skills is deprecated; this copy is frozen."
+    },
+    {
+      "id": "caveman",
+      "kind": "skill",
+      "name": "caveman",
+      "publisher": "Julius Brussee",
+      "publisherType": "maintainer",
+      "category": "token-saving",
+      "description": "Makes replies terse: answer first, no filler, technical facts kept",
+      "licence": "Apache-2.0 (older releases MIT)",
+      "source": {
+        "repo": "juliusbrussee/caveman",
+        "path": "skills/caveman",
+        "commit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
+        "date": "2026-12-08",
+        "checksum": "sha256:6989bd925ec1e210fa11f1916de77ff10179809e9f0ccde0f6098808a636939a",
+        "files": 5,
+        "bytes": 22593,
+        "licenceFiles": [
+          "LICENSE",
+          "LICENSE-MIT",
+          "NOTICE"
+        ]
+      },
+      "tokens": 1170,
+      "evidence": "JetBrains test: 8.5% fewer output tokens",
+      "note": "Independent tests: 8.5% fewer output tokens with no quality loss (JetBrains), but about the same total bill in a larger test (LemonCrow). Its rules cost about 1,160 input tokens. Saves nothing on per-request billing (Copilot). Only the skill is added, not the caveman CLI, which sends usage statistics by default."
+    },
+    {
+      "id": "caveman-compress",
+      "kind": "skill",
+      "name": "caveman-compress",
+      "publisher": "Julius Brussee",
+      "publisherType": "maintainer",
+      "category": "token-saving",
+      "description": "Rewrites a memory file (AGENTS.md, CLAUDE.md) shorter, keeping a backup",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "juliusbrussee/caveman",
+        "path": "skills/caveman-compress",
+        "commit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
+        "date": "2026-12-08",
+        "checksum": "sha256:ffebc2367cbbb052c0462f3ecb397ff907600cf4db6baf9ddec4810e2b8865e6",
+        "files": 13,
+        "bytes": 131828,
+        "licenceFiles": [
+          "LICENSE",
+          "LICENSE-MIT",
+          "NOTICE"
+        ]
+      },
+      "tokens": 1440,
+      "needs": [
+        "python",
+        "a model provider (claude/codex/opencode CLI or API key)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "evidence": "33% smaller memory files (maintainer’s measure)",
+      "note": "Sends the file’s text to your model provider to rewrite it, and refuses files that look like they hold secrets. Use it once per file, by hand."
+    },
+    {
+      "id": "ponytail",
+      "kind": "skill",
+      "name": "ponytail",
+      "publisher": "DietrichGebert",
+      "publisherType": "maintainer",
+      "category": "token-saving",
+      "description": "Steers the agent to the smallest change that solves the task, keeping tests and safety",
+      "licence": "MIT",
+      "source": {
+        "repo": "DietrichGebert/ponytail",
+        "path": "skills/ponytail",
+        "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+        "date": "2026-12-14",
+        "checksum": "sha256:828ce9f862d36eabcad48f746f66a5c38384e381166064c71f4dc78132d4f50b",
+        "files": 2,
+        "bytes": 4567,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 870,
+      "evidence": "JetBrains test: 10% cheaper runs",
+      "note": "Independent test (JetBrains, 80 paired tasks): 10% cheaper runs at the same quality. It did not start by itself in their sessions, so ask for it by name."
+    },
+    {
+      "id": "ponytail-review",
+      "kind": "skill",
+      "name": "ponytail-review",
+      "publisher": "DietrichGebert",
+      "publisherType": "maintainer",
+      "category": "code-review",
+      "description": "Plain-English review of a change: correctness, safety, tests and unneeded code",
+      "licence": "MIT",
+      "source": {
+        "repo": "DietrichGebert/ponytail",
+        "path": "skills/ponytail-review",
+        "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+        "date": "2026-12-14",
+        "checksum": "sha256:f426a2b79e228794927dd1d0707b7f9bbc496b8346775d125b52f909ba7e742b",
+        "files": 2,
+        "bytes": 6385,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1330
+    },
+    {
+      "id": "token-efficiency",
+      "kind": "skill",
+      "name": "token-efficiency",
+      "publisher": "undefdev (Tarek Sabet)",
+      "publisherType": "maintainer",
+      "category": "token-saving",
+      "description": "Teaches the agent to filter output (rg, jq, git --stat) before reading it",
+      "licence": "MIT",
+      "source": {
+        "repo": "undefdev/token-efficiency",
+        "path": "skills/token-efficiency",
+        "commit": "8dc98e1c70ebe395c31b2a16c9376ca7e4071ba7",
+        "date": "2026-10-16",
+        "checksum": "sha256:57816724fbccf93c5a167dd89ec2fe0b5327996050ca1c71b132b54e42f8d2a5",
+        "files": 3,
+        "bytes": 5458,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 940,
+      "note": "A small playbook with no published measurements. Its author plans to retire it as models improve."
+    },
+    {
+      "id": "playwright-cli",
+      "kind": "skill",
+      "name": "playwright-cli",
+      "publisher": "Microsoft",
+      "publisherType": "official",
+      "category": "testing",
+      "description": "Drives a browser and Playwright tests through a CLI instead of an MCP server",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "microsoft/playwright-cli",
+        "path": "skills/playwright-cli",
+        "commit": "d699ce8a1bab86b75e25caf3c465b821b1ca24a1",
+        "date": "2026-12-17",
+        "checksum": "sha256:4519fa9669b7bebdbef53276a5407e8fd0eda8812ea26ec421d11e2528d8a8c2",
+        "files": 12,
+        "bytes": 87492,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4430,
+      "needs": [
+        "node",
+        "@playwright/cli (npm -g)"
+      ],
+      "evidence": "fewer tokens than the MCP server",
+      "note": "Microsoft recommends the CLI with this skill over Playwright MCP for coding agents: no tool schemas or accessibility trees are loaded."
+    },
+    {
+      "id": "databricks-core",
+      "kind": "skill",
+      "name": "databricks-core",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Databricks CLI basics: auth, profiles and bundles; entry point for the others",
+      "licence": "Databricks License (source-available)",
+      "source": {
+        "repo": "databricks/databricks-agent-skills",
+        "path": "skills/databricks-core",
+        "skill": "databricks-core"
+      },
+      "install": "databricks-cli",
+      "tokens": 2700,
+      "needs": [
+        "databricks CLI",
+        "Databricks workspace"
+      ],
+      "note": "Databricks’ licence allows use with Databricks services only, so OpenHub does not copy it: it runs `databricks aitools install` for you, which writes into each engine’s folder and updates with `databricks aitools update`."
+    },
+    {
+      "id": "databricks-data-discovery",
+      "kind": "skill",
+      "name": "databricks-data-discovery",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Finds tables and answers data questions through Genie from the CLI",
+      "licence": "Databricks License (source-available)",
+      "source": {
+        "repo": "databricks/databricks-agent-skills",
+        "path": "skills/databricks-data-discovery",
+        "skill": "databricks-data-discovery"
+      },
+      "install": "databricks-cli",
+      "tokens": 2260,
+      "needs": [
+        "databricks CLI",
+        "Databricks workspace"
+      ],
+      "note": "Databricks’ licence allows use with Databricks services only, so OpenHub does not copy it: it runs `databricks aitools install` for you, which writes into each engine’s folder and updates with `databricks aitools update`."
+    },
+    {
+      "id": "databricks-dbsql",
+      "kind": "skill",
+      "name": "databricks-dbsql",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Databricks SQL warehouse features and advanced SQL",
+      "licence": "Databricks License (source-available)",
+      "source": {
+        "repo": "databricks/databricks-agent-skills",
+        "path": "skills/databricks-dbsql",
+        "skill": "databricks-dbsql"
+      },
+      "install": "databricks-cli",
+      "tokens": 2870,
+      "needs": [
+        "databricks CLI",
+        "Databricks workspace"
+      ],
+      "note": "Databricks’ licence allows use with Databricks services only, so OpenHub does not copy it: it runs `databricks aitools install` for you, which writes into each engine’s folder and updates with `databricks aitools update`."
+    },
+    {
+      "id": "databricks-jobs",
+      "kind": "skill",
+      "name": "databricks-jobs",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Creates and debugs Lakeflow Jobs: tasks, triggers, schedules, retries",
+      "licence": "Databricks License (source-available)",
+      "source": {
+        "repo": "databricks/databricks-agent-skills",
+        "path": "skills/databricks-jobs",
+        "skill": "databricks-jobs"
+      },
+      "install": "databricks-cli",
+      "tokens": 7810,
+      "needs": [
+        "databricks CLI",
+        "Databricks workspace"
+      ],
+      "flags": [
+        "heavy"
+      ],
+      "note": "Databricks’ licence allows use with Databricks services only, so OpenHub does not copy it: it runs `databricks aitools install` for you, which writes into each engine’s folder and updates with `databricks aitools update`."
+    },
+    {
+      "id": "databricks-mlflow-evaluation",
+      "kind": "skill",
+      "name": "databricks-mlflow-evaluation",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "MLflow GenAI evaluation: scorers, datasets, judges, monitoring",
+      "licence": "Databricks License (source-available)",
+      "source": {
+        "repo": "databricks/databricks-agent-skills",
+        "path": "skills/databricks-mlflow-evaluation",
+        "skill": "databricks-mlflow-evaluation"
+      },
+      "install": "databricks-cli",
+      "tokens": 510,
+      "needs": [
+        "databricks CLI",
+        "Databricks workspace"
+      ],
+      "note": "Databricks’ licence allows use with Databricks services only, so OpenHub does not copy it: it runs `databricks aitools install` for you, which writes into each engine’s folder and updates with `databricks aitools update`."
+    },
+    {
+      "id": "anthropic-docx",
+      "kind": "skill",
+      "name": "docx",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "documents",
+      "description": "Creates and edits Word documents, including tracked changes",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/docx",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:3a3b3c357d47e7bae9872ee395e62d32aaf3cab9fdd57d1b2b5b86f3013c936c",
+        "files": 61,
+        "bytes": 1166158
+      },
+      "tokens": 1870,
+      "needs": [
+        "python",
+        "node (docx)",
+        "LibreOffice",
+        "pandoc"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
+    },
+    {
+      "id": "anthropic-xlsx",
+      "kind": "skill",
+      "name": "xlsx",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "documents",
+      "description": "Creates and edits spreadsheets with formulas, charts and formatting",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/xlsx",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:7508c328e447624fedfee98a0b0043f2a66a13538be69b8fd0e5eb1ad05e0908",
+        "files": 53,
+        "bytes": 1164621
+      },
+      "tokens": 2440,
+      "needs": [
+        "python (openpyxl)",
+        "LibreOffice"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
+    },
+    {
+      "id": "anthropic-pdf",
+      "kind": "skill",
+      "name": "pdf",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "documents",
+      "description": "Reads, fills, merges, splits and creates PDF files",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/pdf",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:588a743914873d099775cab8854272467e6a6533d6dd5d64fedecdf45ddb706c",
+        "files": 12,
+        "bytes": 68603
+      },
+      "tokens": 2010,
+      "needs": [
+        "python (pypdf, pdfplumber)"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
+    },
+    {
+      "id": "anthropic-pptx",
+      "kind": "skill",
+      "name": "pptx",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "documents",
+      "description": "Creates and edits PowerPoint decks",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/pptx",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:6ff568d16de3ebe59c59213617ceeff91260cab3e9a6dd7673b7fa50b7703b77",
+        "files": 58,
+        "bytes": 1199661
+      },
+      "tokens": 7090,
+      "needs": [
+        "python (python-pptx)",
+        "LibreOffice"
+      ],
+      "flags": [
+        "scripts",
+        "heavy"
+      ],
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos. Heavy (28 KB)."
+    },
+    {
+      "id": "anthropic-internal-comms",
+      "kind": "skill",
+      "name": "internal-comms",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "management",
+      "description": "Writes status reports, leadership updates, incident reports and FAQs",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/internal-comms",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:f1a02f2ed85778a74609d580fe58775edc8a8279e21ee93f667d793cc0a24880",
+        "files": 6,
+        "bytes": 22393
+      },
+      "tokens": 380,
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos. Templates under examples/ (3P updates, newsletter, FAQ)."
+    },
+    {
+      "id": "anthropic-mcp-builder",
+      "kind": "skill",
+      "name": "mcp-builder",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "ai-engineering",
+      "description": "Guides building a good MCP server in TypeScript or Python",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/mcp-builder",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:7dfe11a85160a1894205013c9fc4308c7fd8209633eb08b02002963f89cfcbdf",
+        "files": 11,
+        "bytes": 159159
+      },
+      "tokens": 2780,
+      "needs": [
+        "python or node"
+      ],
+      "flags": [
+        "scripts"
+      ],
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
+    },
+    {
+      "id": "anthropic-skill-creator",
+      "kind": "skill",
+      "name": "skill-creator",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "ai-engineering",
+      "description": "Creates skills and measures them with with/without-skill evals",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/skill-creator",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:b016b0011ee9cee8ba46dfed19ccde8f1d8e0ea6edc60ea90b3962d35e8b013a",
+        "files": 18,
+        "bytes": 224992
+      },
+      "tokens": 8290,
+      "needs": [
+        "python",
+        "claude CLI for evals"
+      ],
+      "flags": [
+        "scripts",
+        "heavy",
+        "bestOnClaude"
+      ],
+      "note": "Writing skills works in every engine; its benchmark loop runs `claude -p` and needs Claude Code."
+    },
+    {
+      "id": "anthropic-frontend-design",
+      "kind": "skill",
+      "name": "frontend-design",
+      "publisher": "Anthropic",
+      "publisherType": "official",
+      "category": "frontend",
+      "description": "Pushes UI work toward a deliberate visual style instead of template defaults",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "anthropics/skills",
+        "path": "skills/frontend-design",
+        "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "date": "2026-12-04",
+        "checksum": "sha256:89a6e59de80320a32e8b4c597a329ef3c503f624a2e68874bb0475dfb66dbf4b",
+        "files": 2,
+        "bytes": 19564
+      },
+      "tokens": 2350,
+      "note": "Document skills are now Apache-2.0 (each folder has its own LICENSE.txt). Repo README calls skills demos."
+    },
+    {
+      "id": "vercel-react-best-practices",
+      "kind": "skill",
+      "name": "react-best-practices",
+      "publisher": "Vercel",
+      "publisherType": "official",
+      "category": "frontend",
+      "description": "React and Next.js performance rules from Vercel engineering",
+      "licence": "MIT",
+      "source": {
+        "repo": "vercel-labs/agent-skills",
+        "path": "skills/react-best-practices",
+        "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+        "date": "2026-12-11",
+        "checksum": "sha256:c54e2b6af182127e2d699d960fb04fa1bcbd1e4846eeb7be5d9e0accb7cbc420",
+        "files": 76,
+        "bytes": 230401
+      },
+      "tokens": 1810,
+      "note": "The repository has no LICENSE file; its README and the skill say MIT."
+    },
+    {
+      "id": "vercel-web-design-guidelines",
+      "kind": "skill",
+      "name": "web-design-guidelines",
+      "publisher": "Vercel",
+      "publisherType": "official",
+      "category": "frontend",
+      "description": "Reviews UI code against Vercel's web interface guidelines",
+      "licence": "MIT",
+      "source": {
+        "repo": "vercel-labs/agent-skills",
+        "path": "skills/web-design-guidelines",
+        "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+        "date": "2026-12-11",
+        "checksum": "sha256:1b705fed7c88985d38a3c8b7b1180b62214d5adb0433adadc43c5350b41ce7d9",
+        "files": 2,
+        "bytes": 10132
+      },
+      "tokens": 520,
+      "note": "Its maintainer section has update steps with curl and gh; the guidelines are already in the copy."
+    },
+    {
+      "id": "cloudflare-workers-best-practices",
+      "kind": "skill",
+      "name": "workers-best-practices",
+      "publisher": "Cloudflare",
+      "publisherType": "official",
+      "category": "cloud",
+      "description": "Reviews and writes Cloudflare Workers code against current platform guidance",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "cloudflare/skills",
+        "path": "skills/workers-best-practices",
+        "commit": "632f781b4a1f889050af7dbf70e83375135ba1ad",
+        "date": "2026-12-17",
+        "checksum": "sha256:4b582ee842f9a011a6b4cc0ff977aeca99900ae8fc05af0df823b95fbf48eb07",
+        "files": 6,
+        "bytes": 45140,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1570,
+      "note": "Has an optional step that files feedback as a GitHub issue, and asks first."
+    },
+    {
+      "id": "google-bigquery-basics",
+      "kind": "skill",
+      "name": "bigquery-basics",
+      "publisher": "Google",
+      "publisherType": "official",
+      "category": "data",
+      "description": "BigQuery basics: datasets, queries, CLI, client libraries, IAM",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "google/skills",
+        "path": "skills/cloud/bigquery-basics",
+        "commit": "4f45609398939b38c39045e4c1d0a184b99838ac",
+        "date": "2026-12-18",
+        "checksum": "sha256:7b44a9dfb810d37e3631540a2e5e6b7e7347ae0f372fb9fa347d676888be66fd",
+        "files": 11,
+        "bytes": 36755,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 870,
+      "needs": [
+        "gcloud/bq CLI (optional)"
+      ],
+      "note": "One of 250 skills in google/skills."
+    },
+    {
+      "id": "aws-billing-cost",
+      "kind": "skill",
+      "name": "aws-billing-and-cost-management",
+      "publisher": "AWS",
+      "publisherType": "official",
+      "category": "cloud",
+      "description": "Explains and reduces AWS spend: Cost Explorer, Savings Plans, budgets",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "aws/agent-toolkit-for-aws",
+        "path": "skills/core-skills/aws-billing-and-cost-management",
+        "commit": "2811a318fb6df2d47f7c39f0126e1937d3ed64ec",
+        "date": "2026-12-18",
+        "checksum": "sha256:13630ee57e6ccd333073230517d56ad5f747eab5ad9fd22a102d307c3235084c",
+        "files": 18,
+        "bytes": 74165,
+        "licenceFiles": [
+          "LICENSE",
+          "NOTICE"
+        ]
+      },
+      "tokens": 2310,
+      "needs": [
+        "aws CLI (optional)"
+      ],
+      "note": "AWS also offers `aws configure agent-toolkit`."
+    },
+    {
+      "id": "ce-context-optimization",
+      "kind": "skill",
+      "name": "context-optimization",
+      "publisher": "Murat Can Koylan",
+      "publisherType": "maintainer",
+      "category": "ai-engineering",
+      "description": "How to design agents that use context well: budgets, masking, KV-cache, partitioning",
+      "licence": "MIT",
+      "source": {
+        "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+        "path": "skills/context-optimization",
+        "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
+        "date": "2026-11-26",
+        "checksum": "sha256:8c2ee20c3380fbb11fc42eed6ce9bb63020d98a9bb7f1af0ad36c6a74159fe4a",
+        "files": 4,
+        "bytes": 46478,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4080,
+      "flags": [
+        "scripts"
+      ],
+      "note": "Teaching material for building agents; it does not by itself cut your own session’s tokens."
+    },
+    {
+      "id": "ce-context-compression",
+      "kind": "skill",
+      "name": "context-compression",
+      "publisher": "Murat Can Koylan",
+      "publisherType": "maintainer",
+      "category": "ai-engineering",
+      "description": "How to compress long agent sessions into summaries that keep decisions and next steps",
+      "licence": "MIT",
+      "source": {
+        "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+        "path": "skills/context-compression",
+        "commit": "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
+        "date": "2026-11-26",
+        "checksum": "sha256:f119c67c9263cfc5d960db2050fc860a49a31d9f836cb8ec35b8354305b8b343",
+        "files": 5,
+        "bytes": 60748,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 4700,
+      "flags": [
+        "scripts"
+      ],
+      "note": "Teaching material for building agents; ships a Python evaluator."
+    },
+    {
+      "id": "ac-sql-optimization",
+      "kind": "skill",
+      "name": "sql-optimization",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "data",
+      "description": "Tunes SQL: execution plans, indexes, pagination, batch work across major databases",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/sql-optimization",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:824461b6997196426c48ddac8cc634107c2a833200d13541d5c371a0aef5ece8",
+        "files": 2,
+        "bytes": 10314,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2310,
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product)."
+    },
+    {
+      "id": "ac-sql-code-review",
+      "kind": "skill",
+      "name": "sql-code-review",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "data",
+      "description": "Reviews SQL for injection, access control and anti-patterns",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/sql-code-review",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:e4e9217e33a5c53e15a420fa80edc5e04eb595516a9d44ae3ad4e5574ca2d1de",
+        "files": 2,
+        "bytes": 9986,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 2230,
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product)."
+    },
+    {
+      "id": "ac-meeting-minutes",
+      "kind": "skill",
+      "name": "meeting-minutes",
+      "publisher": "awesome-copilot contributors",
+      "publisherType": "community",
+      "category": "management",
+      "description": "Writes short meeting minutes with decisions and owned, dated action items",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/awesome-copilot",
+        "path": "skills/meeting-minutes",
+        "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+        "date": "2026-12-19",
+        "checksum": "sha256:543206618823fd23d18124785ca4a0f7e61c883743d64acfd98676280581213f",
+        "files": 2,
+        "bytes": 8953,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1970,
+      "note": "From github/awesome-copilot, a community collection hosted by GitHub (not a GitHub product)."
+    },
+    {
+      "id": "tob-property-based-testing",
+      "kind": "skill",
+      "name": "property-based-testing",
+      "publisher": "Trail of Bits",
+      "publisherType": "official",
+      "category": "testing",
+      "description": "Writes and reviews property-based tests (Hypothesis, fast-check, proptest)",
+      "licence": "CC-BY-SA-4.0",
+      "source": {
+        "repo": "trailofbits/skills",
+        "path": "plugins/property-based-testing/skills/property-based-testing",
+        "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+        "date": "2026-12-10",
+        "checksum": "sha256:05918f77b452eedf7efdd4199944d21f9259fb350841c8b4fe0c7fac121acf3e",
+        "files": 10,
+        "bytes": 59832,
+        "licenceFiles": [
+          "LICENSE"
+        ]
+      },
+      "tokens": 1080
+    },
+    {
+      "id": "mcp-context7",
+      "kind": "mcp",
+      "name": "Context7",
+      "publisher": "Upstash",
+      "publisherType": "official",
+      "category": "docs",
+      "description": "Fetches current library docs and code examples on demand",
+      "licence": "MIT",
+      "source": {
+        "repo": "upstash/context7"
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.context7.com/mcp",
+        "signIn": "none",
+        "tools": 2,
+        "tokens": 1000,
+        "server": "context7"
+      },
+      "needs": [
+        "free API key (recommended)"
+      ],
+      "note": "Your questions go to Upstash. Works without an account (limited calls a month); a free key raises the limit."
+    },
+    {
+      "id": "mcp-github",
+      "kind": "mcp",
+      "name": "GitHub MCP Server",
+      "publisher": "GitHub",
+      "publisherType": "official",
+      "category": "code-hosting",
+      "description": "Reads and acts on repos, issues, PRs and Actions",
+      "licence": "MIT",
+      "source": {
+        "repo": "github/github-mcp-server"
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://api.githubcopilot.com/mcp/readonly",
+        "headers": {
+          "X-MCP-Toolsets": "repos,issues,pull_requests"
+        },
+        "signIn": "oauth",
+        "costNote": "default 46 tools ~11k; read-only with 3 toolsets fewer",
+        "server": "github"
+      },
+      "needs": [
+        "GitHub OAuth or PAT"
+      ],
+      "evidence": "read-only by default",
+      "note": "Added read-only, with the repos, issues and pull requests toolsets only, which keeps the tool list short. Sign in per engine (GitHub OAuth or a token)."
+    },
+    {
+      "id": "mcp-playwright",
+      "kind": "mcp",
+      "name": "Playwright MCP",
+      "publisher": "Microsoft",
+      "publisherType": "official",
+      "category": "testing",
+      "description": "Controls a real browser through accessibility snapshots",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "microsoft/playwright-mcp"
+      },
+      "mcp": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@playwright/mcp@latest"
+        ],
+        "signIn": "none",
+        "tools": 25,
+        "tokens": 3800,
+        "needsCommand": "npx",
+        "server": "playwright"
+      },
+      "needs": [
+        "node"
+      ],
+      "note": "Microsoft recommends the Playwright CLI skill for coding agents (fewer tokens); pick that first unless you need the server."
+    },
+    {
+      "id": "mcp-chrome-devtools",
+      "kind": "mcp",
+      "name": "Chrome DevTools MCP",
+      "publisher": "Google Chrome DevTools team",
+      "publisherType": "official",
+      "category": "testing",
+      "description": "Debugs pages in Chrome: console, network, performance traces, memory",
+      "licence": "BSD-3-Clause",
+      "source": {
+        "repo": "ChromeDevTools/chrome-devtools-mcp"
+      },
+      "mcp": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "chrome-devtools-mcp@latest",
+          "--no-usage-statistics",
+          "--slim"
+        ],
+        "signIn": "none",
+        "needsCommand": "npx",
+        "server": "chrome-devtools"
+      },
+      "needs": [
+        "node",
+        "Chrome"
+      ],
+      "evidence": "usage statistics switched off",
+      "note": "Added with --no-usage-statistics (it sends usage statistics to Google by default) and --slim, a small tool set."
+    },
+    {
+      "id": "mcp-sentry",
+      "kind": "mcp",
+      "name": "Sentry MCP",
+      "publisher": "Sentry",
+      "publisherType": "official",
+      "category": "observability",
+      "description": "Looks up Sentry issues, errors, traces and releases",
+      "licence": "FSL-1.1-Apache-2.0 (source-available; hosted use is fine)",
+      "source": {
+        "repo": "getsentry/sentry-mcp"
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.sentry.dev/mcp",
+        "signIn": "oauth",
+        "server": "sentry"
+      },
+      "needs": [
+        "Sentry account (OAuth)"
+      ],
+      "note": "Its AI search tools need a model key on Sentry’s side. The code is source-available (FSL); using the hosted server is unaffected."
+    },
+    {
+      "id": "mcp-postgres",
+      "kind": "mcp",
+      "name": "Postgres MCP Pro",
+      "publisher": "Crystal DBA",
+      "publisherType": "community",
+      "category": "data",
+      "description": "Inspects a Postgres schema, runs SQL, explains queries and checks health",
+      "licence": "MIT",
+      "source": {
+        "repo": "crystaldba/postgres-mcp"
+      },
+      "mcp": {
+        "transport": "stdio",
+        "command": "uvx",
+        "args": [
+          "postgres-mcp",
+          "--access-mode=restricted"
+        ],
+        "envVars": [
+          "DATABASE_URI"
+        ],
+        "signIn": "env",
+        "tools": 9,
+        "needsCommand": "uvx",
+        "server": "postgres"
+      },
+      "needs": [
+        "python/uv or Docker",
+        "DATABASE_URI"
+      ],
+      "evidence": "restricted (read-only) mode",
+      "note": "Added in restricted mode: read-only transactions with a time limit. Reads the connection string from the DATABASE_URI variable in your environment."
+    },
+    {
+      "id": "mcp-supabase",
+      "kind": "mcp",
+      "name": "Supabase MCP",
+      "publisher": "Supabase",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Manages a Supabase project: SQL, tables, logs, docs",
+      "licence": "Apache-2.0",
+      "source": {
+        "repo": "supabase-community/supabase-mcp"
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.supabase.com/mcp?project_ref={project_ref}&read_only=true",
+        "inputs": [
+          {
+            "id": "project_ref",
+            "label": "Supabase project ref",
+            "placeholder": "abcdefghijklmnop",
+            "pattern": "^[a-z0-9]{6,40}$"
+          }
+        ],
+        "signIn": "oauth",
+        "server": "supabase"
+      },
+      "needs": [
+        "Supabase account (OAuth)"
+      ],
+      "evidence": "read-only",
+      "note": "Added read-only, for one project. Rows in your database can carry prompt injection; keep it read-only for real data."
+    },
+    {
+      "id": "mcp-linear",
+      "kind": "mcp",
+      "name": "Linear MCP",
+      "publisher": "Linear",
+      "publisherType": "official",
+      "category": "project-tracking",
+      "description": "Reads and updates Linear issues, projects and comments",
+      "licence": "n/a (hosted)",
+      "source": {},
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.linear.app/mcp/readonly",
+        "signIn": "oauth",
+        "server": "linear"
+      },
+      "needs": [
+        "Linear account (OAuth 2.1 or API key)"
+      ],
+      "evidence": "read-only",
+      "note": "Added read-only."
+    },
+    {
+      "id": "mcp-notion",
+      "kind": "mcp",
+      "name": "Notion MCP",
+      "publisher": "Notion",
+      "publisherType": "official",
+      "category": "docs",
+      "description": "Searches, reads and edits Notion pages and databases",
+      "licence": "n/a (hosted)",
+      "source": {},
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.notion.com/mcp",
+        "signIn": "oauth",
+        "server": "notion"
+      },
+      "needs": [
+        "Notion account (OAuth)"
+      ],
+      "note": "The hosted server; the local one says it is no longer maintained. Follows your Notion permissions; there is no read-only switch."
+    },
+    {
+      "id": "mcp-atlassian",
+      "kind": "mcp",
+      "name": "Atlassian Rovo MCP",
+      "publisher": "Atlassian",
+      "publisherType": "official",
+      "category": "project-tracking",
+      "description": "Reads and updates Jira, Confluence and Compass",
+      "licence": "n/a (hosted; repo docs Apache-2.0)",
+      "source": {
+        "repo": "atlassian/atlassian-mcp-server"
+      },
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.atlassian.com/v2/mcp",
+        "signIn": "oauth",
+        "server": "atlassian"
+      },
+      "needs": [
+        "Atlassian Cloud (OAuth 2.1 or API token)"
+      ],
+      "note": "Atlassian Cloud only."
+    },
+    {
+      "id": "mcp-figma",
+      "kind": "mcp",
+      "name": "Figma MCP",
+      "publisher": "Figma",
+      "publisherType": "official",
+      "category": "design",
+      "description": "Reads Figma designs for code generation; can write to the canvas",
+      "licence": "n/a (hosted)",
+      "source": {},
+      "mcp": {
+        "transport": "http",
+        "url": "https://mcp.figma.com/mcp",
+        "signIn": "oauth",
+        "server": "figma"
+      },
+      "needs": [
+        "Figma account"
+      ],
+      "note": "Writing to the canvas needs a Full seat."
+    },
+    {
+      "id": "mcp-databricks",
+      "kind": "mcp",
+      "name": "Databricks managed MCP",
+      "publisher": "Databricks",
+      "publisherType": "official",
+      "category": "data",
+      "description": "Genie, Databricks SQL, AI Search and UC functions as MCP tools in your workspace",
+      "licence": "n/a (hosted)",
+      "source": {},
+      "mcp": {
+        "transport": "http",
+        "url": "https://{workspace}/api/2.0/mcp/sql",
+        "inputs": [
+          {
+            "id": "workspace",
+            "label": "Workspace host",
+            "placeholder": "adb-1234567890123456.7.azuredatabricks.net",
+            "pattern": "^[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"
+          }
+        ],
+        "signIn": "oauth",
+        "server": "databricks"
+      },
+      "needs": [
+        "Databricks workspace",
+        "OAuth (scopes per server)"
+      ],
+      "note": "An admin must turn on Managed MCP Servers in the workspace (Public Preview). Permissions follow Unity Catalog grants; there is no read-only mode."
+    },
+    {
+      "id": "mcp-serena",
+      "kind": "mcp",
+      "name": "Serena",
+      "publisher": "Oraios AI",
+      "publisherType": "community",
+      "category": "token-saving",
+      "description": "Symbol-level code search and edits via language servers, so the agent reads less code",
+      "licence": "GPL-3.0-or-later (SolidLSP part MIT)",
+      "source": {
+        "repo": "oraios/serena"
+      },
+      "mcp": {
+        "transport": "stdio",
+        "command": "serena",
+        "args": [
+          "start-mcp-server",
+          "--context",
+          "ide"
+        ],
+        "signIn": "none",
+        "needsCommand": "serena",
+        "server": "serena"
+      },
+      "needs": [
+        "uv",
+        "Python 3.13",
+        "language servers per language"
+      ],
+      "evidence": "one small benchmark: 66% fewer tokens",
+      "note": "Needs `uv tool install -p 3.13 serena-agent` first. The benchmark counted tokens only, on one small repo, in one run. GPL-3.0 covers sharing Serena, not running it."
+    }
+  ]
+}

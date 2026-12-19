@@ -146,6 +146,8 @@ export class VscodeLmEngine extends LocalEngine {
     if (resolved.some((r) => r.image)) assistant.notice('warn', 'Images are not supported by this engine and were skipped.');
     wire.push({ role: 'user', blocks: [{ type: 'text', text }] });
 
+    // Installed skills (listed before the tools, so the `skill` tool is offered when there are some).
+    const skills = await this.ctx.skillsPrompt?.(this.cwdOf(turn.session)).catch(() => undefined);
     const mcpTools = await this.mcp.tools().catch(() => [] as McpTool[]);
     const byName = new Map(mcpTools.map((t) => [t.name, t]));
     // The model may ask clarifying questions through a tool of ours, unless it turned out not to take tools.
@@ -153,7 +155,7 @@ export class VscodeLmEngine extends LocalEngine {
     let askUser = this.offersAskUser() && !this.noTools.has(modelKey);
     const offered = (): ToolSpec[] => (askUser ? [...mcpTools, ASK_USER_TOOL] : mcpTools);
     const cwd = this.cwdOf(turn.session);
-    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
+    const system = [DEFAULT_SYSTEM_PROMPT, cwd ? `Workspace folder: ${cwd}` : '', attributionMode(this.ctx.config<string>('git.aiAttribution', 'off')) === 'off' ? ATTRIBUTION_INSTRUCTION : '', skills ?? '', this.ctx.config<string>('systemPrompt', '')].filter(Boolean).join('\n\n');
 
     const cts = new this.vs.CancellationTokenSource();
     const onAbort = () => cts.cancel();

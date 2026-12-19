@@ -439,7 +439,10 @@ function DetailsView({ s, e, on, toggle, onBack, onClose }: { s: ViewState; e: C
             {sizeKb ? `, ${sizeKb}` : ''}, licence files included. Copied into {scopeFolder('user')} (or .agents/skills for this project). OpenHub runs nothing on install.
           </div>
           <div class="as-h">Checks on install</div>
-          <div class="as-sub">Matches the pinned checksum · secret check over every file · command guard over its scripts and shell examples. A finding holds it back until you have read it.</div>
+          <div class="as-sub">
+            Matches the pinned checksum · secret check over every file · command guard over its scripts and shell examples.{' '}
+            {src.findings ? `${src.findings === 1 ? '1 line is' : `${src.findings} lines are`} flagged in this version; a maintainer read ${src.findings === 1 ? 'it' : 'them'} when it was pinned (they are usually examples in its reference files). Anything more holds it back for you to read.` : 'Nothing is flagged in this version; anything found at install holds it back for you to read.'}
+          </div>
         </>
       )}
       <div class="as-h">Context cost</div>

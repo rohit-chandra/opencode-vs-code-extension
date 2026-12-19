@@ -257,16 +257,19 @@ export class AgentSetup {
       try {
         const files = await inst.fetchSkill(e, signal);
         this.row(run, e.id, { note: 'checking files…' });
-        const found2 = checkSkillFiles(e.id, files);
-        if (found2.length && !accept.includes(e.id)) {
-          findings.push(...found2);
+        // The lines the checks flag in this pin were read when it was pinned (`source.findings`); more than that holds it back.
+        const flagged = checkSkillFiles(e.id, files);
+        const reviewed = e.source.findings ?? 0;
+        if (flagged.length > reviewed && !accept.includes(e.id)) {
+          findings.push(...flagged);
           failed++;
-          this.row(run, e.id, { state: 'failed', note: `held back: ${found2.length === 1 ? '1 finding' : `${found2.length} findings`} to read` });
+          this.row(run, e.id, { state: 'failed', note: `held back: ${flagged.length === 1 ? '1 line' : `${flagged.length} lines`} to read` });
           continue;
         }
         await inst.install(e, files, scope, { claude: found('claude-code') });
         skills++;
-        this.row(run, e.id, { state: 'done', note: update ? 'checked · updated' : 'checked · installed' });
+        const known = flagged.length ? ` · ${flagged.length} flagged ${flagged.length === 1 ? 'line' : 'lines'}, reviewed` : '';
+        this.row(run, e.id, { state: 'done', note: `${update ? 'checked · updated' : 'checked · installed'}${known}` });
       } catch (err) {
         failed++;
         this.row(run, e.id, { state: 'failed', note: err instanceof Error ? err.message : String(err) });

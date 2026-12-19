@@ -15,8 +15,7 @@ import { gunzipSync } from 'node:zlib';
  * Only plain files count and are kept. Links, devices and other entries in the archive are
  * dropped, and a path that would leave the folder is refused. Nothing in the archive is run.
  *
- * This file imports only `node:` modules and uses only syntax that type stripping understands,
- * because the pin script loads it with `node --experimental-strip-types`.
+ * `scripts/catalog-pin.mjs` bundles this file with esbuild, so it must stay free of `vscode`.
  */
 
 export interface ArchiveFile {
@@ -162,8 +161,9 @@ export const LICENCE_FILE = /^(LICEN[CS]E|COPYING|NOTICE)([.-][\w.-]+)?$/i;
  * licence files named in `licenceFiles` (paths from the repository root) when the folder has no
  * file of that name, so the licence travels with the copy. The pin's checksum is over this set.
  */
-export function skillFiles(entries: TarEntry[], source: { path: string; licenceFiles?: readonly string[] }): ArchiveFile[] {
-  const files = folderFiles(entries, source.path);
+export function skillFiles(entries: TarEntry[], source: { path: string; licenceFiles?: readonly string[]; exclude?: readonly string[] }): ArchiveFile[] {
+  const skip = (source.exclude ?? []).map((x) => safeRelative(x)).filter((x): x is string => !!x);
+  const files = folderFiles(entries, source.path).filter((f) => !skip.some((x) => f.path === x || f.path.startsWith(`${x}/`)));
   if (!files.some((f) => f.path === 'SKILL.md')) throw new Error(`There is no SKILL.md in ${source.path}.`);
   for (const lic of source.licenceFiles ?? []) {
     const want = safeRelative(lic);

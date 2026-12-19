@@ -1,0 +1,70 @@
+name: Skills catalog
+
+# Keeps OpenHub's catalog of skills (src/core/harnessCatalog.json) in step with upstream, with a
+# person in the loop. Once a week, scripts/catalog-pin.mjs checks every pinned skill folder at its
+# repository's newest commit. When a folder's files changed, it writes the new commit and checksum,
+# and this workflow opens (or updates) a pull request that lists each change with a compare link
+# and the lines the checks before install flag. Nothing is merged by itself: a maintainer reads
+# the diffs (docs/MAINTAINING.md, "Skills catalog") and merges. Users get the new pins with the
+# next release, and the Manage view shows "Update · reviewed" for the skills whose pin changed.
+#
+# To pause it: Actions → Skills catalog → ⋯ → Disable workflow.
+on:
+  schedule:
+    - cron: '41 5 * * 2' # Tuesdays, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the branch with the new pins
+  pull-requests: write # open the pull request for review
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Check every pinned skill at its newest commit
+        id: pins
+        run: |
+          npm run catalog:pin -- --work "$RUNNER_TEMP/catalog" --summary "$RUNNER_TEMP/summary.md"
+          if git diff --quiet -- src/core/harnessCatalog.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No pinned skill changed upstream this week." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # A catalog that fails its own schema must not even reach review.
+      - name: Check
+        if: steps.pins.outputs.changed == 'true'
+        run: npx vitest run test/unit/agentSetup.test.ts
+      - name: Open a pull request for review
+        if: steps.pins.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="catalog/pins-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add src/core/harnessCatalog.json
+          git commit -m "Skills catalog: new upstream pins for review"
+          git push --force origin "$branch"
+          body="$RUNNER_TEMP/body.md"
+          { echo "Upstream changed these pinned skills. **Read every diff before merging**: the extension installs exactly these files for users."; echo; cat "$RUNNER_TEMP/summary.md"; echo; echo "Checklist (docs/MAINTAINING.md, *Skills catalog*): licence unchanged · SKILL.md and scripts read · no new network calls or outward actions without a note · flagged lines understood."; } > "$body"
+          if gh pr view "$branch" --json number >/dev/null 2>&1; then
+            gh pr edit "$branch" --body-file "$body"
+          else
+            gh pr create --head "$branch" --base main --title "Skills catalog: new pins for review ($(date -u +%Y-%m-%d))" --body-file "$body"
+          fi

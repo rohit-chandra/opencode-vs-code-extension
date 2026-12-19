@@ -1370,6 +1370,7 @@
     "diagrams": "node scripts/render-diagrams.mjs",
     "stats": "node scripts/stats.mjs",
     "prices": "node scripts/update-prices.mjs",
+    "catalog:pin": "node scripts/catalog-pin.mjs",
     "prices:copilot": "node scripts/update-copilot-prices.mjs"
   },
   "devDependencies": {

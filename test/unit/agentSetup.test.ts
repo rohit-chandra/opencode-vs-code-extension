@@ -139,6 +139,8 @@ describe('archives and checksums', () => {
     const files = skillFiles(entries, { path: 'skills/demo', licenceFiles: ['LICENSE'] });
     expect(files.map((f) => f.path)).toContain('LICENSE');
     expect(() => skillFiles(entries, { path: 'skills/nothing' })).toThrow(/no SKILL\.md/);
+    // Test fixtures inside a folder (GitGuardian's fake secrets.env) can be left out.
+    expect(skillFiles(entries, { path: 'skills/demo', exclude: ['scripts'] }).map((f) => f.path)).not.toContain('scripts/run.sh');
   });
 
   it('refuses a path that leaves the folder', () => {

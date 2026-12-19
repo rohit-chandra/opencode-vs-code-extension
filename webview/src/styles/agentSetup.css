@@ -94,6 +94,10 @@
 .as-tabs {
   margin-bottom: 0;
 }
+.as-scope .segmented > button,
+.as-tabs > button {
+  flex: none;
+}
 .as-card {
   border: 1px solid var(--oh-border);
   border-radius: 10px;
@@ -253,9 +257,10 @@
 }
 .as-footer {
   position: sticky;
-  bottom: 0;
-  margin: 12px -2px 0;
-  padding: 10px 2px 4px;
+  /* Down over the sheet's bottom padding, so nothing scrolls by underneath it. */
+  bottom: -16px;
+  margin: 12px -12px -16px;
+  padding: 10px 12px 14px;
   border-top: 1px solid var(--oh-border);
   background: var(--vscode-sideBar-background, var(--vscode-editor-background));
 }

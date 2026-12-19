@@ -21,7 +21,8 @@
         "bytes": 2019362,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 2
       },
       "tokens": 9960,
       "needs": [
@@ -51,7 +52,8 @@
         "date": "2026-12-11",
         "checksum": "sha256:5e93a122e27817c83fb3e237e95697488402da0914711e298aac8f2b276e2e03",
         "files": 23,
-        "bytes": 227367
+        "bytes": 227367,
+        "findings": 23
       },
       "tokens": 2950,
       "note": "Its allowed-tools field uses Claude Code’s tool names; other engines ignore the field. The reference files are CC-BY-SA-4.0 (from OWASP); their notice stays in the folder."
@@ -98,7 +100,8 @@
         "bytes": 87057,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 4
       },
       "tokens": 2240,
       "note": "Its reference files contain attack examples (attacker.com addresses) as text to look for."
@@ -122,7 +125,8 @@
         "bytes": 67629,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 1
       },
       "tokens": 2480,
       "needs": [
@@ -213,7 +217,8 @@
         "bytes": 150658,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 4
       },
       "tokens": 2950,
       "note": "Uses read-only tools only."
@@ -237,7 +242,8 @@
         "bytes": 250042,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 2
       },
       "tokens": 1750,
       "needs": [
@@ -264,12 +270,16 @@
         "path": "skills/scan-secrets",
         "commit": "e318d1591721a36a9144b7826e23330e6fccd7eb",
         "date": "2026-12-15",
-        "checksum": "sha256:ac1da57320b6d7d13e4bed157b6d4f7a497d089f918d80cb0bada895b64d69a8",
-        "files": 15,
-        "bytes": 105685,
+        "checksum": "sha256:c23267eff6c722e40d2bdcd21dbd4f268914d82bb2b9f49b3322ec881d498f19",
+        "files": 8,
+        "bytes": 88004,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "exclude": [
+          "evals"
+        ],
+        "findings": 2
       },
       "tokens": 1520,
       "needs": [
@@ -342,7 +352,8 @@
         "date": "2026-12-19",
         "checksum": "sha256:330f05d85f16e6a5fdf2782c079c5686f19c9d448777b8bfd39014e5292da160",
         "files": 789,
-        "bytes": 27609015
+        "bytes": 27609015,
+        "findings": 42
       },
       "tokens": 6150,
       "needs": [
@@ -866,7 +877,8 @@
           "LICENSE",
           "LICENSE-MIT",
           "NOTICE"
-        ]
+        ],
+        "findings": 1
       },
       "tokens": 1440,
       "needs": [
@@ -1367,7 +1379,8 @@
         "bytes": 45140,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 3
       },
       "tokens": 1570,
       "note": "Has an optional step that files feedback as a GitHub issue, and asks first."
@@ -1446,7 +1459,8 @@
         "bytes": 46478,
         "licenceFiles": [
           "LICENSE"
-        ]
+        ],
+        "findings": 1
       },
       "tokens": 4080,
       "flags": [

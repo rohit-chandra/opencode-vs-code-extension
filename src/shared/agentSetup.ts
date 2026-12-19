@@ -23,6 +23,10 @@ export interface CatalogSource {
   bytes?: number;
   /** Licence files from the repository root added to the copy, when its folder has none. */
   licenceFiles?: string[];
+  /** Paths inside the folder that are not installed (test fixtures with fake secrets and the like). */
+  exclude?: string[];
+  /** How many lines the secret check and the command guard flag in this pin; read by the reviewer. */
+  findings?: number;
   /** Databricks: the name `databricks aitools install` takes. */
   skill?: string;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pins the skills of OpenHub's catalog (src/core/harnessCatalog.json) to a commit and a checksum.
 //
-//   node --experimental-strip-types scripts/catalog-pin.mjs [--work DIR] [--only id,id] [--summary FILE]
+//   node scripts/catalog-pin.mjs [--work DIR] [--only id,id] [--summary FILE]   (npm run catalog:pin)
 //
 // For each repository in the catalog (one at a time), it makes a shallow, sparse clone of the
 // default branch, runs `git archive` on the skill folders (the same bytes GitHub's archive of that
@@ -9,6 +9,9 @@
 // src/core/skillArchive.ts, the code the extension runs at install. An entry whose files changed
 // gets the new commit, date, checksum and sizes; an entry whose files did not change keeps its
 // pin, so a weekly run without changes changes nothing. Nothing from the repositories is run.
+// It also counts what the secret check and the command guard flag in each folder (the checks the
+// extension runs before it installs); the reviewer reads those lines, and the count is pinned with
+// the files, so an install that finds more than the reviewed count holds the skill back.
 //
 // The catalog workflow (.github/workflows/catalog.yml) runs this weekly and opens a pull request
 // with the changes for a person to review (docs/MAINTAINING.md, "Skills catalog").
@@ -16,10 +19,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { LICENCE_FILE, folderChecksum, parseTar, skillFiles } from '../src/core/skillArchive.ts';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The extension's own code for reading archives, checksums and the checks before install.
+const lib = path.join(mkdtempSync(path.join(os.tmpdir(), 'openhub-pin-lib-')), 'pin-lib.mjs');
+await build({ stdin: { contents: "export * from './src/core/skillArchive';\nexport { checkSkillFiles } from './src/core/skillChecks';\n", resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: lib, logLevel: 'warning' });
+const { LICENCE_FILE, folderChecksum, parseTar, skillFiles, checkSkillFiles } = await import(pathToFileURL(lib).href);
 const file = path.join(root, 'src/core/harnessCatalog.json');
 const arg = (name) => {
   const i = process.argv.indexOf(name);
@@ -56,14 +63,16 @@ for (const [repo, entries] of byRepo) {
       try {
         const inFolder = archive.some((t) => new RegExp(`^[^/]+/${e.source.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^/]+$`).test(t.name) && LICENCE_FILE.test(t.name.split('/').pop()));
         const licenceFiles = inFolder ? undefined : rootFiles.filter((f) => LICENCE_FILE.test(f));
-        const files = skillFiles(archive, { path: e.source.path, licenceFiles });
+        const exclude = e.source.exclude;
+        const files = skillFiles(archive, { path: e.source.path, licenceFiles, exclude });
         const checksum = folderChecksum(files);
         const skill = files.find((f) => f.path === 'SKILL.md');
         const tokens = Math.round(skill.data.length / 4 / 10) * 10;
         const bytes = files.reduce((n, f) => n + f.data.length, 0);
-        if (e.source.checksum === checksum) continue;
-        changes.push({ id: e.id, repo, from: e.source.commit, to: commit, files: files.length });
-        e.source = { repo: e.source.repo, path: e.source.path, commit, date, checksum, files: files.length, bytes, ...(licenceFiles?.length ? { licenceFiles } : {}) };
+        const flagged = checkSkillFiles(e.id, files);
+        if (e.source.checksum === checksum && (e.source.findings ?? 0) === flagged.length) continue;
+        changes.push({ id: e.id, repo, from: e.source.commit, to: commit, files: files.length, flagged });
+        e.source = { repo: e.source.repo, path: e.source.path, commit, date, checksum, files: files.length, bytes, ...(licenceFiles?.length ? { licenceFiles } : {}), ...(exclude?.length ? { exclude } : {}), ...(flagged.length ? { findings: flagged.length } : {}) };
         e.tokens = tokens;
       } catch (err) {
         problems.push(`${e.id}: ${err.message}`);
@@ -81,7 +90,12 @@ writeFileSync(file, `${JSON.stringify(catalog, null, 2)}\n`);
 const lines = [];
 if (changes.length) {
   lines.push(`${changes.length} skill(s) changed upstream. Read each diff before merging (docs/MAINTAINING.md, "Skills catalog"):`, '');
-  for (const c of changes) lines.push(`- **${c.id}** (${c.repo}): ${c.from ? `https://github.com/${c.repo}/compare/${c.from}...${c.to}` : `first pin at ${c.to}`} · ${c.files} files`);
+  for (const c of changes) {
+    lines.push(`- **${c.id}** (${c.repo}): ${!c.from ? `first pin at ${c.to}` : c.from === c.to ? 'same commit, checks counted again' : `https://github.com/${c.repo}/compare/${c.from}...${c.to}`} · ${c.files} files`);
+    // What the checks before install will flag: read each line; it is pinned as reviewed.
+    for (const f of c.flagged.slice(0, 15)) lines.push(`  - \`${f.file}:${f.line}\` ${f.what}`);
+    if (c.flagged.length > 15) lines.push(`  - …and ${c.flagged.length - 15} more`);
+  }
 }
 if (problems.length) lines.push('', 'Could not check:', ...problems.map((p) => `- ${p}`));
 const summary = lines.join('\n');

@@ -1313,7 +1313,7 @@ await test('the / menu: everything in one small menu, with a filter, the keyboar
     ['Context', 'attach mention'],
     ['Session', 'history changes bookmarks export new'],
     ['Model', 'engine model agent'],
-    ['Customize', 'mcp providers notifications dictation secrets commands'],
+    ['Customize', 'agentSetup mcp providers notifications dictation secrets commands'],
     ['While agents work', 'goal awake'],
     ['Options', 'git-attribution protected environment'],
     ['View', 'usage fileLinks'],
